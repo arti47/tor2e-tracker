@@ -1159,7 +1159,7 @@
       </div>
       <p class="hint" id="c-attitude-hint" style="text-align:left;margin-top:6px"></p>
     </div>
-    <button class="add-row-btn primary" onclick="startCouncil()" style="width:100%;margin-top:14px">▶ Begin Council</button>
+    <button class="add-row-btn primary" data-bot="scene-act" data-bot-act="startCouncil" onclick="startCouncil()" style="width:100%;margin-top:14px">▶ Begin Council</button>
   </div>
 
   <div class="card" id="council-active-card" style="display:none">
@@ -1279,7 +1279,7 @@
       </div>
       <p class="hint" id="se-risk-hint" style="text-align:left;margin-top:6px"></p>
     </div>
-    <button class="add-row-btn primary" onclick="startSkillEndeavour()" style="width:100%;margin-top:14px">▶ Begin Endeavour</button>
+    <button class="add-row-btn primary" data-bot="scene-act" data-bot-act="startSkillEndeavour" onclick="startSkillEndeavour()" style="width:100%;margin-top:14px">▶ Begin Endeavour</button>
   </div>
 
   <div class="card" id="se-active-card" style="display:none">
@@ -2515,12 +2515,12 @@
       <p class="hint" id="fp-undertaking-limits" style="text-align:left;line-height:1.6"></p>
       <div id="fp-undertaking-list" style="display:flex;flex-direction:column;gap:6px"></div>
       <div id="fp-undertaking-followup" style="margin-top:10px"></div>
-      <button class="add-row-btn" onclick="fpComplete()" style="width:100%;margin-top:14px;background:var(--gold)">✅ Complete Fellowship Phase</button>
+      <button class="add-row-btn" data-bot="scene-act" data-bot-act="fpComplete" onclick="fpComplete()" style="width:100%;margin-top:14px;background:var(--gold)">✅ Complete Fellowship Phase</button>
     </div>
 
     <div class="fp-nav" style="display:flex;gap:8px;margin-top:14px">
       <button class="close" onclick="fpPrevStep()" id="fp-prev-btn" style="flex:1;display:none">← Back</button>
-      <button class="close" onclick="fpNextStep()" id="fp-next-btn" style="flex:1;background:var(--red);color:white;border-color:var(--red-dark)">Next →</button>
+      <button class="close" data-bot="scene-act" data-bot-act="fpNextStep" onclick="fpNextStep()" id="fp-next-btn" style="flex:1;background:var(--red);color:white;border-color:var(--red-dark)">Next →</button>
       <button class="close" onclick="fpClose()" style="flex:1">Close</button>
     </div>
   </div>

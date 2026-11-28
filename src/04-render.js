@@ -1022,19 +1022,19 @@ function renderSkillEndeavour() {
       const won = e.successesScored >= e.resistance;
       if (won) {
         msg.innerHTML = `🎉 <strong>SUCCESS</strong> — accumulated ${e.successesScored} successes (Resistance ${e.resistance}). Task completed.`;
-        opts.innerHTML = `<button class="add-row-btn" onclick="finalizeSkillEndeavour('success')" style="width:100%;background:var(--success-text)">Close Endeavour (Success)</button>`;
+        opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="success" onclick="finalizeSkillEndeavour('success')" style="width:100%;background:var(--success-text)">Close Endeavour (Success)</button>`;
       } else {
         if (e.riskLevel === 'foolish') {
           msg.innerHTML = `💀 <strong>DISASTER!</strong> Time limit reached on a Foolish-risk endeavour. ${e.successesScored} / ${e.resistance} successes. The endeavour fails completely and cannot be resumed.`;
-          opts.innerHTML = `<button class="add-row-btn" onclick="finalizeSkillEndeavour('disaster')" style="width:100%;background:var(--btn-alert-bg)">Close (Disaster)</button>`;
+          opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="disaster" onclick="finalizeSkillEndeavour('disaster')" style="width:100%;background:var(--btn-alert-bg)">Close (Disaster)</button>`;
         } else if (e.riskLevel === 'hazardous') {
           msg.innerHTML = `❌ Time limit reached on a Hazardous endeavour. ${e.successesScored} / ${e.resistance} successes. Each failed roll already imposed a Failure-with-Woe consequence.`;
-          opts.innerHTML = `<button class="add-row-btn" onclick="finalizeSkillEndeavour('failure-with-woe')" style="width:100%;background:var(--btn-secondary-bg)">Close (Failure with Woe)</button>`;
+          opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="failure-with-woe" onclick="finalizeSkillEndeavour('failure-with-woe')" style="width:100%;background:var(--btn-secondary-bg)">Close (Failure with Woe)</button>`;
         } else {
           msg.innerHTML = `⏳ Time limit reached. ${e.successesScored} / ${e.resistance} successes. Choose outcome:`;
           opts.innerHTML = `
-            <button class="add-row-btn" onclick="finalizeSkillEndeavour('simple-failure')" style="width:100%;background:var(--btn-secondary-bg);margin-bottom:6px">Simple Failure (delay only)</button>
-            <button class="add-row-btn" onclick="finalizeSkillEndeavour('woe')" style="width:100%;background:var(--btn-warn-bg)">Success with Woe (achieve at a price)</button>
+            <button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="simple-failure" onclick="finalizeSkillEndeavour('simple-failure')" style="width:100%;background:var(--btn-secondary-bg);margin-bottom:6px">Simple Failure (delay only)</button>
+            <button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="woe" onclick="finalizeSkillEndeavour('woe')" style="width:100%;background:var(--btn-warn-bg)">Success with Woe (achieve at a price)</button>
           `;
         }
       }
@@ -1049,7 +1049,7 @@ function renderSkillEndeavour() {
         'disaster': '💀 Disaster'
       };
       document.getElementById('se-end-message').innerHTML = `${labels[e.outcome] || e.outcome} — endeavour closed.`;
-      document.getElementById('se-end-options').innerHTML = `<button class="add-row-btn" onclick="closeSkillEndeavourAndReset()" style="width:100%">Start New Endeavour</button>`;
+      document.getElementById('se-end-options').innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="closeSkillEndeavourAndReset" onclick="closeSkillEndeavourAndReset()" style="width:100%">Start New Endeavour</button>`;
     } else {
       attemptSection.style.display = 'block';
       endSection.style.display = 'none';
@@ -1302,19 +1302,19 @@ function renderCouncil() {
       const opts = document.getElementById('c-end-options');
       if (won) {
         msg.innerHTML = `🎉 <strong>SUCCESS</strong> — Company accumulated ${c.successesScored} successes (Resistance ${c.resistance}). Goal achieved.`;
-        opts.innerHTML = `<button class="add-row-btn" onclick="finalizeCouncil('success')" style="width:100%;background:var(--success-text)">Close Council (Success)</button>`;
+        opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeCouncil" data-bot-outcome="success" onclick="finalizeCouncil('success')" style="width:100%;background:var(--success-text)">Close Council (Success)</button>`;
       } else {
         msg.innerHTML = `⏳ Time limit reached. ${c.successesScored} / ${c.resistance} successes. Choose outcome:`;
         opts.innerHTML = `
-          <button class="add-row-btn" onclick="finalizeCouncil('failure')" style="width:100%;background:var(--btn-secondary-bg);margin-bottom:6px">Accept Failure (refused outright)</button>
-          <button class="add-row-btn" onclick="finalizeCouncil('woe')" style="width:100%;background:var(--btn-warn-bg)">Success with Woe (achieve the goal at a price)</button>
+          <button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeCouncil" data-bot-outcome="failure" onclick="finalizeCouncil('failure')" style="width:100%;background:var(--btn-secondary-bg);margin-bottom:6px">Accept Failure (refused outright)</button>
+          <button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeCouncil" data-bot-outcome="woe" onclick="finalizeCouncil('woe')" style="width:100%;background:var(--btn-warn-bg)">Success with Woe (achieve the goal at a price)</button>
         `;
       }
     } else if (c.outcome) {
       endSection.style.display = 'block';
       const labels = { success: '🎉 Success', failure: '❌ Failed (refused)', woe: '⚠️ Success with Woe' };
       document.getElementById('c-end-message').innerHTML = `${labels[c.outcome] || c.outcome} — council closed.`;
-      document.getElementById('c-end-options').innerHTML = `<button class="add-row-btn" onclick="closeCouncilAndReset()" style="width:100%">Start New Council</button>`;
+      document.getElementById('c-end-options').innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="closeCouncilAndReset" onclick="closeCouncilAndReset()" style="width:100%">Start New Council</button>`;
     } else {
       endSection.style.display = 'none';
     }
@@ -6362,7 +6362,7 @@ function _renderPlayBody(host, s, pp) {
     host.innerHTML = _playConditionBanner() +
       teachCardHtml(false) + `<div class="card play-fight-log"><div class="eyebrow">${escapeHtml(sc.label)}</div>
         ${feedS ? `<div class="play-feed" aria-live="polite">${feedS}</div>` : ''}
-        <button type="button" class="btn ${done ? '' : 'btn-secondary '}btn-block" onclick="playEndScene()">${done ? 'Back to the story' : 'Leave this for now — back to the story'}</button></div>
+        <button type="button" class="btn ${done ? '' : 'btn-secondary '}btn-block" data-bot="scene-act" data-bot-act="playEndScene" data-bot-done="${!!done}" onclick="playEndScene()">${done ? 'Back to the story' : 'Leave this for now — back to the story'}</button></div>
       ${k === 'fp' || k === 'mfp' ? '' : playRollAnyHtml()}`;
     return;
   }
@@ -6577,7 +6577,7 @@ function _sbSkillCard(name, fn, sub) {
   const s = _heroSkill(name), a = _skillAttrOf(name);
   const g = typeof ATTR_GLYPH !== 'undefined' && ATTR_GLYPH[a] ? `<svg class="ic" aria-hidden="true"><use href="#${ATTR_GLYPH[a]}"/></svg>` : '';
   const dots = '◆'.repeat(Math.min(6, s.rating)) + '◇'.repeat(Math.max(0, Math.min(6, 6 - s.rating)));
-  return `<button type="button" class="sb-skill${s.favoured ? ' fav' : ''}" onclick="${fn}" aria-label="Roll ${escapeHtml(name)}${sub ? ' — ' + escapeHtml(sub) : ''}">
+  return `<button type="button" class="sb-skill${s.favoured ? ' fav' : ''}" data-bot="scene-act" data-bot-act="${String(fn).replace(/\(.*$/, '')}" data-bot-skill="${escapeHtml(name)}" onclick="${fn}" aria-label="Roll ${escapeHtml(name)}${sub ? ' — ' + escapeHtml(sub) : ''}">
       <span class="sb-g">${g}</span><strong>${escapeHtml(name)}</strong><span class="sb-dots" aria-hidden="true">${dots}</span>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</button>`;
 }
 function renderSceneBoard() {

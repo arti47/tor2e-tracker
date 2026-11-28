@@ -69,6 +69,7 @@ async function playMove(ctx, bot) {
   await F.readBeats(ctx, bot);
   if (await ctx.screen.has("board-foe")) return fightMove(ctx, bot);
   const cards = (await F.choices(ctx)).filter((c) => !c.disabled && !NEVER.has(c.act));
+  if (!cards.length && (await ctx.screen.has("scene-act"))) return sceneMove(ctx, bot);
   if (!cards.length) { await ctx.find("stall", "▶ Play offers nothing to do", (await F.app(ctx)).step || "", bot); return false; }
   const owed = cards.find((c) => OWED.has(c.act));
   let pick = owed;
@@ -117,6 +118,29 @@ function dialogPolicy(ctx, bot) {
   };
 }
 
+// A scene played on ▶ Play (a council, a long task, the Fellowship Phase): its own controls.
+async function sceneMove(ctx, bot) {
+  const acts = (await ctx.screen.all("scene-act")).filter((a) => !a.disabled);
+  const by = (re) => acts.filter((a) => re.test(a.act));
+  const pick =
+    (ctx.rng.chance(0.5) && by(/^close(Council|SkillEndeavour)AndReset$/)[0]) ||
+    by(/^playEndScene$/).find((a) => a.done === "true") ||
+    ctx.rng.pick(by(/^(startCouncil|startSkillEndeavour)$/)) ||
+    ctx.rng.pick(by(/^roll(Council|Endeavour|SkillEndeavour)/)) ||
+    ctx.rng.pick(by(/^finalize/)) ||
+    by(/^fpComplete$/)[0] || by(/^fpNextStep$/)[0] ||
+    by(/^playEndScene$/)[0];
+  if (!pick) { await ctx.find("stall", "A scene on ▶ Play with nothing to press", acts.map((a) => a.act).join(", "), bot); return false; }
+  const since = await lastSeq(ctx);
+  ctx.log(bot, `in the scene: ${pick.act}${pick.skill ? " " + pick.skill : ""}${pick.outcome ? " (" + pick.outcome + ")" : ""}`);
+  await ctx.need(bot, "scene-act", { where: { act: pick.act, ...(pick.skill ? { skill: pick.skill } : {}), ...(pick.outcome ? { outcome: pick.outcome } : {}) } }, "Scene:");
+  await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 600);
+  await F.readBeats(ctx, bot);
+  await refereeRolls(ctx, bot, since);
+  ctx.mem.stats.scenes = (ctx.mem.stats.scenes || 0) + 1;
+  return true;
+}
+
 // A fight on the board: pick a stance now and then, strike a standing foe, let the foes answer.
 async function fightMove(ctx, bot) {
   const round = await ctx.screen.read("board-round");
@@ -155,6 +179,10 @@ async function fightMove(ctx, bot) {
   }
   await F.readBeats(ctx, bot);
   await refereeRolls(ctx, bot, since);
+  { let recs = []; try { recs = JSON.parse((await F.app(ctx)).rolls || "[]"); } catch (_) {}
+    const mine = recs.filter((r) => r.seq > since && r.ctx);
+    if (!mine.length) await ctx.find("stall", `Struck at ${f.name} and no blow was rolled`, "", bot);
+    for (const r of mine) ctx.log(bot, r.ctx === "attack" ? `  you → ${r.foe}: ${r.total ?? "★"} vs ${r.tn}, ${r.hit ? "hit" : "miss"}${r.weary ? " (Weary)" : ""}` : `  ${r.foe} → you: ${r.total ?? "👁"} vs ${r.tn}, ${r.hit ? "hit" : "miss"}`); }
   ctx.mem.stats.blows = (ctx.mem.stats.blows || 0) + 1;
   return true;
 }

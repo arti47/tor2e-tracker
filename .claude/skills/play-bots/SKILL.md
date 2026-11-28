@@ -11,8 +11,10 @@ description: How this project's play bots work (play-bots 1.0.0, adapter bots/ad
 - **Report:** `bots/reports/latest/index.html` (+ `results.json`). Finding types: `error`, `stall`,
   `rules`, `invariant`, `consistency`, `sync` fail a run; `note` doesn't. For each finding say
   whether it is an app bug or a bot mistake, and fix the right one.
-- **Adapter:** `bots/adapters/tor2e/` — `index.js` (modes, seats, session script, invariants),
-  `flows.js` (how to do each thing), `referee.js` (rules from the rulebook, not the app's code).
+- **Adapter:** `bots/adapters/tor2e/` — `index.js` (modes, seats, the solo session through ▶ Play,
+  invariants), `table.js` (the Loremaster + players, a phone each), `flows.js` (how to do each
+  thing), `referee.js` (rules from the rulebook, not the app's code). Modes: `solo-strider`,
+  `solo-moria`, `p2-gm-tabs`, `p3-gm-tabs`. Readings: `<body data-bot="app">` (vitals + roll ledger).
 - **Tags:** the bots only tap and read `data-bot="…"` attributes. Keep them when redesigning; add
   one when adding a control the bots need; extend `flows.js` when a new play path appears.
 - **Porting / extending:** follow `node_modules/play-bots/README.md` ("Porting to another game").

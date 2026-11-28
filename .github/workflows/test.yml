@@ -32,3 +32,20 @@ jobs:
 
       - name: Run the harness
         run: npm test
+
+      # The play bots (arti47/play-bots): a solo Strider game, a Moria game and a table with a
+      # Loremaster and two players on their own phones, all through the real UI, every roll
+      # re-worked from the rules. Kept out of `npm test` (they take minutes); run here on every push.
+      - name: Point the bots at the cached Chromium
+        run: echo "CHROMIUM_BIN=$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | head -1)" >> "$GITHUB_ENV"
+
+      - name: Play bots (quick set)
+        run: npm run bots:quick
+
+      - name: Keep the bot report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bot-report
+          path: bots/reports/latest
+          if-no-files-found: ignore
