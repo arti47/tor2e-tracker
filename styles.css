@@ -1101,6 +1101,8 @@ body.dark .hud-eye { background: var(--card-bg); }
 .pipset i { width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); }
 .pipset i.on { background: var(--red); border-color: var(--red); }
 .s-profs { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--sp-4); }
+/* Two proficiency rows (name + six pips) need ~130px each: on the narrowest phones they stack. */
+@media (max-width: 360px) { .s-profs { grid-template-columns: 1fr; } }
 .s-weapon { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
 .s-weapon strong { font-family: var(--font-display); font-size: var(--fs-md); font-weight: 600; }
 .s-weapon span { color: var(--text-muted); white-space: nowrap; }

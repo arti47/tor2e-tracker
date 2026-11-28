@@ -9,8 +9,9 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 - **Report progress only as percentages: 5%, 10%, 15% … up to 100%.** Do not narrate each step or list everything done.
 - **Always keep the app faithful to the TOR2E rules.** Never change a rule or a number from memory (GOTCHA 2); when unsure, ask.
 - Merge to `main` when work is done, and keep this file up to date.
+- The play bots come from `arti47/play-bots` (engine changes go there, never here); only `bots/adapters/tor2e/` lives in this repo.
 
-## ⭐ STATUS DASHBOARD — read this first (updated 2026-10-07, journal woven into play)
+## ⭐ STATUS DASHBOARD — read this first (updated 2026-11-28, play-bots installed)
 
 > **This section is the single source of truth for "where are we and what's next."**
 > Everything below it is reference detail and per-phase history. Keep this dashboard
@@ -19,7 +20,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 ### Current state
 - **All roadmap phases COMPLETE (incl. the full loremaster port):** P0 adversaries · P1 test harness (`npm test`, **645/645 green**, 15 specs) · P2 module split (`src/01…08` + `styles.css`) · P3 cloud-owned heroes · P4 live campaigns/party · P5 shared GM-driven encounter · P6 Loremaster screen (role-gated GM tab, peek, broadcast) · P7 security rules (**deployed + live-verified 2026-07-02**) · P8 accessibility. Plus the full UX batch (U3, U4, U5/6/7/8, U9–U15 — all shipped; "group rolls" deliberately skipped).
 - **Cloud is LIVE**: real Firebase config committed (`FIREBASE_ENABLED=true`); rules deployed; broadcast / in-campaign push / peek all verified against the real project 2026-07-02.
-- **SW cache `tor2e-v180`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
+- **SW cache `tor2e-v181`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
 - **Dice-tab QoL (2026-07-02):** quick-roll grid moved to sit directly above the 🎲 Roll button (result renders right below → tap-to-result with no hunting) + the result `scrollIntoView`s on every roll (`behavior:'auto'` on purpose — `'smooth'` never completes in some headless/older-Safari engines); roll history gets a per-row **×** delete (`deleteRollAt`, index via `history.indexOf`) and a **🗑 Clear** button (`clearRollHistory`, confirmed). +2 ux-spec checks.
 - **Dice/Oracle QoL 2 (2026-07-02, SW v101, harness 104/104):** the roll-result summary now **leads with the skill/prof name** (quick rolls pass it as `rollDice(skillLabel)`; e.g. "Valour · vs TN 15 — SUCCESS"); **Oracle History** gets per-row **×** (`deleteOracleRollAt` — direct index, newest-first) + **🗑 Clear** (`clearOracleHistory`, confirmed; device-global history). +2 ux-spec checks. *(Preview-verification note: the local `http.server` + SW combo can poison the HTTP cache so even a new SW precaches stale JS — when the preview serves old code, switch the preview port = fresh origin.)*
 
@@ -649,6 +650,9 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
   - **At a table** each player keeps their own journal: a feather on their own rows of the table feed (`tableQuill`/`tableQuillSave`), and each phase the Loremaster sets opens a chapter (*"At the table — Combat"*).
   - No rule touched. +4 story checks (22 → 26), +1 table check (49 → 50), all revert-probed red. The quill check first wrote after the newest line, which an append-to-end bug also passes; it now writes about an earlier beat (GOTCHA 22). **The table combat-order flake is found and fixed:** the journey-event check wounds the player, and a Grievous Injury (dice) leaves them at 0 Endurance, out of the turn order; the spec now heals them before the fight.
 
+- **PLAY-BOTS INSTALLED (2026-11-28, SW v181, harness 645/645):** `npx --yes github:arti47/play-bots init --game tor2e` — `play-bots` pinned to `github:arti47/play-bots#v1.0.0` (devDependency), scripts `bots` / `bots:quick`, a starter adapter in `bots/adapters/tor2e/` (it wanders the app: JS errors, dead ends, sideways scroll), `.gitignore` lines for `bots/reports/` and `bots/.drive/`, and `.claude/skills/play-bots/SKILL.md`. The existing `.claude/agents/solo-rpg-playtester.md` was kept (init never overwrites it without `--update`). `npx play-bots doctor` clean; `npm run bots:quick` **passed** (solo, 13 actions, seed 1000, no findings; report `bots/reports/latest/index.html`). The adapter is still the starter: porting it (`data-bot` tags, real flows, a referee written from the rulebook) is the next step (`.claude/skills/play-bots`).
+  - **Two fixes the new container needed:** `tests/browser.js` did not know Chromium's `chrome-linux64/` layout (the harness could not launch at all); and the newer Chromium's metrics made the two-column Combat Proficiency rows on the hero sheet 4px wider than the card at 320px, so they stack below 360px.
+
 ### The dev workflow (every change)
 1. Edit **`src/*.js`** (JS) or **`character-tracker.html`** (markup) or `styles.css`.
 2. If the HTML changed: `cp character-tracker.html index.html`.
@@ -824,7 +828,7 @@ npm install && npm test                     # harness must be green (npm install
 
 As of last verification:
 - **Layout (since P2, 2026-06-29)**: thin `character-tracker.html` shell (mirrored to `index.html`) loading `styles.css` + `src/vendor-qrcode.js` + `src/01-core.js`…`src/08-gm.js` in order — **classic scripts, no build step, still works over `file://`**. `firebase-config.js` (real keys, `FIREBASE_ENABLED=true`) + Firebase compat CDN scripts power the optional-but-live cloud layer (`src/07-sync.js`); the app degrades gracefully to fully-local when offline.
-- **`sw.js` `CACHE_VERSION`**: `tor2e-v180` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
+- **`sw.js` `CACHE_VERSION`**: `tor2e-v181` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
 - **Test harness**: `npm test` → 15 specs / **645 checks** (smoke 24, adversaries 11, ux 208, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 50, polish 32, art 30, atmos 22, folio 27, links 58, **story 26**). A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
 - **Cloud (P3–P7)**: heroes mirror to `characters/{id}` (owner-only, rules-enforced); campaigns at `campaigns/{cid}` (join codes, live vitals party, presence, shared encounter, loremaster broadcast). `database.rules.json` **deployed + live-verified 2026-07-02**.
 - **Solo modes**: Strider + Moria complete (see their sections below).

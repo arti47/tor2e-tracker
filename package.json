@@ -4,9 +4,12 @@
   "description": "TOR2E Character Tracker — a single-file offline PWA. This package.json only declares the dev-only headless regression harness; the shipped app has no runtime dependencies.",
   "private": true,
   "scripts": {
-    "test": "node tests/run.js"
+    "test": "node tests/run.js",
+    "bots": "play-bots run",
+    "bots:quick": "play-bots run --quick"
   },
   "devDependencies": {
-    "playwright-core": "^1.49.0"
+    "playwright-core": "^1.49.0",
+    "play-bots": "github:arti47/play-bots#v1.0.0"
   }
 }

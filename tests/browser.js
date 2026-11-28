@@ -22,6 +22,8 @@ function findCachedChromium() {
     'chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
     'chrome-headless-shell-mac-arm64/chrome-headless-shell',
     'chrome-headless-shell-mac/chrome-headless-shell',
+    'chrome-linux64/chrome',
+    'chrome-headless-shell-linux64/chrome-headless-shell',
     'chrome-linux/chrome',
     'chrome-linux/headless_shell'
   ];
