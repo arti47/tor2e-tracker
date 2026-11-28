@@ -898,6 +898,45 @@ module.exports = {
     checks.push({ ok: !rch.err && rch.armed && rch.rollFirst && rch.chamberNext && rch.said && rch.rolled && rch.met && rch.onward,
       msg: `a Moria road event's chamber ("Then you come to…") is offered on Play after the event roll — Meet it: Lore rolls it, then the road goes on (${JSON.stringify(rch)})` });
 
+    // Play-bots port: three faults the bots found, pinned.
+    const pb = await safe(`
+      const save = JSON.stringify(char);
+      window.confirmStyled = window.confirmStyled || (async () => true);
+      const realConfirm = window.confirmStyled, realAlert = window.alertStyled;
+      window.confirmStyled = async () => true; window.alertStyled = async () => true;
+      const out = {};
+      // 1. Protection is Weary when Endurance <= Load + Fatigue (not only with the toggle)
+      char.weary = false; char.endCur = 2; char.load = 6; char.fatigue = 0; char.armourProt = 6;
+      const realRandom = Math.random; Math.random = () => 0.1;     // every Success die a 1
+      const P = _protectionRoll(30, 6); Math.random = realRandom;
+      const rec = JSON.parse(document.body.dataset.botRolls || '[]').pop() || {};
+      out.protWeary = rec.kind === 'protection' && rec.weary === true && P.total === 2;   // Feat 2 + six wearied 1s
+      out.ledger = document.body.dataset.bot === 'app' && Number(document.body.dataset.botRollSeq) > 0;
+      // 2. a hero with no weapon strikes bare-handed on the battle board (it says so)
+      char.endCur = char.endMax = 20; char.load = 0; char.weapons = []; char.stance = 'open';
+      if (!char.saga.started) { char.saga.started = true; char.saga.premise = 'x'; }
+      char.encounter = { active: true, round: 1, turn: 'hero', foes: [], weaponIdx: 0, adv: { open: false, hope: false, fav: 'normal', extra: 0, keen: false } };
+      addFoeFromBestiary(allBestiary().findIndex(x => x.name === 'Orc Guard'));
+      openNavGroup('play'); renderPlay(); if (typeof _placeFight === 'function') _placeFight(); renderBattleBoard();
+      const f = enc().foes[0]; f.parry = 0; f.attacks[0].dice = 0; f.attacks[0].dmg = 1;
+      out.saysBare = /bare hands/.test((document.getElementById('battle-board') || {}).textContent || '');
+      const hist = history.length;
+      await boardAttack(f.id);
+      await new Promise(r => setTimeout(r, 2200));
+      out.bareStruck = history.length > hist && JSON.parse(document.body.dataset.botRolls).some(r => r.ctx === 'attack' && r.dmg === 1);
+      // 3. a hero knocked down: the foes' turn has a control that moves it on
+      char.endCur = 0; enc().turn = 'foes'; enc().foes.forEach(x => { x.acted = false; }); saveCharacter(); renderBattleBoard();
+      const go = document.querySelector('[data-bot="board-go-on"]');
+      out.goOn = !!go;
+      const r0 = enc().round;
+      if (go) { go.click(); await new Promise(r => setTimeout(r, 2500)); }
+      out.advanced = enc().round > r0;
+      window.confirmStyled = realConfirm; window.alertStyled = realAlert;
+      Object.assign(char, JSON.parse(save)); char.encounter = JSON.parse(save).encounter; saveCharacter(); render();
+      return out;`);
+    checks.push({ ok: !pb.err && pb.protWeary && pb.ledger && pb.saysBare && pb.bareStruck && pb.goOn && pb.advanced,
+      msg: `play-bots findings stay fixed: Protection is Weary at Endurance <= Load + Fatigue; a weaponless hero strikes bare-handed on the board; a downed hero's fight goes on from the board (${JSON.stringify(pb)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

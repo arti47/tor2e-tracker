@@ -108,6 +108,7 @@ function render() {
       (typeof patronKey === 'function' && id === 'patron-pick' && patronKey(o.value) === patronKey(v)));
     if (opt) sel.value = opt.value;
   });
+  botSync();
 }
 
 function renderDerivedStats() {
@@ -1521,6 +1522,8 @@ function _doInlineRoll(successDice, fav, tn, label, opts) {
   else if (total >= tn) outcome = 'SUCCESS';
   else outcome = 'FAIL';
   const res = { featValue: chosen.value, featSpecial: chosen.special, featLabel: chosen.label, total, icons, outcome, weary };
+  botRoll({ kind: foe ? 'foe' : 'hero', label: label || '', fav, feats: featRolls.map(botFace), face: botFace(chosen),
+    dice: successRolls.map(x => x.value), weary, miserable: !!char.miserable, despair: !foe && shadowDespairActive(), tn, total, icons, outcome });
   if (!foe) _soloEyeFromRoll(res);
   // One record of every roll: rolls made on Play, the Journey, the Council and the Endeavour
   // go into the Dice tab's history too (they used to leave no trace there).
@@ -1547,7 +1550,7 @@ function showRollMoment(h) {
   if (typeof tableActive === 'function' && tableActive()) return;
   let el = document.getElementById('roll-moment');
   if (!el) {
-    el = document.createElement('div'); el.id = 'roll-moment'; el.className = 'roll-moment';
+    el = document.createElement('div'); el.id = 'roll-moment'; el.className = 'roll-moment'; el.dataset.bot = 'roll-moment';
     el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
     el.addEventListener('click', closeRollMoment);
     document.body.appendChild(el);
@@ -1567,12 +1570,13 @@ function showRollMoment(h) {
       <div class="rm-tap">Tap to continue</div></div>`;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   document.body.classList.add('moment-open');
+  el.dataset.botShown = '1';
   if (navigator.vibrate) { try { navigator.vibrate(ok ? 18 : [30, 40, 30]); } catch (e) {} }
   clearTimeout(el._t); el._t = setTimeout(closeRollMoment, 2600);
 }
 function closeRollMoment() {
   const el = document.getElementById('roll-moment'); if (!el) return;
-  el.classList.remove('show'); document.body.classList.remove('moment-open'); clearTimeout(el._t);
+  el.classList.remove('show'); document.body.classList.remove('moment-open'); clearTimeout(el._t); el.dataset.botShown = '0';
 }
 
 /* The Eye card states the rule plainly: "Raise by 1 for any Eye icon outside combat." That hook
@@ -4376,7 +4380,7 @@ function renderSaga() {
   const host = document.getElementById('saga-card'); if (!host) return;
   const s = sagaState();
   const B = (fn, label, style) =>
-    `<button class="add-row-btn" style="width:100%;margin-top:6px;${style || ''}" onclick="${fn}">${label}</button>`;
+    `<button class="add-row-btn" data-bot="saga-act" data-bot-act="${String(fn).replace(/\(.*$/, '')}" style="width:100%;margin-top:6px;${style || ''}" onclick="${fn}">${label}</button>`;
 
   if (!s.started) {
     host.innerHTML =
@@ -6232,7 +6236,8 @@ function playChoiceCards(choices) {
     const icId = (typeof EMOJI_ICON !== 'undefined') && EMOJI_ICON[String(ico).replace('️', '')];
     const short = choiceShort(txt);
     const full = txt + (c.hint ? ' — ' + c.hint : '');
-    return `<button type="button" class="choice ccard${i === 0 ? ' primary' : ''}${extra || ''}" onclick="${c.fn}" title="${escapeHtml(full)}" aria-label="${escapeHtml(full)}">
+    const act = (String(c.fn).match(/[A-Za-z_$][\w$]*(?=\()/) || [''])[0];
+    return `<button type="button" class="choice ccard${i === 0 ? ' primary' : ''}${extra || ''}" data-bot="choice" data-bot-act="${act}" data-bot-short="${escapeHtml(short)}" onclick="${c.fn}" title="${escapeHtml(full)}" aria-label="${escapeHtml(full)}">
         <span class="c-ico" aria-hidden="true">${icId ? `<svg class="ic"><use href="#${icId}"/></svg>` : (ico || '•')}</span>
         <strong class="c-short" aria-hidden="true">${escapeHtml(short)}</strong>
         <span class="c-txt sr-only"><strong>${escapeHtml(txt)}</strong>${c.hint ? `<small>${escapeHtml(c.hint)}</small>` : ''}</span>
@@ -6242,7 +6247,7 @@ function playChoiceCards(choices) {
   const rest = choices.length > 4 ? choices.slice(3) : [];
   return `<div class="play-choices ccards" role="group" aria-label="What do you do?">
       ${main.map((c, i) => card(c, i)).join('')}
-      ${rest.length ? `<button type="button" class="choice ccard ccard-more" onclick="this.parentNode.classList.toggle('show-more')" aria-label="More choices"><span class="c-ico" aria-hidden="true"><svg class="ic"><use href="#i-dot"/></svg></span><strong class="c-short">More</strong></button>` : ''}
+      ${rest.length ? `<button type="button" class="choice ccard ccard-more" data-bot="choice-more" onclick="this.parentNode.classList.toggle('show-more')" aria-label="More choices"><span class="c-ico" aria-hidden="true"><svg class="ic"><use href="#i-dot"/></svg></span><strong class="c-short">More</strong></button>` : ''}
       ${rest.map((c, i) => card(c, i + 3, ' ccard-extra')).join('')}
     </div>`;
 }
@@ -6256,7 +6261,7 @@ function _pregenFace(p, px) {
   return `<svg class="fr-face" width="${px}" height="${px}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="${field}"/><g class="pt-fig">${fig}</g><circle cx="32" cy="32" r="30" fill="none" class="fr-ring"/></svg>`;
 }
 function firstRunHtml() {
-  const card = (p, i) => `<button type="button" class="fr-hero" onclick="playPickHero(${i})" aria-label="Play ${escapeHtml(p.name)} — ${escapeHtml([p.culture, p.calling].filter(Boolean).join(', '))}">
+  const card = (p, i) => `<button type="button" class="fr-hero" data-bot="first-hero" data-bot-i="${i}" data-bot-src="${escapeHtml(p.src || '')}" onclick="playPickHero(${i})" aria-label="Play ${escapeHtml(p.name)} — ${escapeHtml([p.culture, p.calling].filter(Boolean).join(', '))}">
       ${_pregenFace(p, 76)}<strong>${escapeHtml(shortHeroName(p.name))}</strong><small>${escapeHtml(String(p.culture || '').replace(/ of .*$/, ''))}</small>${p.calling ? `<small class="fr-call">${escapeHtml(p.calling)}</small>` : ''}</button>`;
   const first = PREGENS[0] && PREGENS[0].src;
   const main = [], more = [];
@@ -6266,8 +6271,8 @@ function firstRunHtml() {
     <div class="card ornate play-scene story-scene fr-scene">${art}<div class="ss-head"><div class="eyebrow">A tale of Middle-earth</div><h3 class="card-title">Choose your hero</h3></div></div>
     <p class="fr-sub">Pick a ready-made hero. The story starts at once.</p>
     <div class="fr-cards">${main.join('')}</div>
-    ${more.length ? `<details class="fr-more"><summary>More heroes</summary><div class="fr-cards">${more.join('')}</div></details>` : ''}
-    <div class="fr-links"><button class="btn btn-secondary" onclick="document.querySelector('.tab[data-tab=build]').click()">I'll make my own</button>
+    ${more.length ? `<details class="fr-more"><summary data-bot="first-more">More heroes</summary><div class="fr-cards">${more.join('')}</div></details>` : ''}
+    <div class="fr-links"><button class="btn btn-secondary" data-bot="first-own" onclick="document.querySelector('.tab[data-tab=build]').click()">I'll make my own</button>
       <button class="btn btn-quiet" onclick="startTutorialFromWelcome()">${typeof tutorialOffered === 'function' && tutorialOffered() ? 'The tutorial' : 'New? Learn with the tutorial'}</button></div>
   </div>`;
 }
@@ -6402,7 +6407,7 @@ function _renderPlayBody(host, s, pp) {
        <details class="play-sit-wrap"${_playFeed.length ? '' : ' open'}><summary class="play-sit">${sit.text}</summary></details>
        ${missionActive() && char.mission.objective && s.step !== 'haven' ? `<p class="play-mission"><small>Mission</small> ${escapeHtml(char.mission.objective)}</p>` : ''}
        ${road}
-       ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" aria-label="Continue">${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
+       ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Continue">${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
      ${playChoiceCards(choices)}${teachCardHtml(false)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;

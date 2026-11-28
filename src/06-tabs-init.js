@@ -1046,6 +1046,9 @@ function rollDice(skillLabel) {
   else if (total >= tn) outcome = 'SUCCESS';
   else outcome = 'FAIL';
 
+  botRoll({ kind: 'hero', label: skillLabel || '', fav: diceState.magical ? 'magical' : effectiveFav(), feats: featRolls.map(botFace), face: botFace(chosenFeat),
+    dice: successRolls.map(x => x.value), weary: !!diceState.weary, miserable: !!diceState.miserable, despair: shadowDespairActive(),
+    tn, total, icons, outcome, attack: !!diceState.isAttack, foeParry: foeParryBonus, baseTn });
   let level = '';
   if (outcome.startsWith('SUCCESS') && !isAutoFail) {
     if (icons === 0) level = '';
@@ -2490,6 +2493,7 @@ function openPicker(sel) {
     if (desc) { b.innerHTML = (art ? `<span class="pick-art">${art}</span>` : '') + `<span class="pick-txt"><strong>${escapeHtml(o.textContent.trim() || '—')}</strong><small>${escapeHtml(desc)}</small></span>`; b.classList.add('has-desc'); if (art) b.classList.add('has-art'); }
     else if (art) { b.innerHTML = `<span class="pick-art">${art}</span><span class="pick-txt"><strong>${escapeHtml(o.textContent.trim() || '—')}</strong></span>`; b.classList.add('has-art', 'art-only'); }
     else b.textContent = o.textContent.trim() || '—';
+    b.dataset.bot = 'pick-opt'; b.dataset.botValue = o.value;
     b.onclick = () => choosePick(o.value);
     list.appendChild(b);
   };

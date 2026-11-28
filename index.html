@@ -18,7 +18,7 @@
 <link rel="icon" href="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20180%20180%22%3E%3Cdefs%3E%3CradialGradient%20id%3D%22bg%22%20cx%3D%2250%25%22%20cy%3D%2240%25%22%20r%3D%2275%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fdf4d8%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23d6c094%22%2F%3E%3C%2FradialGradient%3E%3ClinearGradient%20id%3D%22gold%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffe9a3%22%2F%3E%3Cstop%20offset%3D%2240%25%22%20stop-color%3D%22%23d4a635%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%236b4d0e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22180%22%20height%3D%22180%22%20rx%3D%2240%22%20fill%3D%22url%28%23bg%29%22%2F%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%2290%22%20r%3D%2258%22%20fill%3D%22none%22%20stroke%3D%22url%28%23gold%29%22%20stroke-width%3D%2214%22%2F%3E%3Cpath%20d%3D%22M50%2070%20A58%2058%200%200%201%2090%2032%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.5%22%2F%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%2228%22%20r%3D%223%22%20fill%3D%22%238b1a1a%22%2F%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22152%22%20r%3D%223%22%20fill%3D%22%238b1a1a%22%2F%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2290%22%20r%3D%223%22%20fill%3D%22%238b1a1a%22%2F%3E%3Ccircle%20cx%3D%22152%22%20cy%3D%2290%22%20r%3D%223%22%20fill%3D%22%238b1a1a%22%2F%3E%3Ctext%20x%3D%2290%22%20y%3D%2288%22%20font-family%3D%22Georgia%2Cserif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%20fill%3D%22%235d0e0e%22%20text-anchor%3D%22middle%22%3ETOR%3C%2Ftext%3E%3Ctext%20x%3D%2290%22%20y%3D%22110%22%20font-family%3D%22Georgia%2Cserif%22%20font-size%3D%2214%22%20font-weight%3D%22600%22%20fill%3D%22%238b1a1a%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%222%22%3E2E%3C%2Ftext%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-bot="app">
 <!-- Icon sprite: Lucide (ISC licence, see licenses/lucide-ISC.txt). <svg class="ic"><use href="#i-NAME"/></svg> -->
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
 <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol>
@@ -72,7 +72,7 @@
     <button id="campaign-pill" onclick="openCampaign()" style="display:none;background:var(--gold-soft);color:var(--ink);border:1px solid var(--gold);padding:3px 10px;border-radius:10px;font-size:var(--fs-xs);font-weight:700" title="Fellowship campaign" aria-label="Fellowship campaign — open campaign panel"></button>
     <button class="menu-btn" id="undo-btn" onclick="undoLast()" aria-label="Undo" title="Undo last change" style="display:none"><svg class="ic"><use href="#i-undo"/></svg></button>
     <button id="eye-pill" class="hud-eye" onclick="document.querySelector('.tab[data-tab=character]').click();setTimeout(()=>{const c=document.getElementById('eye-of-mordor-card');if(c)c.scrollIntoView({block:'center'});},60)" style="display:none" title="Eye Awareness vs Hunt threshold" aria-label="Eye of Mordor awareness — open the Eye card"></button>
-    <button class="menu-btn" onclick="toggleMenu()" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <button class="menu-btn" data-bot="menu-open" onclick="toggleMenu()" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></button>
   </div>
   <div class="tool-bar" id="tool-bar" hidden>
     <button type="button" class="tb-back" onclick="closeTool()" aria-label="Back to the story"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>Back</button>
@@ -88,20 +88,20 @@
     <span class="hud-chips" id="hud-chips"></span>
   </div>
   <nav class="tabs" aria-label="Section">
-    <button class="tab active" data-tab="play">Play</button>
-    <button class="tab" data-tab="character">Character</button>
-    <button class="tab" data-tab="gear">Gear</button>
-    <button class="tab" data-tab="build">Build</button>
-    <button class="tab" data-tab="journey">Journey</button>
-    <button class="tab" data-tab="council">Council</button>
-    <button class="tab" data-tab="combat">Combat</button>
-    <button class="tab" data-tab="band" style="display:none">Band</button>
-    <button class="tab" data-tab="battle" style="display:none">Battle</button>
-    <button class="tab" data-tab="gm" style="display:none">GM Screen</button>
-    <button class="tab" data-tab="dice">Dice</button>
-    <button class="tab" data-tab="oracle" style="display:none">Oracle</button>
-    <button class="tab" data-tab="chronicle" style="display:none">Chronicle</button>
-    <button class="tab" data-tab="reference">Reference</button>
+    <button class="tab active" data-bot="tab" data-bot-tab="play" data-tab="play">Play</button>
+    <button class="tab" data-bot="tab" data-bot-tab="character" data-tab="character">Character</button>
+    <button class="tab" data-bot="tab" data-bot-tab="gear" data-tab="gear">Gear</button>
+    <button class="tab" data-bot="tab" data-bot-tab="build" data-tab="build">Build</button>
+    <button class="tab" data-bot="tab" data-bot-tab="journey" data-tab="journey">Journey</button>
+    <button class="tab" data-bot="tab" data-bot-tab="council" data-tab="council">Council</button>
+    <button class="tab" data-bot="tab" data-bot-tab="combat" data-tab="combat">Combat</button>
+    <button class="tab" data-bot="tab" data-bot-tab="band" data-tab="band" style="display:none">Band</button>
+    <button class="tab" data-bot="tab" data-bot-tab="battle" data-tab="battle" style="display:none">Battle</button>
+    <button class="tab" data-bot="tab" data-bot-tab="gm" data-tab="gm" style="display:none">GM Screen</button>
+    <button class="tab" data-bot="tab" data-bot-tab="dice" data-tab="dice">Dice</button>
+    <button class="tab" data-bot="tab" data-bot-tab="oracle" data-tab="oracle" style="display:none">Oracle</button>
+    <button class="tab" data-bot="tab" data-bot-tab="chronicle" data-tab="chronicle" style="display:none">Chronicle</button>
+    <button class="tab" data-bot="tab" data-bot-tab="reference" data-tab="reference">Reference</button>
   </nav>
 </header>
 <!-- Splash: the Ring, drawn in, once per session. Never blocks input (pointer-events:none). -->
@@ -117,9 +117,9 @@
 <!-- Primary navigation: Story · Hero · Journal (tools open from the menu). Bottom bar on phones, side rail on tablets.
      Each group owns some of the .tab sub-tabs above; see NAV_GROUPS in src/06-tabs-init.js. -->
 <nav class="bottom-nav" id="bottom-nav" aria-label="Main sections">
-  <button class="bn-item" data-group="play"><svg class="ic"><use href="#i-play"/></svg><span>Story</span></button>
-  <button class="bn-item" data-group="hero"><svg class="ic"><use href="#i-hero"/></svg><span>Hero</span></button>
-  <button class="bn-item" data-group="journal"><svg class="ic"><use href="#i-book"/></svg><span>Journal</span></button>
+  <button class="bn-item" data-bot="nav" data-bot-group="play" data-group="play"><svg class="ic"><use href="#i-play"/></svg><span>Story</span></button>
+  <button class="bn-item" data-bot="nav" data-bot-group="hero" data-group="hero"><svg class="ic"><use href="#i-hero"/></svg><span>Hero</span></button>
+  <button class="bn-item" data-bot="nav" data-bot-group="journal" data-group="journal"><svg class="ic"><use href="#i-book"/></svg><span>Journal</span></button>
 </nav>
 
 <!-- print-only character title (hidden on screen, shown by @media print) -->
@@ -323,7 +323,7 @@
 
     <div class="field">
       <label data-hint="Heroic Culture">Culture</label>
-      <select id="culture-pick">
+      <select id="culture-pick" data-bot="culture-pick">
         <option value="">— Select —</option>
         <optgroup label="Core Rules">
           <option>Bardings</option>
@@ -346,14 +346,14 @@
     </div>
     <div class="field" id="attr-set-row" style="display:none">
       <label>Attribute Set</label>
-      <select id="attr-set"></select>
+      <select id="attr-set" data-bot="attr-set"></select>
     </div>
     <div id="culture-info" style="display:none; padding:8px; background:var(--bg); border-radius:var(--r-sm); font-size:var(--fs-xs); margin-bottom:8px;"></div>
-    <button class="add-row-btn" id="apply-culture-btn" onclick="applyCulture()" style="display:none; width:100%;">Apply Culture Defaults</button>
+    <button class="add-row-btn" id="apply-culture-btn" data-bot="apply-culture" onclick="applyCulture()" style="display:none; width:100%;">Apply Culture Defaults</button>
 
     <div class="field" style="margin-top:14px">
       <label data-hint="Calling">Calling</label>
-      <select id="calling-pick">
+      <select id="calling-pick" data-bot="calling-pick">
         <option value="">— Select —</option>
         <optgroup label="Core Callings">
           <option>Captain</option>
@@ -373,11 +373,11 @@
       </select>
     </div>
     <div id="calling-info" style="display:none; padding:8px; background:var(--bg); border-radius:var(--r-sm); font-size:var(--fs-xs); margin-bottom:8px;"></div>
-    <button class="add-row-btn" id="apply-calling-btn" onclick="applyCalling()" style="display:none; width:100%;">Apply Calling Defaults</button>
+    <button class="add-row-btn" id="apply-calling-btn" data-bot="apply-calling" onclick="applyCalling()" style="display:none; width:100%;">Apply Calling Defaults</button>
 
     <div class="field" style="margin-top:14px">
       <label>Patron</label>
-      <select id="patron-pick">
+      <select id="patron-pick" data-bot="patron-pick">
         <option value="">— Select —</option>
         <option>Balin, son of Fundin</option>
         <option>Bilbo Baggins</option>
@@ -388,7 +388,7 @@
       </select>
     </div>
     <div id="patron-info" style="display:none; padding:8px; background:var(--bg); border-radius:var(--r-sm); font-size:var(--fs-xs); margin-bottom:8px;"></div>
-    <button class="add-row-btn" id="apply-patron-btn" onclick="applyPatron()" style="display:none; width:100%;">Apply Patron</button>
+    <button class="add-row-btn" id="apply-patron-btn" data-bot="apply-patron" onclick="applyPatron()" style="display:none; width:100%;">Apply Patron</button>
   </div>
 
   <div class="card" id="lifepath-card">
@@ -486,7 +486,7 @@
     <aside id="play-aside" class="play-aside" aria-label="Your hero at a glance"></aside>
   </div>
   <details class="campaign-box" id="campaign-box">
-    <summary><span>Your campaign</span><small>sessions · adventures · ending the saga</small><span class="camp-seals" id="camp-seals"></span></summary>
+    <summary data-bot="campaign-box"><span>Your campaign</span><small>sessions · adventures · ending the saga</small><span class="camp-seals" id="camp-seals"></span></summary>
   <div class="card" id="saga-card"></div>
   <div class="card" id="adventure-loop" style="display:none"></div>
   </details>
@@ -1344,7 +1344,7 @@
     <p class="hint" id="gear-count-hint" style="text-align:left;margin:0 0 8px 0;font-style:normal;color:var(--red-dark)"></p>
     <div id="weapon-tbody" class="item-cards" aria-live="polite"></div>
     <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-      <button class="add-row-btn" onclick="openWeaponPicker()">+ Choose a weapon</button>
+      <button class="add-row-btn" data-bot="weapon-add" onclick="openWeaponPicker()">+ Choose a weapon</button>
       <button class="add-row-btn quiet" onclick="addWeapon()">Write in your own</button>
     </div>
   </div>
@@ -2128,9 +2128,9 @@
 
 <div class="menu-overlay" id="styled-modal-overlay">
   <div class="menu" style="max-width:440px;width:92%">
-    <h3 id="styled-modal-title">Confirm</h3>
-    <div id="styled-modal-body" style="font-size:var(--fs-md);line-height:1.55;color:var(--ink);white-space:pre-wrap;margin-bottom:10px"></div>
-    <input id="styled-modal-input" style="display:none;width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg);color:var(--ink);font-size:var(--fs-md);margin-bottom:10px">
+    <h3 id="styled-modal-title" data-bot="modal-title">Confirm</h3>
+    <div id="styled-modal-body" data-bot="modal-body" style="font-size:var(--fs-md);line-height:1.55;color:var(--ink);white-space:pre-wrap;margin-bottom:10px"></div>
+    <input id="styled-modal-input" data-bot="modal-input" style="display:none;width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg);color:var(--ink);font-size:var(--fs-md);margin-bottom:10px">
     <div id="styled-modal-buttons" style="display:flex;flex-direction:column;gap:6px"></div>
   </div>
 </div>
@@ -2154,7 +2154,7 @@
     <div id="menu-search-results" class="menu-search-results"></div>
     <button onclick="openRoster()"><span>Your heroes</span><span class="m-state">switch · new · share</span></button>
     <button onclick="openTutorial()"><span>Learn to play (tutorial)</span></button>
-    <button onclick="openCampaign()" id="table-menu-btn"><span>Play at a table</span></button>
+    <button onclick="openCampaign()" id="table-menu-btn" data-bot="menu-table"><span>Play at a table</span></button>
     <button onclick="openWhereAmI()" id="where-btn"><span>Where am I playing?</span></button>
     <button onclick="openReferenceTab()"><span>Rules reference</span></button>
 
@@ -2163,8 +2163,8 @@
 
     <details class="menu-sec" open>
       <summary class="menu-group"><svg class="ic mg-ic" aria-hidden="true"><use href="#i-compass"/></svg>Play on your own</summary>
-      <button onclick="toggleStriderMode()" id="strider-mode-btn">Solo Play: Strider Mode</button>
-      <button onclick="toggleMoriaMode()" id="moria-mode-btn">Solo Play: Moria campaign</button>
+      <button onclick="toggleStriderMode()" id="strider-mode-btn" data-bot="menu-strider">Solo Play: Strider Mode</button>
+      <button onclick="toggleMoriaMode()" id="moria-mode-btn" data-bot="menu-moria">Solo Play: Moria campaign</button>
     </details>
 
     <details class="menu-sec">

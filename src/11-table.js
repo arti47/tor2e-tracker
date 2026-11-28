@@ -184,7 +184,7 @@ function _tblSheetHtml() {
     still rollable (the Feat die alone), so all eighteen are here. */
 function _tblRollsHtml() {
   // Round 7: the same tile as the Dice tab — attribute glyph, the dice drawn as pips
-  const b = (name, sub, fav, attr, n) => `<button type="button" class="tbl-roll${fav ? ' fav' : ''}" onclick="rollFromSheet('${name}')">${attr && typeof ATTR_GLYPH !== 'undefined' ? `<svg class="ic tr-ic" aria-hidden="true"><use href="#${ATTR_GLYPH[attr]}"/></svg>` : ''}<strong>${escapeHtml(name)}${fav ? ' ★' : ''}</strong><small>${n ? `<span class="qs-pips" aria-hidden="true">${'<i></i>'.repeat(Math.min(6, n))}</span>` : ''}${escapeHtml(sub)}</small></button>`;
+  const b = (name, sub, fav, attr, n) => `<button type="button" class="tbl-roll${fav ? ' fav' : ''}" data-bot="sheet-roll" data-bot-skill="${name}" onclick="rollFromSheet('${name}')">${attr && typeof ATTR_GLYPH !== 'undefined' ? `<svg class="ic tr-ic" aria-hidden="true"><use href="#${ATTR_GLYPH[attr]}"/></svg>` : ''}<strong>${escapeHtml(name)}${fav ? ' ★' : ''}</strong><small>${n ? `<span class="qs-pips" aria-hidden="true">${'<i></i>'.repeat(Math.min(6, n))}</span>` : ''}${escapeHtml(sub)}</small></button>`;
   const dice = r => r + (r === 1 ? ' die' : ' dice');
   const TN = { str: char.strTN, hrt: char.hrtTN, wit: char.witTN };
   const grp = (title, items) => `<div class="tbl-group"><div class="eyebrow">${title}</div><div class="tbl-rolls">${items}</div></div>`;
@@ -225,52 +225,52 @@ function _tblConsoleShell() {
    <div class="tbl-gm-main">
     <div id="tbl-invite"></div>
     <div class="card tbl-scene"><div class="tbl-pic tbl-gm-pic" id="tbl-gm-pic" aria-hidden="true"></div><h3 class="card-title">What is the table doing?</h3>
-      <div class="tbl-phases" id="tbl-phases" role="group" aria-label="Phase">${Object.keys(TABLE_PHASES).map(k => `<button type="button" class="btn btn-secondary" data-phase="${k}" onclick="tableSetPhase('${k}')">${typeof PHASE_GLYPH !== 'undefined' ? `<svg class="ic ph-ic" aria-hidden="true"><use href="#${PHASE_GLYPH[k]}"/></svg>` : ''}<span>${escapeHtml(TABLE_PHASES[k].label)}</span></button>`).join('')}</div>
+      <div class="tbl-phases" id="tbl-phases" role="group" aria-label="Phase">${Object.keys(TABLE_PHASES).map(k => `<button type="button" class="btn btn-secondary" data-bot="phase" data-bot-phase="${k}" data-phase="${k}" onclick="tableSetPhase('${k}')">${typeof PHASE_GLYPH !== 'undefined' ? `<svg class="ic ph-ic" aria-hidden="true"><use href="#${PHASE_GLYPH[k]}"/></svg>` : ''}<span>${escapeHtml(TABLE_PHASES[k].label)}</span></button>`).join('')}</div>
       <p class="tbl-gm-hint" id="tbl-gm-hint"></p>
-      <div class="tbl-say"><label for="tbl-note" class="sr-only">Tell the table</label><input type="text" id="tbl-note" placeholder="Say something to every phone — e.g. Night falls on the road">
-        <button type="button" class="btn btn-secondary" onclick="tableSetNote()">Show it on every phone</button></div>
+      <div class="tbl-say"><label for="tbl-note" class="sr-only">Tell the table</label><input type="text" id="tbl-note" data-bot="gm-note" placeholder="Say something to every phone — e.g. Night falls on the road">
+        <button type="button" class="btn btn-secondary" data-bot="gm-note-send" onclick="tableSetNote()">Show it on every phone</button></div>
       <p class="tbl-lastnote" id="tbl-lastnote"></p>
     </div>
     <div class="card tbl-fight" id="tbl-fight"><h3 class="card-title">The fight</h3>
-      <div class="tbl-row2"><button data-empty-dup type="button" class="btn btn-secondary" onclick="openBestiary()">Add a foe</button><button type="button" class="btn btn-secondary" onclick="tableNextRound()">Next round</button></div>
+      <div class="tbl-row2"><button data-empty-dup type="button" class="btn btn-secondary" data-bot="gm-add-foe" onclick="openBestiary()">Add a foe</button><button type="button" class="btn btn-secondary" data-bot="gm-next-round" onclick="tableNextRound()">Next round</button></div>
       <div id="tbl-flive"></div>
     </div>
     <div class="card tbl-fp" id="tbl-fp"><h3 class="card-title">The Fellowship Phase</h3>
-      <div class="field"><label for="tfp-kind">Kind</label><select id="tfp-kind"><option value="ordinary">An ordinary Fellowship Phase</option><option value="yule">Yule — the year turns</option></select></div>
+      <div class="field"><label for="tfp-kind">Kind</label><select id="tfp-kind" data-bot="gm-fp-kind"><option value="ordinary">An ordinary Fellowship Phase</option><option value="yule">Yule — the year turns</option></select></div>
       <div class="field"><label for="tfp-shadow">Shadow removed</label><select id="tfp-shadow"><option value="0">None — nothing hurt the Enemy</option><option value="1" selected>−1 · they got in the Enemy's way</option><option value="2">−2 · they hindered or harmed the Enemy</option><option value="3">−3 · they drew the Dark Lord's eye</option></select></div>
-      <button type="button" class="btn btn-secondary btn-block" onclick="tableOpenFp()">Begin the Fellowship Phase for everyone</button>
+      <button type="button" class="btn btn-secondary btn-block" data-bot="gm-fp-open" onclick="tableOpenFp()">Begin the Fellowship Phase for everyone</button>
       <div id="tbl-fplive"></div>
     </div>
     <div class="card tbl-journey" id="tbl-journey"><h3 class="card-title">The journey</h3>
       <div id="tbl-jsetup">
         <button type="button" class="btn btn-secondary btn-block" onclick="openMapPicker()">Pick the road on the map</button>
         <p class="hint">…or type it:</p>
-        <div class="field"><label for="tj-from">From</label><input type="text" id="tj-from" placeholder="e.g. Bree"></div>
-        <div class="field"><label for="tj-to">To</label><input type="text" id="tj-to" placeholder="e.g. Rivendell"></div>
-        <div class="field"><label for="tj-hexes">Hexes</label><input type="number" id="tj-hexes" value="9" min="1" max="200"></div>
+        <div class="field"><label for="tj-from">From</label><input type="text" id="tj-from" data-bot="gm-j-from" placeholder="e.g. Bree"></div>
+        <div class="field"><label for="tj-to">To</label><input type="text" id="tj-to" data-bot="gm-j-to" placeholder="e.g. Rivendell"></div>
+        <div class="field"><label for="tj-hexes">Hexes</label><input type="number" id="tj-hexes" data-bot="gm-j-hexes" value="9" min="1" max="200"></div>
         <div class="field"><label for="tj-season">Season</label><select id="tj-season"><option>Spring</option><option>Summer</option><option>Autumn</option><option>Winter</option></select></div>
-        <button type="button" class="btn btn-secondary btn-block" onclick="tableStartJourney()">Set out with the Company</button>
+        <button type="button" class="btn btn-secondary btn-block" data-bot="gm-j-start" onclick="tableStartJourney()">Set out with the Company</button>
       </div>
       <div id="tbl-jlive"></div>
     </div>
    </div>
    <div class="tbl-gm-side">
     <div class="card tbl-callcard"><h3 class="card-title">Ask for a roll</h3>
-      <div class="tbl-chips-row" id="tbl-quick" role="group" aria-label="Common rolls">${TABLE_QUICK_ROLLS.map(r => { const a = r === 'Valour' ? 'hrt' : r === 'Wisdom' ? 'wit' : (typeof attrOfSkill === 'function' ? attrOfSkill(r) : ''); return `<button type="button" class="qchip" data-skill="${r}" onclick="tablePickRoll('${r}')">${a && typeof ATTR_GLYPH !== 'undefined' ? `<svg class="ic qc-ic" aria-hidden="true"><use href="#${ATTR_GLYPH[a]}"/></svg>` : ''}${r}</button>`; }).join('')}</div>
-      <div class="field"><label for="tbl-call-skill">Roll</label><select id="tbl-call-skill" onchange="tablePickRoll(this.value, true)">${TABLE_ROLLS().map(r => opt(r, r)).join('')}</select></div>
-      <div class="field"><label for="tbl-call-who">Who</label><select id="tbl-call-who">${opt('all', 'Everyone')}</select></div>
+      <div class="tbl-chips-row" id="tbl-quick" role="group" aria-label="Common rolls">${TABLE_QUICK_ROLLS.map(r => { const a = r === 'Valour' ? 'hrt' : r === 'Wisdom' ? 'wit' : (typeof attrOfSkill === 'function' ? attrOfSkill(r) : ''); return `<button type="button" class="qchip" data-bot="gm-quick" data-bot-skill="${r}" data-skill="${r}" onclick="tablePickRoll('${r}')">${a && typeof ATTR_GLYPH !== 'undefined' ? `<svg class="ic qc-ic" aria-hidden="true"><use href="#${ATTR_GLYPH[a]}"/></svg>` : ''}${r}</button>`; }).join('')}</div>
+      <div class="field"><label for="tbl-call-skill">Roll</label><select id="tbl-call-skill" data-bot="gm-call-skill" onchange="tablePickRoll(this.value, true)">${TABLE_ROLLS().map(r => opt(r, r)).join('')}</select></div>
+      <div class="field"><label for="tbl-call-who">Who</label><select id="tbl-call-who" data-bot="gm-call-who">${opt('all', 'Everyone')}</select></div>
       <div class="field"><label for="tbl-call-note">Why</label><input type="text" id="tbl-call-note" placeholder="e.g. the guard is watching the gate"></div>
-      <button type="button" class="btn btn-block" onclick="tableCallRoll()">Ask for the roll</button>
+      <button type="button" class="btn btn-block" data-bot="gm-call" onclick="tableCallRoll()">Ask for the roll</button>
       <div id="tbl-calls"></div>
     </div>
     <div class="card"><h3 class="card-title">Your table</h3><div id="tbl-party"></div><div id="tbl-pool"></div></div>
     <div class="card"><h3 class="card-title">Hand out</h3>
       <p class="hint">It lands on their sheet at once, with the rules' limits applied.</p>
-      <div class="field"><label for="tbl-ho-who">To</label><select id="tbl-ho-who">${opt('all', 'Everyone')}</select></div>
-      <div class="field"><label for="tbl-ho-kind">What</label><select id="tbl-ho-kind" onchange="tableHoKind()">${TABLE_HANDOUTS.map(([k, l]) => opt(k, l)).join('')}</select></div>
-      <div class="field" id="tbl-ho-amt-row"><label for="tbl-ho-amt">How much</label><input type="number" id="tbl-ho-amt" value="1" min="1" max="30"></div>
+      <div class="field"><label for="tbl-ho-who">To</label><select id="tbl-ho-who" data-bot="gm-ho-who">${opt('all', 'Everyone')}</select></div>
+      <div class="field"><label for="tbl-ho-kind">What</label><select id="tbl-ho-kind" data-bot="gm-ho-kind" onchange="tableHoKind()">${TABLE_HANDOUTS.map(([k, l]) => opt(k, l)).join('')}</select></div>
+      <div class="field" id="tbl-ho-amt-row"><label for="tbl-ho-amt">How much</label><input type="number" id="tbl-ho-amt" data-bot="gm-ho-amt" value="1" min="1" max="30"></div>
       <div class="field"><label for="tbl-ho-note">Because</label><input type="text" id="tbl-ho-note" placeholder="e.g. the orc's blade"></div>
-      <button type="button" class="btn btn-secondary btn-block" onclick="tableHandout()">Hand it out</button>
+      <button type="button" class="btn btn-secondary btn-block" data-bot="gm-handout" onclick="tableHandout()">Hand it out</button>
     </div>
     <div id="tbl-feed-slot"></div>
    </div>
@@ -298,7 +298,7 @@ function _tblInviteUpdate() {
   box.dataset.code = code;
   box.innerHTML = `<div class="card tbl-invite"><div class="eyebrow">Invite the players</div>
     <div class="tbl-invite-row"><div id="tbl-invite-qr" class="camp-qr"></div>
-      <div><div class="camp-code-big">${escapeHtml(code)}</div>
+      <div><div class="camp-code-big" data-bot="join-code" data-bot-code="${escapeHtml(code)}">${escapeHtml(code)}</div>
       <p class="hint">Each player opens <em>Menu → Play at a table → I play a hero</em> and types this code — or scans the square with their camera.</p></div></div>
     <div class="camp-row"><button type="button" class="btn btn-secondary" onclick="copyJoin('link')">Copy invite link</button>
       <button type="button" class="btn btn-secondary" onclick="openTableMode()">Show on a big screen</button>
@@ -327,7 +327,7 @@ function _tblConsoleUpdate() {
   if (party) party.innerHTML = _tblPlayers().map(m => {
     const v = m.vitals || {};
     const chips = [v.dying ? 'Dying' : (v.down && 'Unconscious'), v.weary && 'Weary', v.miserable && 'Miserable', v.wounded && 'Wounded'].filter(Boolean).map(t => `<span class="tbl-chip bad">${t}</span>`).join('');
-    return `<div class="tbl-prow${m.online === false ? ' off' : ''}"><div class="tbl-prow-head"><span class="dot" aria-hidden="true"></span>${v.culture && typeof cultureCrest === 'function' ? `<span class="tbl-crest" aria-hidden="true">${cultureCrest(v.culture, 22, v.name)}</span>` : ''}<strong>${escapeHtml(v.name || m.displayName || 'Hero')}</strong>${m.online === false ? '<em>away</em>' : ''}
+    return `<div class="tbl-prow${m.online === false ? ' off' : ''}" data-bot="gm-party" data-bot-uid="${m.uid}" data-bot-name="${escapeHtml(v.name || '')}" data-bot-end="${v.endCur ?? ''}" data-bot-hope="${v.hopeCur ?? ''}" data-bot-shadow="${v.shadow ?? ''}" data-bot-fatigue="${v.fatigue ?? ''}"><div class="tbl-prow-head"><span class="dot" aria-hidden="true"></span>${v.culture && typeof cultureCrest === 'function' ? `<span class="tbl-crest" aria-hidden="true">${cultureCrest(v.culture, 22, v.name)}</span>` : ''}<strong>${escapeHtml(v.name || m.displayName || 'Hero')}</strong>${m.online === false ? '<em>away</em>' : ''}
         ${m.characterId && typeof gmPeek === 'function' ? `<button type="button" class="btn btn-quiet" onclick="gmPeek('${m.characterId}')">Sheet</button>` : ''}</div>
       <span>Endurance ${v.endCur ?? '?'}/${v.endMax ?? '?'} · Hope ${v.hopeCur ?? '?'}/${v.hopeMax ?? '?'} · Shadow ${v.shadow ?? 0}</span>${chips ? `<div class="tbl-chips">${chips}</div>` : ''}</div>`;
   }).join('') + `<div class="tbl-codeline">Code <strong>${escapeHtml(code)}</strong> · <button type="button" class="linkish" onclick="tableToggleInvite()">${_tblInviteOpen || !_tblPlayers().length ? 'hide invite' : 'invite more'}</button></div>`;
@@ -383,7 +383,7 @@ function _tblAnnounceCall(c) {
 function _tblCallsForMeHtml() {
   return _tblMyOpenCalls().map(c => `<div class="card tbl-call"><div class="eyebrow">The Loremaster asks</div>
     ${c.note ? `<p>${escapeHtml(c.note)}</p>` : ''}
-    <button type="button" class="btn btn-block tbl-call-btn" onclick="tableAnswerCall('${c.id}')">Roll ${escapeHtml(c.skill)}</button></div>`).join('');
+    <button type="button" class="btn btn-block tbl-call-btn" data-bot="call-roll" data-bot-id="${c.id}" data-bot-skill="${escapeHtml(c.skill)}" data-bot-kind="${escapeHtml(c.kind || '')}" onclick="tableAnswerCall('${c.id}')">Roll ${escapeHtml(c.skill)}</button></div>`).join('');
 }
 function tableAnswerCall(id) {
   const c = Table.calls[id]; if (!c) return;
@@ -410,10 +410,10 @@ function _tblOpenCallsGmHtml() {
     const targets = c.who === 'all' ? _tblPlayers().map(m => m.uid) : [c.who];
     const answers = Table.feed.filter(f => f.callId === c.id);
     const waiting = targets.filter(u => !answers.some(a => a.uid === u)).map(_tblPlayerName);
-    return `<div class="tbl-callrow"><strong>${escapeHtml(c.skill)}</strong> · ${escapeHtml(c.who === 'all' ? 'everyone' : _tblPlayerName(c.who))}
+    return `<div class="tbl-callrow" data-bot="gm-callrow" data-bot-id="${c.id}" data-bot-skill="${escapeHtml(c.skill)}" data-bot-waiting="${waiting.length}" data-bot-answers="${escapeHtml(JSON.stringify(answers.map(a => ({ uid: a.uid, outcome: a.outcome || '' }))))}"><strong>${escapeHtml(c.skill)}</strong> · ${escapeHtml(c.who === 'all' ? 'everyone' : _tblPlayerName(c.who))}
       ${answers.map(a => `<div class="tbl-ans ${/SUCCESS/.test(a.outcome || '') ? 'ok' : 'no'}">${escapeHtml(a.name)}: ${escapeHtml(a.result || a.outcome || '')}</div>`).join('')}
       ${waiting.length ? `<div class="hint">Waiting for ${escapeHtml(waiting.join(', '))}</div>` : ''}
-      <button type="button" class="btn btn-quiet" onclick="tableCloseCall('${c.id}')">Done with this roll</button></div>`;
+      <button type="button" class="btn btn-quiet" data-bot="gm-call-done" data-bot-id="${c.id}" onclick="tableCloseCall('${c.id}')">Done with this roll</button></div>`;
   }).join('') + '</div>';
 }
 
@@ -701,7 +701,7 @@ async function tableAbandonJourney() {
 function _tjProgressHtml(j) {
   const map = (Array.isArray(j.route) && typeof liveRouteMap === 'function') ? liveRouteMap(j) : '';
   const pct = j.totalHexes ? Math.round(100 * j.currentHex / j.totalHexes) : 0;
-  return `<div class="tbl-jhead"><strong>${escapeHtml(j.origin || 'Setting out')} → ${escapeHtml(j.destination || 'the journey’s end')}</strong>
+  return `<div class="tbl-jhead" data-bot="journey-state" data-bot-hex="${j.currentHex}" data-bot-hexes="${j.totalHexes}" data-bot-day="${j.daysElapsed}" data-bot-tf="${j.travelFatigue}" data-bot-active="${!!j.active}"><strong>${escapeHtml(j.origin || 'Setting out')} → ${escapeHtml(j.destination || 'the journey’s end')}</strong>
     <span>Day ${j.daysElapsed} · ${j.currentHex} of ${j.totalHexes} hexes · Travel Fatigue ${j.travelFatigue}</span></div>
     ${map || `<div class="tbl-jbar" role="img" aria-label="${pct}% of the way"><i style="width:${pct}%"></i></div>`}`;
 }
@@ -710,9 +710,9 @@ function _tblJourneyGmHtml(j) {
   const roles = JOURNEY_ROLES.map(([k, l]) => { const h = _tblRoleHolders(k).map(m => (m.vitals && m.vitals.name) || m.displayName); return `<div><span>${l}</span> ${h.length ? escapeHtml(h.join(', ')) : '<em>nobody</em>'}</div>`; }).join('');
   let act;
   if (j.pending) act = `<p class="hint">Waiting for the ${j.pending.type === 'march' ? 'Marching Test' : escapeHtml(j.pending.eventName || 'event') + ' roll'}…</p><button type="button" class="btn btn-quiet btn-block" onclick="tableCancelPending()">Cancel this roll</button>`;
-  else if (_tjEventDue(j)) act = `<button type="button" class="btn btn-block" onclick="tableJourneyEvent()">Something happens on the road</button>`;
-  else if (j.currentHex >= j.totalHexes) act = `<button type="button" class="btn btn-block" onclick="tableArrive()">We have arrived</button>`;
-  else act = `<button type="button" class="btn btn-block" onclick="tableMarch()">Marching Test</button>`;
+  else if (_tjEventDue(j)) act = `<button type="button" class="btn btn-block" data-bot="gm-j-event" onclick="tableJourneyEvent()">Something happens on the road</button>`;
+  else if (j.currentHex >= j.totalHexes) act = `<button type="button" class="btn btn-block" data-bot="gm-j-arrive" onclick="tableArrive()">We have arrived</button>`;
+  else act = `<button type="button" class="btn btn-block" data-bot="gm-j-march" onclick="tableMarch()">Marching Test</button>`;
   return _tjProgressHtml(j) + `<div class="tbl-roles">${roles}</div>` + act + _tjLogHtml(j, 6) +
     `<button type="button" class="btn btn-quiet btn-block" onclick="tableAbandonJourney()">Abandon the journey</button>`;
 }
@@ -720,7 +720,7 @@ function _tblJourneyPlayerHtml() {
   const j = _tj(); if (_tblPhase() !== 'journey' && !j.active) return '';
   const me = (Table.party || {})[Sync.uid] || {};
   const mine = me.jroles || {};
-  const chips = JOURNEY_ROLES.map(([k, l, sk]) => `<button type="button" class="tbl-role${mine[k] ? ' on' : ''}" aria-pressed="${!!mine[k]}" onclick="tableToggleRole('${k}')"><strong>${l}</strong><small>rolls ${sk}</small></button>`).join('');
+  const chips = JOURNEY_ROLES.map(([k, l, sk]) => `<button type="button" class="tbl-role${mine[k] ? ' on' : ''}" data-bot="jrole" data-bot-role="${k}" data-bot-on="${!!mine[k]}" aria-pressed="${!!mine[k]}" onclick="tableToggleRole('${k}')"><strong>${l}</strong><small>rolls ${sk}</small></button>`).join('');
   return `<div class="card tbl-journey"><h3 class="card-title">The journey</h3>
     ${j.active ? _tjProgressHtml(j) : '<p class="hint">The Loremaster is planning the road.</p>'}
     <div class="eyebrow">Your role on the road</div><div class="tbl-roles-pick">${chips}</div>
@@ -811,7 +811,7 @@ async function _tcRunFoeAttacks() {
 function _tcFoesHtml() {
   const foes = enc().foes || [];
   if (!foes.length) return emptyState('No foes yet.', 'skull', { label: 'Add a foe', fn: 'openBestiary()' });
-  return '<ul class="tbl-foes">' + foes.map(f => `<li class="${f.slain ? 'slain' : ''}">${typeof foeSilhouette === 'function' ? `<span class="foe-medal" aria-hidden="true">${foeSilhouette(f, 'foe-medal-sil')}</span>` : ''}<strong>${escapeHtml(f.name)}</strong> <span>End ${parseInt(f.endCur) || 0}/${parseInt(f.endMax) || 0}${f.wounded ? ' · Wounded' : ''}${f.slain ? ' · Slain' : ''}</span>${typeof notchBar === 'function' ? notchBar(f.endCur, f.endMax, 'nb-end', 'Endurance') : ''}</li>`).join('') + '</ul>';
+  return '<ul class="tbl-foes">' + foes.map(f => `<li class="${f.slain ? 'slain' : ''}" data-bot="tfoe" data-bot-id="${f.id}" data-bot-name="${escapeHtml(f.name)}" data-bot-end="${parseInt(f.endCur) || 0}" data-bot-endmax="${parseInt(f.endMax) || 0}" data-bot-slain="${!!f.slain}">${typeof foeSilhouette === 'function' ? `<span class="foe-medal" aria-hidden="true">${foeSilhouette(f, 'foe-medal-sil')}</span>` : ''}<strong>${escapeHtml(f.name)}</strong> <span>End ${parseInt(f.endCur) || 0}/${parseInt(f.endMax) || 0}${f.wounded ? ' · Wounded' : ''}${f.slain ? ' · Slain' : ''}</span>${typeof notchBar === 'function' ? notchBar(f.endCur, f.endMax, 'nb-end', 'Endurance') : ''}</li>`).join('') + '</ul>';
 }
 function _tcOrderHtml(gm) {
   const r = _tcRound(), now = tableTurnNow();
@@ -828,11 +828,11 @@ function _tblCombatGmHtml() {
   const players = tableTurnOrder();
   const foes = _tcFoes().map(f => {
     const opts = players.map(m => `<option value="${m.uid}"${(_tcTarget[f.id] || (players[0] && players[0].uid)) === m.uid ? ' selected' : ''}>${escapeHtml(typeof shortHeroName === 'function' ? shortHeroName((m.vitals || {}).name || 'Hero') : ((m.vitals || {}).name || 'Hero'))}</option>`).join('');
-    return `<div class="tbl-foerow"><div class="tf-head">${typeof foeSilhouette === 'function' ? `<span class="foe-medal" aria-hidden="true">${foeSilhouette(f, 'foe-medal-sil')}</span>` : ''}<strong>${escapeHtml(f.name)}</strong> <span>End ${parseInt(f.endCur) || 0}/${parseInt(f.endMax) || 0}</span>${typeof notchBar === 'function' ? notchBar(f.endCur, f.endMax, 'nb-end', 'Endurance') : ''}</div>
-      <select data-native aria-label="Target for ${escapeHtml(f.name)}" onchange="_tcTarget['${f.id}']=this.value">${opts}</select>
-      <button type="button" class="btn ${now ? 'btn-quiet' : 'btn-secondary'}" onclick="tableFoeAttack('${f.id}')">Attack</button></div>`;
+    return `<div class="tbl-foerow" data-bot="gm-foe" data-bot-id="${f.id}" data-bot-name="${escapeHtml(f.name)}" data-bot-end="${parseInt(f.endCur) || 0}"><div class="tf-head">${typeof foeSilhouette === 'function' ? `<span class="foe-medal" aria-hidden="true">${foeSilhouette(f, 'foe-medal-sil')}</span>` : ''}<strong>${escapeHtml(f.name)}</strong> <span>End ${parseInt(f.endCur) || 0}/${parseInt(f.endMax) || 0}</span>${typeof notchBar === 'function' ? notchBar(f.endCur, f.endMax, 'nb-end', 'Endurance') : ''}</div>
+      <select data-native data-bot="gm-foe-target" data-bot-id="${f.id}" aria-label="Target for ${escapeHtml(f.name)}" onchange="_tcTarget['${f.id}']=this.value">${opts}</select>
+      <button type="button" class="btn ${now ? 'btn-quiet' : 'btn-secondary'}" data-bot="gm-foe-attack" data-bot-id="${f.id}" onclick="tableFoeAttack('${f.id}')">Attack</button></div>`;
   }).join('');
-  return `<div class="tbl-round">Round ${r} · ${now ? 'the heroes act' : 'the foes attack'}</div>` + _tcOrderHtml(true) +
+  return `<div class="tbl-round" data-bot="tround" data-bot-round="${r}" data-bot-now="${now ? now.uid : ''}">Round ${r} · ${now ? 'the heroes act' : 'the foes attack'}</div>` + _tcOrderHtml(true) +
     (foes ? `<div class="eyebrow">${now ? 'Foes (they attack once every hero has acted)' : 'The foes attack'}</div>${foes}` : '<p class="hint">Add a foe to begin.</p>');
 }
 function _tblCombatPlayerHtml() {
@@ -841,14 +841,14 @@ function _tblCombatPlayerHtml() {
   const me = (Table.party || {})[Sync.uid] || { uid: Sync.uid };
   const mine = now && now.uid === Sync.uid;
   const acted = _tcActed(Object.assign({ uid: Sync.uid }, me), r);
-  const stances = TC_STANCES.map(([k, l, d]) => `<button type="button" class="tbl-role${char.stance === k ? ' on' : ''}" aria-pressed="${char.stance === k}" onclick="tableSetStance('${k}')">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[k] ? `<svg class="ic st-ic" aria-hidden="true"><use href="#${STANCE_GLYPH[k]}"/></svg>` : ''}<strong>${l}</strong><small>${d}</small></button>`).join('');
+  const stances = TC_STANCES.map(([k, l, d]) => `<button type="button" class="tbl-role${char.stance === k ? ' on' : ''}" data-bot="tstance" data-bot-stance="${k}" aria-pressed="${char.stance === k}" onclick="tableSetStance('${k}')">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[k] ? `<svg class="ic st-ic" aria-hidden="true"><use href="#${STANCE_GLYPH[k]}"/></svg>` : ''}<strong>${l}</strong><small>${d}</small></button>`).join('');
   let turn;
   if (mine) turn = `<div class="tbl-turn now"><strong>Your turn</strong><p>One action this round. Attack a foe, or do something else and tell the table.</p>
-      ${_tcFoes().filter(f => f.engaged !== false).map(f => `<button type="button" class="btn btn-block tbl-call-btn" onclick="tableAttack('${f.id}')">Attack ${escapeHtml(f.name)}</button>`).join('')}
-      <button type="button" class="btn btn-secondary btn-block" onclick="tableEndTurn()">I did something else — end my turn</button></div>`;
+      ${_tcFoes().filter(f => f.engaged !== false).map(f => `<button type="button" class="btn btn-block tbl-call-btn" data-bot="tattack" data-bot-foe="${f.id}" onclick="tableAttack('${f.id}')">Attack ${escapeHtml(f.name)}</button>`).join('')}
+      <button type="button" class="btn btn-secondary btn-block" data-bot="tend-turn" onclick="tableEndTurn()">I did something else — end my turn</button></div>`;
   else if (acted) turn = `<div class="tbl-turn">You have acted this round.${now ? ` Now: <strong>${escapeHtml((now.vitals || {}).name || 'Hero')}</strong>.` : ' The foes attack next.'}</div>`;
   else turn = `<div class="tbl-turn">${now ? `Waiting for <strong>${escapeHtml((now.vitals || {}).name || 'Hero')}</strong>.` : 'The foes attack.'}</div>`;
-  return `<div class="card tbl-fight"><h3 class="card-title">The fight · round ${r}</h3>
+  return `<div class="card tbl-fight" data-bot="tfight" data-bot-round="${r}" data-bot-mine="${!!mine}" data-bot-acted="${!!acted}"><h3 class="card-title">The fight · round ${r}</h3>
     <div class="eyebrow">Your stance</div><div class="tbl-roles-pick">${stances}</div>
     ${turn}${_tcOrderHtml(false)}${_tcFoesHtml()}</div>`;
 }

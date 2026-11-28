@@ -854,11 +854,11 @@ function renderCampaign() {
       <div class="camp-here">
         <div class="eyebrow">${lm ? 'You are the Loremaster' : 'You are a player'}</div>
         <div class="camp-name">${escapeHtml(name)}</div>
-        <div class="camp-code-big" aria-label="Join code">${escapeHtml(code || '—')}</div>
+        <div class="camp-code-big" data-bot="join-code" data-bot-code="${escapeHtml(code)}" aria-label="Join code">${escapeHtml(code || '—')}</div>
         <div class="camp-qr" id="camp-qr"></div>
         <p class="hint">${lm ? 'Players scan this, or type the code in <em>Menu → Play at a table</em>.' : 'Others can join with this code too.'}</p>
         <div class="camp-row"><button type="button" class="btn btn-secondary" onclick="copyJoin('code')">Copy code</button><button type="button" class="btn btn-secondary" onclick="copyJoin('link')">Copy invite link</button></div>
-        <button type="button" class="btn btn-block" onclick="_goToTable()">Go to the table</button>
+        <button type="button" class="btn btn-block" data-bot="camp-go" onclick="_goToTable()">Go to the table</button>
       </div>
       <div class="card"><h3 class="card-title">Who is here</h3><div id="campaign-members"><div class="skel-list" aria-label="Loading"><span class="skel w80"></span><span class="skel w60"></span><span class="skel w40"></span></div></div></div>
       <div class="card"><h3 class="card-title">From the Loremaster</h3><div id="campaign-bcast"><div class="hint">Nothing yet.</div></div></div>
@@ -873,19 +873,19 @@ function renderCampaign() {
     body.innerHTML = `
       <p class="camp-lead">One person tells the story — the <strong>Loremaster</strong>. Everyone else plays a hero on their own phone.</p>
       <div class="camp-choose">
-        <button type="button" class="opt-card" data-step="lm" aria-pressed="false" onclick="campStep('lm')"><strong>I tell the story</strong><small>Start a table and invite the players</small></button>
-        <button type="button" class="opt-card" data-step="pl" aria-pressed="false" onclick="campStep('pl')"><strong>I play a hero</strong><small>Join with the code your Loremaster shows you</small></button>
+        <button type="button" class="opt-card" data-bot="camp-step" data-bot-step="lm" data-step="lm" aria-pressed="false" onclick="campStep('lm')"><strong>I tell the story</strong><small>Start a table and invite the players</small></button>
+        <button type="button" class="opt-card" data-bot="camp-step" data-bot-step="pl" data-step="pl" aria-pressed="false" onclick="campStep('pl')"><strong>I play a hero</strong><small>Join with the code your Loremaster shows you</small></button>
       </div>
       <div id="camp-form-lm" class="camp-form" hidden>
         <label for="camp-name">Name your table</label>
-        <input type="text" id="camp-name" placeholder="e.g. The Lonely Mountain" autocomplete="off">
-        <button type="button" class="btn btn-block" id="camp-create-btn" onclick="campaignCreate()">Start the table</button>
+        <input type="text" id="camp-name" data-bot="camp-name" placeholder="e.g. The Lonely Mountain" autocomplete="off">
+        <button type="button" class="btn btn-block" id="camp-create-btn" data-bot="camp-create" onclick="campaignCreate()">Start the table</button>
         <p class="hint">You get a code and a QR code to show the players.</p>
       </div>
       <div id="camp-form-pl" class="camp-form" hidden>
         <label for="camp-code">The code on the Loremaster's screen</label>
-        <input type="text" id="camp-code" placeholder="e.g. LONELY-RAVEN-30" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button type="button" class="btn btn-block" id="camp-join-btn" onclick="campaignJoin()">Join the table</button>
+        <input type="text" id="camp-code" data-bot="camp-code" placeholder="e.g. LONELY-RAVEN-30" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button type="button" class="btn btn-block" id="camp-join-btn" data-bot="camp-join" onclick="campaignJoin()">Join the table</button>
         <p class="hint">Your hero comes with you: <strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'your hero'))}</strong>. Switch heroes first in <em>Menu → Your heroes</em> if you want another.</p>
         <details class="camp-more"><summary>I am a second Loremaster</summary>
           <select id="camp-role" data-native><option value="player">Join as a player</option><option value="loremaster">Join as a Loremaster</option></select>

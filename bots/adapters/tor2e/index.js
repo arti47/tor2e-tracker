@@ -1,70 +1,254 @@
-/* tor2e adapter for play-bots — everything about this game and this app.
-   Starter version (from `play-bots init`): it already plays — a "wanderer" bot taps through the app
-   and the core reports JS errors, dead ends and sideways scrolling. Grow it into real play:
-     1. Tag your app's controls with data-bot="…" (readings as data-bot-* attributes).
-     2. Write flows.js: how to do each thing (make a character, roll, rest, fight, advance…).
-     3. Write referee.js from the rulebook: work each result out from what is on screen.
-     4. Replace playSession with your game's session: scenes, beats, fights, the end of a session.
-   Porting guide: node_modules/play-bots/README.md. In Claude Code: "port the play bots to this game". */
+/* tor2e adapter for play-bots — The One Ring 2E tracker (this repo). Everything about this game
+   and this app; the engine is arti47/play-bots (never edit it here).
+
+   Modes
+     solo-strider   one hero, Strider Mode, played through ▶ Play only
+     solo-moria     one hero, the Moria campaign (with its Band), through ▶ Play only
+     p2-gm-tabs     a Loremaster bot and 2 player bots, a phone each (fakefire + database.rules.json)
+     p3-gm-tabs     the same with 3 players
+   Heroes: seat 1 a ready-made hero from the first-run cards, seat 2 built in the Build wizard,
+   seat 3 a Starter Set hero; solo alternates by seed.
+   The referee (referee.js) re-works every roll and every blow from the rules; invariants hold
+   after every action. */
 const F = require("./flows");
 const ref = require("./referee");
+const T = require("./table");
 
-const MODES = ["solo"];   // e.g. "solo", "p2-gm", "p3-co"; add "-tabs" modes with network(mode) for a phone each
+/* The real database.rules.json, with two changes for play-bots' stand-in Firebase (fakefire 1.0.0),
+   which cannot evaluate them (gaps to fix in arti47/play-bots, not here):
+     - `.info/connected` is always readable in real Firebase; fakefire checks it against the rules.
+     - `query.orderByChild` / `query.equalTo` rules: fakefire does not pass the query to the rules,
+       so the owner-filtered read of /characters (Sync._syncDown) would be refused. It is allowed
+       here; the client still filters by owner.
+   Every other rule is enforced exactly as deployed. */
+function fakefireRules() {
+  const fs = require("fs"), path = require("path"), os = require("os");
+  const rules = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../database.rules.json"), "utf8"));
+  rules.rules[".info"] = { ".read": true };
+  const ch = rules.rules.characters;
+  if (ch && /query\./.test(ch[".read"] || "")) ch[".read"] = "auth != null";
+  const out = path.join(os.tmpdir(), "tor2e-bots-rules.json");
+  fs.writeFileSync(out, JSON.stringify(rules));
+  return out;
+}
+
+const MODES = ["solo-strider", "solo-moria", "p2-gm-tabs", "p3-gm-tabs"];
+const isTable = (m) => /gm-tabs$/.test(m);
+const nPlayers = (m) => (m === "p3-gm-tabs" ? 3 : m === "p2-gm-tabs" ? 2 : 1);
+
+// What each Play choice is, as an intent the play styles weigh.
+const INTENT = {
+  playFight: "attack", playChamberFight: "attack",
+  playAttempt: "try", playChamberChallenge: "try", playEventRoll: "try", playPeril: "try", playChamberSlip: "try",
+  playSetOut: "travel", playTravel: "travel", playArrive: "travel", playSetOutHome: "travel", playArriveHome: "travel",
+  playEvent: "travel", playNextAdventure: "quest", playExploreChamber: "travel", playOpenScene: "other",
+  playRest: "rest", playFirstAid: "rest", heroComeRound: "rest", playFellowship: "rest",
+  playAsk: "ask", playAskAround: "ask", playLookAround: "ask", playCouncil: "npc",
+  playEventSkip: "other", playChamberPass: "other",
+};
+// Never picked by a scripted bot: they leave the story (the saga's end, the roster).
+const NEVER = new Set(["sagaEnd", "openRoster", "sagaReopen"]);
+// Always taken when offered: something the rules say is owed now.
+const OWED = new Set(["triggerBoutNow", "rollRevelationEpisode", "heroComeRound"]);
+
+async function lastSeq(ctx) { return Number((await F.app(ctx)).rollSeq || 0); }
+
+// Referee every roll recorded since `since`.
+async function refereeRolls(ctx, bot, since) {
+  const a = await F.app(ctx);
+  let recs = []; try { recs = JSON.parse(a.rolls || "[]"); } catch (_) {}
+  for (const r of recs.filter((x) => x.seq > since)) {
+    for (const f of [...ref.roll(r), ...ref.combat(r)]) await ctx.find(f.type, f.message, f.detail, bot);
+    ctx.mem.stats.rolls = (ctx.mem.stats.rolls || 0) + 1;
+  }
+}
+
+// One move on ▶ Play: read the story, pick a choice by play style, see it through.
+async function playMove(ctx, bot) {
+  if ((await F.app(ctx)).tab !== "play") await ctx.need(bot, "nav", { where: { group: "play" } }, "Back to the story:");
+  await F.readBeats(ctx, bot);
+  if (await ctx.screen.has("board-foe")) return fightMove(ctx, bot);
+  const cards = (await F.choices(ctx)).filter((c) => !c.disabled && !NEVER.has(c.act));
+  if (!cards.length) { await ctx.find("stall", "▶ Play offers nothing to do", (await F.app(ctx)).step || "", bot); return false; }
+  const owed = cards.find((c) => OWED.has(c.act));
+  let pick = owed;
+  if (!pick) {
+    const by = {};
+    for (const c of cards) (by[INTENT[c.act] || "other"] = by[INTENT[c.act] || "other"] || []).push(c);
+    // The road is the spine of an adventure: lean on it so a session gets somewhere.
+    const intent = ctx.intent(bot, Object.keys(by));
+    pick = ctx.rng.pick(by[intent]);
+  }
+  const since = await lastSeq(ctx);
+  ctx.log(bot, `chooses "${pick.short}" (${pick.act})`);
+  if (!(await ctx.need(bot, "choice", { where: { act: pick.act } }, "Play:"))) return false;
+  bot._say = "";
+  // A fight: the app suggests a foe; the cautious ask for an easier one first.
+  if (await ctx.screen.waitFor("foe-fight", null, 500)) {
+    if (bot.style === "cautious" && (await ctx.screen.has("foe-easier"))) await ctx.screen.tap("foe-easier", { timeout: 300 });
+    await ctx.need(bot, "foe-fight", null, "Fight the suggested foe:");
+    ctx.mem.stats.fights = (ctx.mem.stats.fights || 0) + 1;
+  }
+  await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 700);
+  await F.readBeats(ctx, bot);
+  await refereeRolls(ctx, bot, since);
+  ctx.mem.stats.moves = (ctx.mem.stats.moves || 0) + 1;
+  return true;
+}
+
+// How a bot answers the app's questions in play.
+function dialogPolicy(ctx, bot) {
+  return (m) => {
+    const labels = m.btns.map((b) => b.label);
+    // A Piercing Blow: roll Protection (the rules say you do).
+    if (labels.includes("Roll Protection")) return "Roll Protection";
+    // Try something: pick one of the plain-language actions.
+    if (/What do you do\?/.test(m.title)) { const opts = m.btns.filter((b) => !b.cancel); return ctx.rng.pick(opts).label; }
+    // Hope: the cautious keep it, the rest spend it now and then.
+    if (labels.some((l) => /Hope/.test(l))) { const spend = m.btns.find((b) => /Spend|Hope/.test(b.label) && !b.cancel); if (spend && ctx.rng.chance(bot.style === "cautious" ? 0.1 : 0.35)) return spend.label; const no = m.btns.find((b) => b.cancel); return no ? no.label : null; }
+    // Anything that would end the saga or delete a hero: no.
+    if (/end your saga|delete|retire|abandon/i.test(m.title + " " + m.body)) { const no = m.btns.find((b) => b.cancel); if (no) return no.label; }
+    // Otherwise pick at random among the offered routes (a choice dialog), or the yes —
+    // never one that leaves ▶ Play for another tab (these bots play through Play only).
+    const leaves = (b) => /Plan it in full|\btab\b|Take me there|Open the|Go to/i.test(b.label);
+    const nonCancel = m.btns.filter((b) => !b.cancel && !leaves(b));
+    if (!nonCancel.length) { const stay = m.btns.find((b) => !leaves(b)); return stay ? stay.label : null; }
+    return nonCancel.length > 1 ? ctx.rng.pick(nonCancel).label : nonCancel[0].label;
+  };
+}
+
+// A fight on the board: pick a stance now and then, strike a standing foe, let the foes answer.
+async function fightMove(ctx, bot) {
+  const round = await ctx.screen.read("board-round");
+  if (round && round.busy === "true") { await F.wait(ctx, 400); return true; }
+  if (round && round.turn !== "hero") {
+    const since0 = await lastSeq(ctx);
+    if (await ctx.screen.has("board-go-on")) {
+      await ctx.need(bot, "board-go-on", null, "Fight:");
+      for (let k = 0; k < 30; k++) { await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 300); const r = await ctx.screen.read("board-round"); if (!r || r.busy !== "true") break; }
+      await refereeRolls(ctx, bot, since0);
+      const a = await F.app(ctx);
+      bot.mem.downRounds = a.end === "0" ? (bot.mem.downRounds || 0) + 1 : 0;
+      if (bot.mem.downRounds === 4) await ctx.find("note", "The hero has lain senseless for 4 rounds and the fight goes on — nothing on the board ends it", a.dying === "true" ? "Dying" : "Unconscious", bot);
+      return true;
+    }
+    await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 900);
+    const r2 = await ctx.screen.read("board-round");
+    if (r2 && r2.turn !== "hero" && r2.busy !== "true") await ctx.find("stall", "The fight is on the foes' turn and nothing moves it on", "", bot);
+    return true;
+  }
+  const since = await lastSeq(ctx);
+  if (ctx.rng.chance(0.2)) {
+    const st = ctx.rng.pick(["forward", "open", "defensive"].concat(bot.style === "cautious" ? ["defensive"] : ["forward"]));
+    await ctx.screen.tap("board-stance", { where: { stance: st }, timeout: 300 });
+  }
+  const foes = (await ctx.screen.all("board-foe")).filter((f) => f.slain !== "true" && !f.disabled);
+  if (!foes.length) { await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 600); return true; }
+  const f = ctx.rng.pick(foes);
+  ctx.log(bot, `strikes at ${f.name} (End ${f.end}/${f.endmax})`);
+  await ctx.need(bot, "board-foe", { where: { id: f.id } }, "Fight:");
+  // the foes answer on their own, one blow at a time
+  for (let k = 0; k < 30; k++) {
+    await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 300);
+    const r = await ctx.screen.read("board-round");
+    if (!r || (r.busy !== "true" && r.turn === "hero")) break;
+  }
+  await F.readBeats(ctx, bot);
+  await refereeRolls(ctx, bot, since);
+  ctx.mem.stats.blows = (ctx.mem.stats.blows || 0) + 1;
+  return true;
+}
 
 module.exports = {
   name: "tor2e-tracker",
-  appRoot: ".",                 // the folder to serve, relative to the project root (e.g. "dist", "public")
-  entry: "/index.html",         // the page to open
+  appRoot: ".",
+  entry: "/index.html",
   viewport: { width: 390, height: 844 },
-  blockRoutes: [],              // URL globs to block on one-device runs (e.g. "**/firebasejs/**" for a local-only run)
+  blockRoutes: ["**/firebasejs/**"],
   modes: MODES,
-  quickModes: MODES,            // what `play-bots run --quick` (and your CI) plays
-  quick: { sessions: 1, scenes: 2, beats: 6 },
-  full: { sessions: 3, scenes: 3, beats: 12 },
-  modeLabel: (m) => ({ solo: "Solo (1 player)" }[m] || m),
-  // Seats: [{ role: "player" | "gm", seat, device? }] — device = index into network(mode).devices.
-  seats: (m) => [{ role: "player", seat: 1 }],
-  // A phone each (optional): return { devices: ["GM's phone", "P1's phone"], rulesFile: "database.rules.json", sdk: "**/firebasejs/**" }
-  network: (m) => null,
+  quickModes: ["solo-strider", "solo-moria", "p2-gm-tabs"],
+  quick: { sessions: 1, scenes: 3, beats: 8 },
+  full: { sessions: 3, scenes: 4, beats: 14 },
+  modeLabel: (m) => ({ "solo-strider": "Solo — Strider Mode", "solo-moria": "Solo — the Moria campaign", "p2-gm-tabs": "Table — Loremaster + 2 players, a phone each", "p3-gm-tabs": "Table — Loremaster + 3 players, a phone each" }[m] || m),
+  seats: (m) => (isTable(m)
+    ? [{ role: "gm", seat: 0, device: 0 }, ...Array.from({ length: nPlayers(m) }, (_, i) => ({ role: "player", seat: i + 1, device: i + 1 }))]
+    : [{ role: "player", seat: 1 }]),
+  network: (m) => (isTable(m) ? { devices: ["Loremaster's phone", ...Array.from({ length: nPlayers(m) }, (_, i) => `P${i + 1}'s phone`)], rulesFile: fakefireRules(), sdk: "**/firebasejs/**" } : null),
 
-  // Device storage before the app boots (first load only): skip tutorials, set modes.
-  initScript(m) {
-    return `(() => { try { if (localStorage.getItem("bots.init")) return; localStorage.setItem("bots.init", "1"); } catch (_) {} })();`;
+  // Device storage before the app boots: no tutorial offer, no tips, no sound.
+  initScript() {
+    return `(() => { try { if (localStorage.getItem("bots.init")) return; localStorage.setItem("bots.init", "1");
+      localStorage.setItem("tor2e-tutorial", JSON.stringify({ completed: {}, offered: true }));
+      localStorage.setItem("tor2e-sound", "0"); } catch (_) {} })();`;
   },
 
-  // The core's names → your tags (identity unless listed). "dialog-close" closes the top dialog.
-  screenMap: { "dialog-close": { css: "[role=dialog] [aria-label*=lose i], dialog[open] [aria-label*=lose i], .modal-close" } },
+  screenMap: {
+    "dialog-close": { css: ".menu-overlay.show button.close" },
+    toast: { css: ".toast" },
+  },
 
-  // What each play style looks for in this game (classes, stat order…).
   styleHints: { fighter: {}, caster: {}, cautious: {}, chaos: {} },
 
   async setup(ctx) {
-    const p = ctx.bots.find((b) => b.role === "player");
-    await ctx.act(p, "open the app", async () => { await F.wait(ctx, 300); });
+    ctx.mem.stats = ctx.mem.stats || {};
+    if (isTable(ctx.mode)) return T.setup(ctx);
+    const p = ctx.bots[0];
+    // Solo alternates the hero source by seed: the first row (Player Heroes) or the Starter Set.
+    await ctx.act(p, "picks a ready-made hero", async () => {
+      const starter = ctx.seed % 2 === 1;
+      const ok = await F.pickHero(ctx, p, starter ? "Shire Starter Set" : "Player Heroes");
+      if (!ok) await ctx.find("stall", "Picking a hero did not begin the saga", "", p);
+    });
+    await ctx.act(p, ctx.mode === "solo-moria" ? "starts the Moria campaign" : "turns on Strider Mode", async () => {
+      const ok = await F.soloMode(ctx, p, ctx.mode === "solo-moria" ? "moria" : "strider");
+      if (!ok) await ctx.find("stall", "The solo mode did not turn on", "", p);
+    });
   },
 
   async playSession(ctx, si) {
-    const p = ctx.bots.find((b) => b.role === "player");
-    for (let k = 0; k < ctx.opts.beats * ctx.opts.scenes; k++) await ctx.act(p, "wanders", () => F.wander(ctx, p));
+    if (isTable(ctx.mode)) return T.playSession(ctx, si);
+    const p = ctx.bots[0];
+    const n = ctx.opts.beats * ctx.opts.scenes;
+    for (let k = 0; k < n; k++) {
+      const a = await F.app(ctx);
+      if (a.ended === "true" || a.retired === "true") break;
+      await ctx.act(p, `plays (move ${k + 1})`, () => playMove(ctx, p));
+    }
   },
 
-  async finish(ctx) {},
+  async finish(ctx) { if (isTable(ctx.mode)) return T.finish(ctx); },
 
-  // The story the bots wrote, for the report: [{ kind, text }]
-  async story(ctx) { return []; },
+  // The story the bots wrote: the Play feed lines.
+  async story(ctx) {
+    if (isTable(ctx.mode)) {
+      const rows = await ctx.page.evaluate(() => [...document.querySelectorAll(".tbl-feed .tbl-frow")].map((e) => (e.textContent || "").replace(/\s+/g, " ").trim()).filter(Boolean).reverse()).catch(() => []);
+      return rows.map((t) => ({ kind: "table", text: t }));
+    }
+    const lines = await ctx.page.evaluate(() => [...document.querySelectorAll("#play-body .play-feed p, #play-body .play-feed > div")].map((e) => (e.textContent || "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(-60)).catch(() => []);
+    return lines.map((t) => ({ kind: "story", text: t }));
+  },
 
-  // Checked after every bot action: [{ type?, message, detail? }]
   async invariants(ctx) {
     const out = [];
     const wide = await ctx.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth).catch(() => 0);
     if (wide > 2) out.push({ message: `The page scrolls sideways (${wide}px)` });
+    const a = await F.app(ctx);
+    if (!a.culture) return out;
+    const n = ref.num;
+    if (n(a.end) < 0 || n(a.end) > n(a.endmax)) out.push({ message: `Endurance ${a.end} outside 0–${a.endmax}` });
+    if (n(a.hope) < 0 || n(a.hope) > n(a.hopemax)) out.push({ message: `Hope ${a.hope} outside 0–${a.hopemax}` });
+    if (n(a.shadow) + n(a.scars) > n(a.hopemax)) out.push({ message: `Shadow ${a.shadow} + Scars ${a.scars} above Max Hope ${a.hopemax}` });
+    if (n(a.fatigue) < 0 || n(a.shadow) < 0) out.push({ message: `A negative pool: Fatigue ${a.fatigue}, Shadow ${a.shadow}` });
+    if (a.journey === "true" && (n(a.hex) < 0 || n(a.hex) > n(a.hexes))) out.push({ message: `Journey progress ${a.hex} of ${a.hexes}` });
+    if (n(a.end) === 0 && a.dying !== "true" && n(a.endmax) > 0) { /* unconscious, not dying: fine */ }
+    for (const f of ref.tns(a)) out.push(f);
+    if (ctx.mode === "solo-strider" && a.strider !== "true" && ctx.stepNo() > 2) out.push({ message: "Strider Mode turned itself off" });
+    if (ctx.mode === "solo-moria" && a.moria !== "true" && ctx.stepNo() > 2) out.push({ message: "The Moria campaign turned itself off" });
     return out;
   },
 
-  // The AI player's driver (play-bots drive …): optional hooks, see node_modules/play-bots/lib/drive.js.
   drive: {
-    // route: "() => location.hash.slice(1) || 'home'",
-    // stateLines: "() => [ 'HP: ' + (document.querySelector('[data-bot=hp]')?.textContent || '?') ]",
-    // verbs: { journal: { help: "the whole story", run: async ({ page }) => page.evaluate(() => …) } },
+    route: "() => (document.body.dataset.botTab || 'play')",
+    stateLines: "() => { const d = document.body.dataset; return [`${d.botHero || 'no hero'} · End ${d.botEnd}/${d.botEndmax} · Hope ${d.botHope}/${d.botHopemax} · Shadow ${d.botShadow}+${d.botScars} · Fatigue ${d.botFatigue}`, `saga ${d.botSaga} · step ${d.botStep} · journey ${d.botJourney} ${d.botHex}/${d.botHexes} · foes ${d.botFoes}`]; }",
   },
 };

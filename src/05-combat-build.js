@@ -749,6 +749,7 @@ function openWeaponPicker() {
         `<strong>${w.name}</strong>${restriction ? ' <span style="color:var(--red);font-size:var(--fs-xs)">⚠ restricted</span>' : ''}` +
         `<span style="float:right;color:var(--red);font-weight:600;font-size:var(--fs-xs)">Dmg ${w.dmg} · Inj ${w.inj}</span><br>` +
         `<small style="color:var(--text-muted)">Load ${w.load}${w.notes ? ' · ' + w.notes : ''}</small>`;
+      btn.dataset.bot = 'weapon-opt'; btn.dataset.botName = w.name; btn.dataset.botProf = w.prof; btn.dataset.botRestricted = restriction ? '1' : '';
       btn.onclick = () => pickWeapon(w.idx);
       list.appendChild(btn);
     });
@@ -985,16 +986,16 @@ function _protectionRoll(tn, protDice) {
   const armourIsLight = (parseInt(char.armourProt) || 0) === 0 || char.armourNotes === 'Leather armour';
   const skinCoatBonus = (hasVirtue('Skin-Coat') && armourIsLight) ? 1 : 0;
   const fav = furiousFav || stoneHardFav;
-  const feat = fav
-    ? (() => { const a = rollFeatOnce(), b = rollFeatOnce();
-        const score = r => r.special === 'rune' ? 100 : (r.special === 'eye' ? -100 : r.value);
-        return (score(a) >= score(b)) ? a : b; })()
-    : rollFeatOnce();
+  const _feats = fav ? [rollFeatOnce(), rollFeatOnce()] : [rollFeatOnce()];
+  const _fscore = r => r.special === 'rune' ? 100 : (r.special === 'eye' ? -100 : r.value);
+  const feat = _feats.length === 2 ? (_fscore(_feats[0]) >= _fscore(_feats[1]) ? _feats[0] : _feats[1]) : _feats[0];
   const dice = [];
-  // Weary applies to Protection rolls too
+  // Weary applies to Protection rolls too — the condition OR Endurance ≤ Load + Fatigue, as on
+  // every other roll (it read only the toggle, so a hero worn down to 0 rolled Protection fresh).
+  const wearyNow = typeof heroIsWeary === 'function' ? heroIsWeary() : !!char.weary;
   for (let i = 0; i < protDice + skinCoatBonus; i++) {
     const v = Math.floor(Math.random() * 6) + 1;
-    const wearied = !!char.weary && v < 4;
+    const wearied = wearyNow && v < 4;
     dice.push({ value: v, icon: v === 6, wearied });
   }
   const isAutoSuccess = feat.special === 'rune';
@@ -1009,6 +1010,9 @@ function _protectionRoll(tn, protDice) {
   if (isAutoFail) outcome = 'FAIL';
   else if (isAutoSuccess) outcome = 'SUCCESS (Rune!)';
   else outcome = (total >= tn) ? 'SUCCESS' : 'FAIL';
+  botRoll({ kind: 'protection', label: 'Protection', fav: fav ? 'fav' : 'normal', feats: _feats.map(botFace), face: botFace(feat),
+    dice: dice.map(d => d.value), weary: wearyNow, miserable: !!char.miserable, despair: shadowDespairActive(), bonus: closeFittingBonus,
+    tn, total, icons: dice.filter(d => d.icon).length, outcome });
   return { feat, dice, total, outcome, isAutoSuccess, isAutoFail, closeFittingBonus, furiousFav, stoneHardFav, skinCoatBonus };
 }
 // Mark Wounded + roll & record Wound Severity (shared by the Dice tab and the foe-attack flow).
@@ -1352,10 +1356,10 @@ function renderFoeSuggest(opt) {
       <div><strong class="foe-sug-names">${escapeHtml(_foeSugCount(sg))}</strong>
       <small>${sg.band ? 'a Moria Orc-Band' : escapeHtml(FOE_POOLS[sg.pool].label)} · ${TIER_NAME[sg.tier]}${b ? ` · Endurance ${b.end}, Parry ${b.parry}` : ''}</small></div></div>
     ${sg.why.length ? `<p class="foe-sug-why">${sg.why.map(escapeHtml).join(' ')}</p>` : ''}
-    <button type="button" class="btn btn-block" onclick="fightSuggested()">Fight ${sg.minions.length ? 'them' : 'it'}</button>
+    <button type="button" class="btn btn-block" data-bot="foe-fight" data-bot-tier="${sg.tier}" onclick="fightSuggested()">Fight ${sg.minions.length ? 'them' : 'it'}</button>
     <div class="foe-sug-row">
       <button type="button" class="btn btn-secondary" onclick="renderFoeSuggest({not:window._foeSug.pool})">Something else</button>
-      <button type="button" class="btn btn-secondary" onclick="renderFoeSuggest({pool:window._foeSug.pool,tier:window._foeSug.tier-1})"${sg.tier === 0 ? ' hidden' : ''}>Easier</button>
+      <button type="button" class="btn btn-secondary" data-bot="foe-easier" onclick="renderFoeSuggest({pool:window._foeSug.pool,tier:window._foeSug.tier-1})"${sg.tier === 0 ? ' hidden' : ''}>Easier</button>
       <button type="button" class="btn btn-secondary" onclick="renderFoeSuggest({pool:window._foeSug.pool,tier:window._foeSug.tier+1})"${sg.tier === 2 ? ' hidden' : ''}>Harder</button>
     </div>
     <div class="foe-sug-or">Or choose any foe yourself:</div></div>`;
@@ -1522,20 +1526,27 @@ function _foeProtectionRoll(foe, tn) {
   const dice = Math.max(0, parseInt(foe.armour) || 0);
   const feat = rollFeatOnce();
   let sum = 0, icons = 0;
-  for (let i = 0; i < dice; i++) { const v = Math.floor(Math.random() * 6) + 1; if (v === 6) icons++; sum += v; }
+  const _botDice = [];
+  for (let i = 0; i < dice; i++) { const v = Math.floor(Math.random() * 6) + 1; _botDice.push(v); if (v === 6) icons++; sum += v; }
   // An adversary's Feat die: the Eye is its best result (automatic success), the Rune counts 0.
   const isAutoSuccess = feat.special === 'eye';
   const featVal = feat.special === 'rune' ? 0 : (feat.special === 'greyWizard' ? 1 : feat.value);
   const total = isAutoSuccess ? null : featVal + sum;
   const outcome = isAutoSuccess ? 'SUCCESS (Eye)' : (total >= tn ? 'SUCCESS' : 'FAIL');
+  botRoll({ kind: 'foe-protection', label: (foe.name || 'Foe') + ' Protection', fav: 'normal', feats: [botFace(feat)], face: botFace(feat),
+    dice: _botDice, weary: false, tn, total, icons, outcome });
   return { total, outcome, isAutoSuccess, isAutoFail: false, icons };
 }
 
 // ----- HERO attacks a foe -----
-async function heroAttackFoe(foeId) {
+async function heroAttackFoe(foeId, opts) {
   const f = getFoe(foeId); if (!f || f.slain) return;
   if (heroDown()) return _downRefusal('attack');
-  const wpns = _equippedWeapons();
+  let wpns = _equippedWeapons();
+  // The battle board says "Tap a foe to strike with bare hands" when nothing is equipped — so a
+  // tap there fights unarmed (the catalog's Unarmed: Brawling, Damage 1, no Piercing Blow),
+  // rather than refusing and sending the player off Play to the Gear tab.
+  if (!wpns.length && opts && opts.bare) { const u = WEAPONS.find(x => x.name === 'Unarmed'); if (u) wpns = [{ ...u, idx: -1 }]; }
   if (!wpns.length) return requireStep('You have nothing to fight with — no weapon is equipped.<br><br>Open <strong>War Gear</strong> on Hero → Gear and tap <strong>+ Pick Weapon</strong>. Unarmed is a valid choice too, if you meant it.', 'gear', 'war-gear-card', '⚠️ No weapon equipped');
   const e = enc();
   const w = wpns[Math.min(e.weaponIdx || 0, wpns.length - 1)];
@@ -1570,6 +1581,7 @@ async function heroAttackFoe(foeId) {
   _suspendInlineEye(false);
   const hit = roll.outcome.startsWith('SUCCESS');
   const piercing = hit && (roll.featSpecial === 'rune' || roll.featValue === 10 || (a.keen && roll.featValue >= 9));
+  const _botBefore = parseInt(f.endCur) || 0;
   if (hopeSpent) char.hopeCur = Math.max(0, (parseInt(char.hopeCur) || 0) - 1);
   const score = roll.featSpecial === 'rune' ? '★' : (roll.featSpecial === 'eye' ? '✗' : roll.total);
   let line = `<strong>You</strong> · ${escapeHtml(w.name)} at ${escapeHtml(f.name)} · ${score} vs TN ${tn} (${char.strTN} Str + Parry ${f.parry}) → ${outcomeWords(roll.outcome)}${roll.icons ? ` (${roll.icons}✦)` : ''}`;
@@ -1581,7 +1593,9 @@ async function heroAttackFoe(foeId) {
     said = [`The ${escapeHtml(f.name)} loses ${dmg} Endurance — ${f.endCur} left.`];
     if (f.endCur === 0) { f.slain = true; f.engaged = false; line += ` · ⚔ <strong>${escapeHtml(f.name)} slain!</strong>`; said = [`The ${escapeHtml(f.name)} falls.`]; }
   } else { line += ` · miss`; said = []; }
-  if (piercing && !f.slain) { const pb = _encPiercingBlow(f, w); line += pb; if (pb) said.push(_encPierceSaid(pb, f)); }
+  botRollMerge({ ctx: 'attack', strTN: parseInt(char.strTN) || 0, foeParry: parseInt(f.parry) || 0, dmg: parseInt(w.dmg) || 0,
+    diceN: dice, profRating, stance: char.stance || '', hope: hopeSpent, extra: parseInt(a.extra) || 0, ranged: isRanged, foe: f.name, foeEndBefore: _botBefore, foeEndAfter: parseInt(f.endCur) || 0, hit });
+    if (piercing && !f.slain) { const pb = _encPiercingBlow(f, w); line += pb; if (pb) said.push(_encPierceSaid(pb, f)); }
   const show = _fightSaid(rollPillHtml(w.name, roll.total, tn, hit,
     `${w.name}: ${score} against ${tn} (your Strength TN ${char.strTN} + its Parry ${f.parry})`),
     hit ? (f.slain ? 'Slain!' : 'Hit') : 'Miss', said, note.join(' · '), hit);
@@ -1698,6 +1712,7 @@ async function foeAttackHero(foeId, attackIdx) {
   const roll = _doInlineRoll(atkDice, 'normal', tn, null, { foe: true });
   _suspendInlineEye(false);
   const hit = roll.outcome.startsWith('SUCCESS');
+  const _botBefore = parseInt(char.endCur) || 0;
   // An adversary reads the Feat die the other way round: the Eye is its best result (an automatic
   // success and a Piercing Blow, as a 10 is) and the Gandalf Rune counts 0.
   const piercing = hit && (roll.featSpecial === 'eye' || roll.featValue === 10);
@@ -1712,6 +1727,8 @@ async function foeAttackHero(foeId, attackIdx) {
     if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> You can do nothing more in this fight.'); }
     saveCharacter();
   } else { line += `miss`; said = []; }
+  botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, diceN: atkDice, baseDice: parseInt(atk.dice) || 0,
+    stance: char.stance || '', dmg: parseInt(atk.dmg) || 0, foe: f.name, heroEndBefore: _botBefore, heroEndAfter: parseInt(char.endCur) || 0, hit });
   if (piercing && atk.inj && atk.inj !== '—' && parseInt(atk.inj) > 0) {
     const injTN = parseInt(atk.inj) || 14;
     if (await confirmStyled(`🗡️ <strong>Piercing Blow!</strong> ${escapeHtml(f.name)}'s ${escapeHtml(atk.name)} finds a gap.<br><br>Roll your Protection vs Injury <strong>${injTN}</strong>?`, 'Piercing Blow', {yes:'Roll Protection', no:'Take the blow'})) {
@@ -4107,7 +4124,7 @@ function renderBattleBoard() {
     const said = String(_encShows[f.id] || _encResults[f.id] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const word = (said.match(/\b(Slain!|Hit|Miss|It hits you|It misses you|Wounded)\b/) || [])[0] || '';
     const acting = turn === 'foes' && !f.slain && !f.acted;
-    return `<button type="button" class="bb-foe${f.slain ? ' slain' : ''}${acting ? ' acting' : ''}${f.wounded ? ' wounded' : ''}" ${mine && !f.slain ? `onclick="boardAttack('${f.id}')"` : 'disabled'}
+    return `<button type="button" class="bb-foe${f.slain ? ' slain' : ''}${acting ? ' acting' : ''}${f.wounded ? ' wounded' : ''}" data-bot="board-foe" data-bot-id="${f.id}" data-bot-name="${escapeHtml(f.name)}" data-bot-end="${parseInt(f.endCur) || 0}" data-bot-endmax="${parseInt(f.endMax) || 0}" data-bot-slain="${!!f.slain}" ${mine && !f.slain ? `onclick="boardAttack('${f.id}')"` : 'disabled'}
         aria-label="${f.slain ? escapeHtml(f.name) + ' — slain' : (mine ? 'Attack ' : '') + escapeHtml(f.name) + ` — Endurance ${f.endCur} of ${f.endMax}`}">
         <span class="bb-sil">${typeof foeSilhouette === 'function' ? foeSilhouette(f, 'bb-fs') : ''}</span>
         <strong>${escapeHtml(f.name)}</strong>
@@ -4122,14 +4139,15 @@ function renderBattleBoard() {
   const sh = (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0);
   const head = heroDown() ? 'You lie senseless' : turn === 'hero' ? 'Your turn' : 'The foes strike';
   bb.innerHTML = `
-    <div class="bb-round"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
+    <div class="bb-round" data-bot="board-round" data-bot-round="${parseInt(e.round) || 1}" data-bot-turn="${turn}" data-bot-busy="${!!_bbBusy}"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
     <div class="bb-foes">${foes}</div>
     <div class="bb-cue">${mine ? `Tap a foe to strike with <button type="button" class="bb-weapon" onclick="boardWeapon()" aria-label="Weapon: ${escapeHtml(w ? w.name : 'none')} — tap to change">${escapeHtml(w ? w.name : 'bare hands')}</button>` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong></div>
-    <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small></button>`).join('')}</div>
+    <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small></button>`).join('')}</div>
+    ${turn === 'foes' && !_bbBusy ? `<button type="button" class="btn btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">The fight goes on</button>` : ''}
     <div class="bb-acts">
-      <button type="button" class="btn btn-secondary" onclick="boardSkip()"${mine ? '' : ' disabled'}>Skip my attack</button>
-      <button type="button" class="btn btn-secondary" onclick="flyYouFools()">Flee</button>
+      <button type="button" class="btn btn-secondary" data-bot="board-skip" onclick="boardSkip()"${mine ? '' : ' disabled'}>Skip my attack</button>
+      <button type="button" class="btn btn-secondary" data-bot="board-flee" onclick="flyYouFools()">Flee</button>
       <button type="button" class="btn btn-quiet" onclick="document.getElementById('play-fight').classList.toggle('show-numbers')">All the numbers</button>
     </div>`;
 }
@@ -4151,7 +4169,7 @@ function _bbSay(id) { const t = _encShows[id] || _encResults[id]; if (t && typeo
 async function boardAttack(id) {
   if (_bbBusy || encTurn() !== 'hero') return;
   _bbBusy = true;
-  try { await heroAttackFoe(id); _bbSay(id); } finally { _bbBusy = false; }
+  try { await heroAttackFoe(id, { bare: true }); _bbSay(id); } finally { _bbBusy = false; }
   if (typeof renderPlay === 'function') renderPlay();
   await _boardFoesTurn();
 }

@@ -170,6 +170,7 @@ function showModal(opts) {
     (opts.buttons || [{label:'OK', value:true}]).forEach(b => {
       const btn = document.createElement('button');
       btn.textContent = b.label;
+      btn.dataset.bot = 'modal-btn'; btn.dataset.botLabel = String(b.label); if (b.cancel || b.value === false || b.value === null) btn.dataset.botCancel = '1';
       if (b.style) btn.style.cssText = b.style;
       btn.className = (b.cancel || b.value === false || b.secondary) ? 'btn btn-secondary btn-block' : 'btn btn-block';
       btn.onclick = () => {
@@ -1855,4 +1856,66 @@ function rollMeaning(label, ok, isAttack) {
   const s = String(label || '');
   const key = Object.keys(ROLL_MEANING).find(k => k[0] !== '_' && (s === k || s.startsWith(k + ' ') || s.startsWith(k + '·') || new RegExp('\\(' + k + '\\)').test(s)));
   return key ? ROLL_MEANING[key][ok ? 0 : 1] : '';
+}
+
+/* ---------- PLAY-BOT READINGS ----------
+   Test tags for the play bots (bots/adapters/tor2e, from arti47/play-bots). Players never see
+   them. <body data-bot="app"> carries the hero's numbers (botSync, after every render) and a
+   record of the last rolls (botRoll): the raw dice, what they were rolled against and the hero's
+   numbers at that moment, so the bots' referee can work each result out again from the rules. */
+const _botRolls = [];
+let _botSeq = 0;
+function botVitals() {
+  if (typeof char === 'undefined' || !char) return {};
+  const n = v => parseInt(v) || 0;
+  return { end: n(char.endCur), endMax: n(char.endMax), hope: n(char.hopeCur), hopeMax: n(char.hopeMax),
+    shadow: n(char.shadow), scars: n(char.scars), fatigue: n(char.fatigue), load: n(char.load),
+    wearyFlag: !!char.weary, miserable: !!char.miserable, wounded: !!char.wounded };
+}
+function botRoll(rec) {
+  try {
+    rec.seq = ++_botSeq;
+    if (rec.kind === 'hero' || rec.kind === 'protection') rec.at = botVitals();
+    _botRolls.push(rec); if (_botRolls.length > 12) _botRolls.shift();
+    const b = document.body; if (!b) return rec;
+    b.dataset.botRollSeq = String(_botSeq);
+    b.dataset.botRolls = JSON.stringify(_botRolls);
+  } catch (e) {}
+  return rec;
+}
+/** Add what a roll was FOR (an attack's TN parts, the damage it dealt) to the last record. */
+function botRollMerge(extra) {
+  const r = _botRolls[_botRolls.length - 1]; if (!r) return;
+  Object.assign(r, extra);
+  try { document.body.dataset.botRolls = JSON.stringify(_botRolls); } catch (e) {}
+}
+/** A Feat die face as the record keeps it: 'eye', 'rune', or the number. */
+function botFace(r) { return r ? (r.special === 'eye' ? 'eye' : r.special === 'rune' ? 'rune' : r.special === 'greyWizard' ? 'gw' : r.value) : null; }
+function botSync() {
+  try {
+    const b = document.body; if (!b || typeof char === 'undefined' || !char) return;
+    const v = botVitals(), d = b.dataset, n = x => parseInt(x) || 0;
+    d.bot = 'app';
+    d.botHero = char.name || ''; d.botCulture = char.culture || '';
+    d.botEnd = v.end; d.botEndmax = v.endMax; d.botHope = v.hope; d.botHopemax = v.hopeMax;
+    d.botShadow = v.shadow; d.botScars = v.scars; d.botFatigue = v.fatigue; d.botLoad = v.load;
+    d.botWeary = String(typeof heroIsWeary === 'function' ? heroIsWeary() : v.wearyFlag);
+    d.botMiserable = String(v.miserable); d.botWounded = String(v.wounded);
+    d.botDying = String(!!char.dying);
+    d.botParry = n(char.parry); d.botShield = n(char.shieldTotal);
+    d.botStr = n(char.strRating); d.botHrt = n(char.hrtRating); d.botWit = n(char.witRating);
+    d.botStrtn = n(char.strTN); d.botHrttn = n(char.hrtTN); d.botWittn = n(char.witTN);
+    d.botTnadj = JSON.stringify(char.tnAdjust || {});
+    d.botProfs = JSON.stringify(char.profs || {}); d.botWeapons = String((char.weapons || []).length); d.botStance = char.stance || '';
+    d.botStrider = String(!!char.striderMode); d.botMoria = String(!!char.moriaMode);
+    d.botRetired = String(!!char.retired);
+    const j = char.journey || {};
+    d.botJourney = String(!!j.active); d.botHex = n(j.currentHex); d.botHexes = n(j.totalHexes);
+    const s = char.saga || {};
+    d.botSaga = String(!!s.started); d.botStep = s.step || ''; d.botSessions = n(s.sessions); d.botEnded = String(!!s.ended);
+    const e = char.encounter || {};
+    d.botFoes = String((e.foes || []).filter(f => !f.slain).length);
+    const tab = document.querySelector('.tab.active'); d.botTab = tab ? tab.dataset.tab : '';
+    d.botRolls = d.botRolls || '[]'; d.botRollSeq = d.botRollSeq || '0';
+  } catch (e) {}
 }

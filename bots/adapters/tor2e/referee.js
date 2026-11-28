@@ -1,20 +1,115 @@
-/* tor2e referee — the rules, worked out again from what the screen shows, written from the
-   RULEBOOK (never copied from the app's code). Each check returns findings: [{ type: "rules", message, detail }].
-   Patterns:
-     d20 roll-under (Dragonbane): success = roll ≤ target; 1 and 20 are special.
-     dice pool (Year Zero):       successes = count of sixes.
-     2d6 bands (PbtA):            10+ / 7–9 / 6−.
-     d20 + modifier (D&D 5e):     total = roll + mod; success = total ≥ DC (or AC).
-     damage:                      after = before − max(0, raw − armor), never below 0.      */
-const num = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
+/* tor2e referee — the rules, worked out again from what the app records, written from the
+   RULEBOOK (The One Ring 2nd Edition, Core Rules; Strider Mode), never copied from the app's code.
+   Only rules the owner has confirmed are refereed here (see CLAUDE.md, GOTCHA 2):
 
-// Example: a d20 roll-under check against what the roll dialog shows.
+   A hero's roll (Core Rules, "Action resolution"):
+     - The Feat die: the Eye counts 0, the Gandalf Rune is an automatic success.
+       Favoured = roll two, keep the best; Ill-Favoured = keep the worst (Rune best, Eye worst).
+     - Success dice: each adds its number; a 6 is a success icon (✦).
+     - Weary: a Success die showing 1, 2 or 3 counts 0. A hero is Weary when the condition is set
+       or when Endurance ≤ Load + Fatigue.
+     - Miserable: an Eye on the Feat die is an automatic failure.
+     - Despair (Shadow + Scars ≥ Max Hope): every Feat roll is Ill-Favoured (Favoured cancels it).
+     - Success when the total ≥ the TN.
+   An adversary's roll reads the Feat die the other way round: the Eye is its automatic success,
+   the Rune counts 0. No hero condition applies to it.
+   Combat:
+     - A hero's attack TN = the hero's Strength TN + the foe's Parry. A hit costs the foe the
+       weapon's Damage in Endurance (never below 0).
+     - A foe's attack TN = the hero's Parry + shield (the shield counts twice against an Opening
+       Volley of missiles). The hero's stance moves the foe's dice: Forward +1, Defensive −1.
+       A hit costs the hero the attack's Damage in Endurance (never below 0).
+   Attribute TNs: 20 − Rating (18 − Rating in Strider Mode), before standing adjustments.
+
+   Each check returns findings: [{ type: "rules", message, detail }]. */
+const num = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
+const fv = (f) => (f === "eye" ? 0 : f === "rune" ? 11 : f === "gw" ? 11 : Number(f));   // a hero's face value
+const score = (f) => (f === "rune" ? 100 : f === "eye" ? -100 : fv(f));                   // which face is "best" for a hero
+
+function heroWeary(at) { return !!at && (at.wearyFlag || at.end <= at.load + at.fatigue); }
+
+/** Re-work one roll record. Returns findings. */
 function roll(r) {
-  if (!r) return [];
-  const roll = num(r.roll), target = num(r.target);
-  if (roll === null || target === null) return [];
-  const want = roll <= target ? "success" : "failure";
-  return r.outcome && r.outcome !== want ? [{ type: "rules", message: `Rolled ${roll} against ${target}: the app says ${r.outcome}, the rules say ${want}` }] : [];
+  const out = [];
+  if (!r || !Array.isArray(r.dice) || !Array.isArray(r.feats)) return out;
+  const say = (m) => out.push({ type: "rules", message: `${r.label || r.kind}: ${m}`, detail: JSON.stringify(r) });
+  const foe = r.kind === "foe" || r.kind === "foe-protection";
+  const hero = !foe;
+
+  // Which Feat face was kept.
+  if (r.fav !== "magical") {
+    if (r.feats.length === 1 && r.fav && r.fav !== "normal") say(`rolled one Feat die while ${r.fav === "fav" ? "Favoured" : "Ill-Favoured"} (two are rolled)`);
+    if (r.feats.length === 2 && r.fav === "normal") say("rolled two Feat dice on a normal roll");
+    if (hero && r.feats.length === 2) {
+      const best = r.feats.reduce((a, b) => (score(b) > score(a) ? b : a));
+      const worst = r.feats.reduce((a, b) => (score(b) < score(a) ? b : a));
+      const want = r.fav === "ill" ? worst : best;
+      if (score(want) !== score(r.face)) say(`kept the Feat die ${r.face} of [${r.feats.join(", ")}] — ${r.fav === "ill" ? "Ill-Favoured keeps the worst" : "Favoured keeps the best"} (${want})`);
+    }
+  }
+  // Despair: a hero's roll is never Favoured while Shadow + Scars ≥ Max Hope.
+  if (hero && r.at && r.at.hopeMax > 0 && r.at.shadow + r.at.scars >= r.at.hopeMax && r.fav === "fav" && r.kind === "hero")
+    say(`was Favoured while in Despair (Shadow ${r.at.shadow} + Scars ${r.at.scars} ≥ Max Hope ${r.at.hopeMax}) — Despair makes every Feat roll Ill-Favoured`);
+
+  // Weary is the hero's state at the roll, whichever way the app worked it out.
+  const weary = hero && heroWeary(r.at);
+  if (hero && r.at && weary !== !!r.weary)
+    say(weary ? `the hero was Weary (Endurance ${r.at.end} ≤ Load ${r.at.load} + Fatigue ${r.at.fatigue}${r.at.wearyFlag ? ", or the condition" : ""}) but the roll was not` : "was rolled Weary though the hero was not");
+  if (foe && r.weary) say("an adversary's dice were rolled Weary");
+
+  // Icons and the total.
+  const icons = r.dice.filter((v) => v === 6).length;
+  if (num(r.icons) !== icons) say(`${icons} sixes but ${r.icons} success icons`);
+  const counted = r.dice.reduce((s, v) => s + ((hero && weary && v <= 3) ? 0 : v), 0);
+  let autoWin, autoFail = false, featVal;
+  if (foe) { autoWin = r.face === "eye"; featVal = r.face === "rune" ? 0 : r.face === "gw" ? 1 : Number(r.face); }
+  else { autoWin = r.face === "rune"; featVal = fv(r.face); autoFail = r.face === "eye" && (r.at ? r.at.miserable : r.miserable); }
+  const bonus = num(r.bonus) || 0;
+  const total = autoWin ? null : featVal + counted + bonus;
+  if (!autoWin && num(r.total) !== total) say(`Feat ${r.face} + dice [${r.dice.join(", ")}]${weary ? " (Weary)" : ""}${bonus ? ` + ${bonus}` : ""} = ${total}, but the app made it ${r.total}`);
+  if (r.tn === null || r.tn === undefined) return out;
+  const ok = autoWin || (!autoFail && total >= r.tn);
+  const appOk = String(r.outcome || "").startsWith("SUCCESS");
+  if (ok !== appOk) say(`${autoWin ? "an automatic success" : autoFail ? "an Eye while Miserable fails" : `${total} vs TN ${r.tn}`} → ${ok ? "success" : "failure"}, but the app says ${r.outcome}`);
+  return out;
 }
 
-module.exports = { num, roll };
+/** An attack's TN and what it cost (the record's ctx part). */
+function combat(r) {
+  const out = [];
+  if (!r || !r.ctx) return out;
+  const say = (m) => out.push({ type: "rules", message: m, detail: JSON.stringify(r) });
+  const hit = String(r.outcome || "").startsWith("SUCCESS");
+  if (r.ctx === "attack") {
+    if (r.tn !== r.strTN + r.foeParry) say(`Your attack on ${r.foe}: TN ${r.tn}, but Strength TN ${r.strTN} + its Parry ${r.foeParry} = ${r.strTN + r.foeParry}`);
+    const want = hit ? Math.max(0, r.foeEndBefore - r.dmg) : r.foeEndBefore;
+    if (r.foeEndAfter !== want) say(`Your attack on ${r.foe} ${hit ? `hit for ${r.dmg}` : "missed"}: its Endurance ${r.foeEndBefore} → ${r.foeEndAfter}, the rules say ${want}`);
+  }
+  if (r.ctx === "foe-attack") {
+    const tn = r.parry + r.shield + (r.volley ? r.shield : 0);
+    if (r.tn !== tn) say(`${r.foe}'s attack: TN ${r.tn}, but your Parry ${r.parry} + shield ${r.shield}${r.volley ? " (doubled, Opening Volley)" : ""} = ${tn}`);
+    const want = r.baseDice + (r.stance === "forward" ? 1 : r.stance === "defensive" ? -1 : 0);
+    if (r.diceN !== Math.max(0, want) || r.dice.length !== Math.max(0, want)) say(`${r.foe} rolled ${r.dice.length} dice against a hero in ${r.stance || "no"} stance; its ${r.baseDice} ${r.stance === "forward" ? "+1" : r.stance === "defensive" ? "−1" : ""} = ${Math.max(0, want)}`);
+    const end = hit ? Math.max(0, r.heroEndBefore - r.dmg) : r.heroEndBefore;
+    if (r.heroEndAfter !== end) say(`${r.foe} ${hit ? `hit you for ${r.dmg}` : "missed"}: your Endurance ${r.heroEndBefore} → ${r.heroEndAfter}, the rules say ${end}`);
+  }
+  return out;
+}
+
+/** Attribute TNs from the ratings (only when no standing adjustment is in play). */
+function tns(a) {
+  const out = [];
+  if (!a || !a.culture) return out;
+  let adj = {}; try { adj = JSON.parse(a.tnadj || "{}"); } catch (_) {}
+  const base = a.strider === "true" ? 18 : 20;
+  for (const [k, name] of [["str", "Strength"], ["hrt", "Heart"], ["wit", "Wits"]]) {
+    if (num(adj[k])) continue;
+    const want = base - num(a[k]);
+    // A Shire Starter Set sheet prints 18 − Rating outside Strider Mode: worth a look, not a failure.
+    if (num(a[k + "tn"]) === 18 - num(a[k]) && base === 20) { out.push({ type: "note", message: `${name} TN ${a[k + "tn"]} = 18 − Rating outside Strider Mode (a printed Starter Set TN?)` }); continue; }
+    if (num(a[k + "tn"]) !== want) out.push({ type: "rules", message: `${name} TN is ${a[k + "tn"]} with a rating of ${a[k]}${a.strider === "true" ? " in Strider Mode (18 − Rating)" : " (20 − Rating)"}: should be ${want}` });
+  }
+  return out;
+}
+
+module.exports = { num, roll, combat, tns, heroWeary };
