@@ -561,6 +561,10 @@ function loadPregen(idx) {
   const id = genCharId();
   activeCharId = id;
   char = _pregenToChar(p);
+  // TNs follow the one derivation (GOTCHA 19): 20 − Rating at a table, 18 − Rating in Strider Mode,
+  // plus standing adjustments (Prowess). The Shire Starter Set sheets print 18 − Rating — the Core
+  // Rules' option for short games (p.18) — so loading them as printed gave a table hero solo TNs.
+  recomputeAttrTNs();
   history = []; journal = defaultJournal();
   const r = loadRoster() || { activeId: id, list: [] };
   r.list.push({ id, name: char.name }); r.activeId = id; saveRoster(r);

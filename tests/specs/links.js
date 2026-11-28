@@ -937,6 +937,18 @@ module.exports = {
     checks.push({ ok: !pb.err && pb.protWeary && pb.ledger && pb.saysBare && pb.bareStruck && pb.goOn && pb.advanced,
       msg: `play-bots findings stay fixed: Protection is Weary at Endurance <= Load + Fatigue; a weaponless hero strikes bare-handed on the board; a downed hero's fight goes on from the board (${JSON.stringify(pb)})` });
 
+    // A Starter Set hero's TNs come from the one derivation, not the sheet's printed 18 − Rating.
+    const ss = await safe(`
+      const prevId = activeCharId;
+      const i = PREGENS.findIndex(p => p.name === 'Esmeralda Took');
+      loadPregen(i);
+      const out = { table: [char.strTN, char.hrtTN, char.witTN] };
+      setStriderMode(true); out.solo = [char.strTN, char.hrtTN, char.witTN];
+      switchCharacter(prevId);
+      return out;`);
+    checks.push({ ok: !ss.err && JSON.stringify(ss.table) === '[17,13,15]' && JSON.stringify(ss.solo) === '[15,11,13]',
+      msg: `a Starter Set hero (Esmeralda: Str 2 with Prowess, Heart 7, Wits 5) plays at 20 − Rating at a table and at her printed 18 − Rating in Strider Mode (${JSON.stringify(ss)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
