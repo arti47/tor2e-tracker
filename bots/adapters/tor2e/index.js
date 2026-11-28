@@ -14,19 +14,14 @@ const F = require("./flows");
 const ref = require("./referee");
 const T = require("./table");
 
-/* The real database.rules.json, with two changes for play-bots' stand-in Firebase (fakefire 1.0.0),
-   which cannot evaluate them (gaps to fix in arti47/play-bots, not here):
-     - `.info/connected` is always readable in real Firebase; fakefire checks it against the rules.
-     - `query.orderByChild` / `query.equalTo` rules: fakefire does not pass the query to the rules,
-       so the owner-filtered read of /characters (Sync._syncDown) would be refused. It is allowed
-       here; the client still filters by owner.
-   Every other rule is enforced exactly as deployed. */
+/* The real database.rules.json, with one change for play-bots' stand-in Firebase (fakefire):
+   `.info/connected` is always readable in real Firebase, but fakefire checks it against the rules
+   (a gap to fix in arti47/play-bots, not here). Every other rule — including the owner-filtered
+   `query` read of /characters, which fakefire on main now evaluates — is enforced as deployed. */
 function fakefireRules() {
   const fs = require("fs"), path = require("path"), os = require("os");
   const rules = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../database.rules.json"), "utf8"));
   rules.rules[".info"] = { ".read": true };
-  const ch = rules.rules.characters;
-  if (ch && /query\./.test(ch[".read"] || "")) ch[".read"] = "auth != null";
   const out = path.join(os.tmpdir(), "tor2e-bots-rules.json");
   fs.writeFileSync(out, JSON.stringify(rules));
   return out;
