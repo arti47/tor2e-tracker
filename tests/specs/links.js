@@ -921,8 +921,8 @@ module.exports = {
       const f = enc().foes[0]; f.parry = 0; f.attacks[0].dice = 0; f.attacks[0].dmg = 1;
       out.saysBare = /bare hands/.test((document.getElementById('battle-board') || {}).textContent || '');
       const hist = history.length;
-      await boardAttack(f.id);
-      await new Promise(r => setTimeout(r, 2200));
+      boardAttack(f.id);                                   // not awaited: a refusal would wait for a tap (GOTCHA 47)
+      await new Promise(r => setTimeout(r, 2600));
       out.bareStruck = history.length > hist && JSON.parse(document.body.dataset.botRolls).some(r => r.ctx === 'attack' && r.dmg === 1);
       // 3. a hero knocked down: the foes' turn has a control that moves it on
       char.endCur = 0; enc().turn = 'foes'; enc().foes.forEach(x => { x.acted = false; }); saveCharacter(); renderBattleBoard();
