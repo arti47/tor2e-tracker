@@ -957,6 +957,65 @@ module.exports = {
     checks.push({ ok: !ss.err && JSON.stringify(ss.table) === '[17,13,15]' && JSON.stringify(ss.solo) === '[15,11,13]',
       msg: `a Starter Set hero (Esmeralda: Str 2 with Prowess, Heart 7, Wits 5) plays at 20 − Rating at a table and at her printed 18 − Rating in Strider Mode (${JSON.stringify(ss)})` });
 
+    // Rulebook answers (2026-11-29): journey days, Moria's Hunt base, Eyes in the Dark, the quiet road home.
+    const rb = await safe(`
+      const save = JSON.stringify(char);
+      const om = window.showModal, oa = window.alert, oas = window.alertStyled;
+      window.alert = () => {}; window.alertStyled = async () => {};
+      const out = {};
+      // Days: hexes + hard terrain; all mounted = half, rounded up; forced march = a day per two hexes.
+      out.days = [journeyDaysFor(9, { totalHexes: 9, hardTerrainHexes: 3 }),
+                  journeyDaysFor(9, { totalHexes: 9, hardTerrainHexes: 3, mounted: true }),
+                  journeyDaysFor(9, { totalHexes: 9, hardTerrainHexes: 0, forcedMarch: true })];
+      // Marching leg by leg adds up to the same total.
+      const j = { totalHexes: 9, hardTerrainHexes: 3, mounted: true, currentHex: 0, daysElapsed: 0, season: 'Spring' };
+      while (j.currentHex < j.totalHexes) marchAdvance(j, true, 0);
+      out.legsSum = j.daysElapsed;
+      // Moria: a failed Marching Test advances 2 miles = 1 hex, whatever the season.
+      char.moriaMode = true; char.journey = { active: true, totalHexes: 10, currentHex: 0, daysElapsed: 0, season: 'Summer', hardTerrainHexes: 0, events: [] };
+      out.moriaFail = marchAdvance(char.journey, false, 0).hexes;
+      // Moria's own Hunt base: 14 (Dark Land), 16 for a reclaimed Wild Land; elsewhere Dark is 12.
+      char.huntRegion = 'dark'; char.huntMod = 0;
+      out.huntMoria = huntThreshold(char);
+      out.huntMoriaWild = huntBase('wild', char);
+      out.preview = _compPreview().hunt - _compPreview().huntMod;
+      char.moriaMode = false; out.huntCore = huntThreshold(char); char.moriaMode = true;
+      // Eyes in the Dark: the Revelation sets it; every gain doubles; ending the mission clears it.
+      const rf = window.rollFeatOnce;
+      window.rollFeatOnce = () => ({ value: 9, special: null, label: '9' });
+      window.showModal = async () => null;
+      char.eyeAwareness = 0; char.eyesInDark = false;
+      await rollMoriaRevelation('dire');
+      window.rollFeatOnce = rf;
+      out.flagged = !!char.eyesInDark;
+      raiseEye(1); out.doubled = char.eyeAwareness === 2;
+      char.mission = Object.assign(char.mission || {}, { active: true, objective: 'x' });
+      window.showModal = async (o) => ((o.buttons || []).find(b => b.value === 'qualified') || {}).value || 'qualified';
+      await endMission();
+      out.cleared = !char.eyesInDark;
+      // The quiet road home: Strider Mode only, not in Moria; it passes the days and brings you home.
+      char.moriaMode = false; char.striderMode = true;
+      char.saga = Object.assign(sagaState(), { started: true, premise: 'p', step: 'home' });
+      char.journey = { active: false, origin: 'Bree', destination: 'Weathertop', totalHexes: 6, hardTerrainHexes: 0, currentHex: 6, events: [] };
+      let offered = null;
+      window.showModal = async (o) => { offered = (o.buttons || []).map(b => b.value); return 'quiet'; };
+      const d0 = parseInt(char.dayCount) || 0;
+      await playSetOutHome();
+      out.quietOffered = (offered || []).includes('quiet');
+      out.quietDays = (parseInt(char.dayCount) || 0) - d0;
+      out.quietHome = sagaState().step === 'fellowship' && !(char.journey || {}).active;
+      char.moriaMode = true; char.saga.step = 'home'; char.journey = { active: false, totalHexes: 6, events: [] };
+      offered = null; window.showModal = async (o) => { offered = (o.buttons || []).map(b => b.value); return null; };
+      await playSetOutHome();
+      out.notInMoria = !(offered || []).includes('quiet');
+      window.showModal = om; window.alert = oa; window.alertStyled = oas;
+      char = JSON.parse(save); saveCharacter(); render();
+      return out;`);
+    checks.push({ ok: !rb.err && JSON.stringify(rb.days) === '[12,6,5]' && rb.legsSum === 6 && rb.moriaFail === 1
+        && rb.huntMoria === 14 && rb.huntMoriaWild === 16 && rb.preview === 14 && rb.huntCore === 12
+        && rb.flagged && rb.doubled && rb.cleared && rb.quietOffered && rb.quietDays === 6 && rb.quietHome && rb.notInMoria,
+      msg: `rulebook answers: journey days (hexes + hard terrain, mounted halves rounding up, forced march a day per two hexes), a Moria failed march is 1 hex, Moria's Hunt base is 14 (Wild 16), Eyes in the Dark doubles Eye gains until the mission ends, and Strider Mode goes home along the same road without rolls (${JSON.stringify(rb)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

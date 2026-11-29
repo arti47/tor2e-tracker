@@ -2451,7 +2451,7 @@ let _pickSel = null;
 /* A choice says what it means, not only its name (round 4). `data-desc` on an option wins;
    otherwise the big pickers describe themselves from the game data. */
 const PICK_DESC = {
-  'eye-region-pick': v => HUNT_THRESHOLDS[v] ? `The Eye hunts you at ${HUNT_THRESHOLDS[v]}` : '',
+  'eye-region-pick': v => HUNT_THRESHOLDS[v] ? `The Eye hunts you at ${typeof huntBase === 'function' ? huntBase(v) : HUNT_THRESHOLDS[v]}` : '',
   'culture-pick': v => (CULTURES[v] && CULTURES[v].blessing) ? String(CULTURES[v].blessing).replace(/\s—\s.*$/, '') + ' · ' + String(CULTURES[v].blessing).replace(/^.*?—\s*/, '') : '',
   'calling-pick': v => CALLINGS[v] && CALLINGS[v].favoured ? `Good at ${CALLINGS[v].favoured.join(', ')}` : '',
   'patron-pick': v => PATRONS[v] ? PATRONS[v].ability : ''

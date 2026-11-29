@@ -416,7 +416,7 @@ async function toggleMoriaMode() {
   document.getElementById('menu-overlay').classList.remove('show');  // close menu so the dialog + result are visible
   const turningOn = !char.moriaMode;
   const msg = turningOn
-    ? `<strong>Play the Moria campaign on your own?</strong><br><br>A second solo mode — no Game Master needed. You lead a <strong>Band</strong> of dwarf allies into Moria under Balin's expedition, with its own journey, battle and oracle tables.<br><br>New to solo play? Read <strong>📖 Ref → Playing Solo</strong> first.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>PE budget: 10 → <strong>15</strong> (solo)</li><li><strong>+5 max Hope</strong> (support of your Band)</li><li>Patron becomes <strong>Balin</strong> — <em>Balin's Counsel</em>: spend Fellowship to make a combat/battle roll Favoured. Your current Patron is remembered and restored if you switch back.</li><li>Fellowship Rating starts at <strong>3</strong> (+1 from Balin)</li><li>Safe Haven → <strong>Moria — First Hall</strong> (likewise restored)</li><li>Journeys use the <strong>Moria</strong> event table (Dark Land, Ill-Favoured)</li><li>Unlocks <strong>Oracle tab</strong> + <strong>Eye of Mordor</strong> (Moria: Dark Land, Hunt 12)</li><li>Unlocks the <strong>Band</strong> and <strong>Battle</strong> tabs, and the Moria oracle tables (chambers, orc-bands, Moria Lore)</li></ul>You can switch back any time.`
+    ? `<strong>Play the Moria campaign on your own?</strong><br><br>A second solo mode — no Game Master needed. You lead a <strong>Band</strong> of dwarf allies into Moria under Balin's expedition, with its own journey, battle and oracle tables.<br><br>New to solo play? Read <strong>📖 Ref → Playing Solo</strong> first.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>PE budget: 10 → <strong>15</strong> (solo)</li><li><strong>+5 max Hope</strong> (support of your Band)</li><li>Patron becomes <strong>Balin</strong> — <em>Balin's Counsel</em>: spend Fellowship to make a combat/battle roll Favoured. Your current Patron is remembered and restored if you switch back.</li><li>Fellowship Rating starts at <strong>3</strong> (+1 from Balin)</li><li>Safe Haven → <strong>Moria — First Hall</strong> (likewise restored)</li><li>Journeys use the <strong>Moria</strong> event table (Dark Land, Ill-Favoured)</li><li>Unlocks <strong>Oracle tab</strong> + <strong>Eye of Mordor</strong> (Moria: Dark Land, Hunt 14)</li><li>Unlocks the <strong>Band</strong> and <strong>Battle</strong> tabs, and the Moria oracle tables (chambers, orc-bands, Moria Lore)</li></ul>You can switch back any time.`
     : `<strong>Disable Moria Solo Mode?</strong><br><br>Revert to standard play. The +5 Hope band bonus is removed; journeys/oracle return to normal (or Strider, if that's still on).`;
   if (!await confirmStyled(msg, turningOn ? '⛏️ Moria Solo Mode' : 'Disable Moria Solo Mode', {yes: turningOn ? 'Start the Moria campaign' : 'Turn Moria mode off', no: 'Cancel'})) return;
   char.moriaMode = turningOn;
@@ -435,7 +435,7 @@ async function toggleMoriaMode() {
     }
     char.patron = 'Balin, son of Fundin';   // the table's own key — 'Balin' matched nothing
     char.safeHaven = 'Moria — First Hall';
-    char.huntRegion = 'dark';  // Moria is a Dark Land → Hunt Threshold 12 (was 14 under the old 3-region table)
+    char.huntRegion = 'dark';  // Moria is a Dark Land; huntBase() gives it Moria's own base, 14 (Moria p.201)
     if (!char.eyeAwareness) char.eyeAwareness = 0;
   } else {
     // Revert the Hope bonus.
@@ -1328,14 +1328,26 @@ function refreshFpEntry() {
 /** The hero's current Hunt threshold — one derivation, so every caller agrees. */
 function huntThreshold(c) {
   const h = c || char;
-  return (HUNT_THRESHOLDS[h.huntRegion || 'wild'] || 16) + (parseInt(h.huntMod) || 0);
+  return huntBase(h.huntRegion, h) + (parseInt(h.huntMod) || 0);
+}
+/** A region's base Hunt threshold. Moria is a Dark Land but sets its own base: "The base Hunt
+    threshold for a Company in Moria is set at 14, as Moria is considered a Dark Land" (Moria
+    p.201); a region reclaimed from the Shadow is marked a Wild Land, 16 (p.206). */
+const MORIA_HUNT_DARK = 14;
+function huntBase(region, h) {
+  h = h || char;
+  const r = region || (h && h.huntRegion) || 'wild';
+  if (h && h.moriaMode && r === 'dark') return MORIA_HUNT_DARK;
+  return HUNT_THRESHOLDS[r] || 16;
 }
 
 /** Raise Eye Awareness. It has a CEILING: the tally runs to the Hunt threshold, a Revelation
     Episode happens, and the tally begins again. Without this it ran to 106/16 and the Revelation
     never came back — the solo game's pressure clock silently stopped meaning anything. */
 function raiseEye(n) {
-  const add = parseInt(n) || 0;
+  // Moria's "Eyes in the Dark" Revelation: "For the rest of this expedition into Moria, all Eye
+  // Awareness gains are doubled." Ends with the mission or a Fellowship Phase.
+  const add = (parseInt(n) || 0) * (char.eyesInDark && char.moriaMode ? 2 : 1);
   if (add <= 0) return;
   const t = huntThreshold();
   const before = parseInt(char.eyeAwareness) || 0;
@@ -1441,6 +1453,7 @@ async function rollMoriaRevelation(forceCat) {
   const r = rollFeatOnce();
   const key = r.special === 'eye' ? 'eye' : (r.special === 'rune' ? 'rune' : r.value);
   const [name, effect] = tbl.t[key];
+  if (name === 'Eyes in the Dark') { char.eyesInDark = true; saveCharacter(); }
   // Moria was left out of the run-1 fix that put the Eye reset in the dialog: it still told the
   // player to go and find the ↺ button. Same RAW, same offer, one tap.
   const doReset = await showModal({

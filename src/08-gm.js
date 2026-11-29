@@ -185,7 +185,7 @@ function renderGmEye() {
   body.innerHTML = r.list.map(e => {
     const d = (e.id === activeCharId) ? char : readSlot(e.id); if (!d) return '';
     const ea = parseInt(d.eyeAwareness) || 0;
-    const hunt = (HT[d.huntRegion] || 16) + (parseInt(d.huntMod) || 0);
+    const hunt = typeof huntThreshold === 'function' ? huntThreshold(d) : (HT[d.huntRegion] || 16) + (parseInt(d.huntMod) || 0);
     const over = ea >= hunt;
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--border)">
       <span><b>${escapeHtml(heroLabel(d))}</b> <small style="color:${over ? 'var(--error-text)' : 'var(--text-muted)'}">👁 ${ea} / Hunt ${hunt}${over ? ' ⚠' : ''}</small></span>

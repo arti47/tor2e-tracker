@@ -1407,7 +1407,7 @@ function rollWritingPrompt() {
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
   const shadow = (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0);
   const hopeMax = parseInt(char.hopeMax) || 0;
-  const hunt = (typeof HUNT_THRESHOLDS !== 'undefined' ? (HUNT_THRESHOLDS[char.huntRegion] || 16) : 16) + (parseInt(char.huntMod) || 0);
+  const hunt = typeof huntThreshold === 'function' ? huntThreshold(char) : 16;
   const eye = parseInt(char.eyeAwareness) || 0;
   const solo = (typeof isSolo === 'function') && isSolo();
   const perilous = (hopeMax > 0 && shadow >= Math.ceil(hopeMax * 0.5)) || (solo && eye >= hunt);
@@ -1980,7 +1980,7 @@ function renderChronicleCombat() {
   const step = (id, f, d, lbl) => `<button onclick="adjCombat('${id}','${f}',${d})" style="width:26px;height:26px;border:1px solid var(--border);background:var(--card-bg);color:var(--ink);border-radius:var(--r-sm);cursor:pointer">${lbl}</button>`;
   const eaStep = (d, lbl) => `<button onclick="adjCombatEye(${d})" style="width:26px;height:26px;border:1px solid var(--border);background:var(--card-bg);color:var(--ink);border-radius:var(--r-sm);cursor:pointer">${lbl}</button>`;
   const ea = parseInt(char.eyeAwareness) || 0;
-  const hunt = (HUNT_THRESHOLDS[char.huntRegion] || 16) + (parseInt(char.huntMod) || 0);
+  const hunt = huntThreshold(char);
   const f = c.foe || (c.foe = { atkDice: 2, atkDmg: 4, atkInj: 14, atkTN: 14 });
   const heroParry = (parseInt(char.parry) || 0) + (parseInt(char.shieldTotal) || 0);
   const fIn = (field, val) => `<input type="number" min="0" value="${val}" onchange="setFoeProfile('${c.id}','${field}',this.value)" style="width:38px;padding:3px 4px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);font-size:var(--fs-xs)">`;

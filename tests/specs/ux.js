@@ -1377,7 +1377,8 @@ module.exports = {
       char.saga.step = 'home'; renderPlay();
       const homeText = document.getElementById('play-body').innerText;
       out.homeOffersSetOut = /Set out for home/.test(homeText);
-      window.showModal = async (o) => ((o.buttons && o.buttons[0] && o.buttons[0].value) || null);
+      // Travel the road (Strider Mode also offers going home along it without rolls — links spec).
+      window.showModal = async (o) => (((o.buttons || []).find(b => b.value === 'same') || (o.buttons || [])[0] || {}).value || null);
       await playSetOutHome();
       out.homeJourneyRuns = char.journey.active === true && char.journey.destination === 'Lake-town';
 

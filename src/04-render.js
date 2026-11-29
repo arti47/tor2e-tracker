@@ -1935,12 +1935,25 @@ async function rollMarchingTest() {
     (src/11-table.js) so the two can never disagree: success = 3 + ✦ hexes, failure = 2 in spring
     and summer, 1 otherwise; hard ground adds days in proportion; a forced march halves the days
     and costs 1 Travel Fatigue per day. Mutates j; returns what it did. */
+/** Days the first `hexes` of a journey take (Core Rules, Journeys — End of the Journey): "a number
+    of days equal to the number of hexes … plus 1 day for each hard terrain hex. If the entire
+    Company is travelling on horseback, halve the resulting total (rounding fractions up)." A forced
+    march counts "one day for each two hexes … instead of one". Hard terrain is spread evenly along
+    the path, since the app does not know where it lies; at the journey's end the total is exact. */
+function journeyDaysFor(hexes, j) {
+  const total = parseInt(j.totalHexes) || 0, hard = Math.min(parseInt(j.hardTerrainHexes) || 0, total);
+  const c = Math.max(0, Math.min(parseInt(hexes) || 0, total || hexes));
+  let d = (j.forcedMarch ? Math.ceil(c / 2) : c) + (total > 0 ? Math.round(c * hard / total) : 0);
+  if (j.mounted) d = Math.ceil(d / 2);
+  return d;
+}
 function marchAdvance(j, success, icons) {
-  let hexesToNext = success ? 3 + (parseInt(icons) || 0) : ((j.season === 'Spring' || j.season === 'Summer') ? 2 : 1);
+  // In Moria a failed TRAVEL roll "barely makes any progress, advancing by 2 miles" and a success
+  // "6 miles, plus 2 additional miles for each Success icon" (Moria p.34); a hex there is 2 miles.
+  const moria = j === char.journey && typeof isMoria === 'function' && isMoria();
+  let hexesToNext = success ? 3 + (parseInt(icons) || 0) : (moria ? 1 : ((j.season === 'Spring' || j.season === 'Summer') ? 2 : 1));
   hexesToNext = Math.min(hexesToNext, j.totalHexes - j.currentHex);
-  const hardRatio = j.hardTerrainHexes > 0 && j.totalHexes > 0 ? j.hardTerrainHexes / j.totalHexes : 0;
-  let daysSpent = hexesToNext + Math.round(hexesToNext * hardRatio);
-  if (j.forcedMarch) daysSpent = Math.ceil(daysSpent / 2);
+  const daysSpent = journeyDaysFor(j.currentHex + hexesToNext, j) - journeyDaysFor(j.currentHex, j);
   j.daysElapsed = (parseInt(j.daysElapsed) || 0) + daysSpent;
   if (j.forcedMarch) j.travelFatigue = (parseInt(j.travelFatigue) || 0) + daysSpent;
   j.currentHex += hexesToNext;
@@ -2350,6 +2363,7 @@ function renderBattleLog() {
 async function moriaFP(duration) {
   if (!isMoria()) return;
   const lines = [];
+  char.eyesInDark = false;   // back at the Safe Haven: the expedition is over
   // Hope
   if (duration === 'extended') { char.hopeCur = char.hopeMax; lines.push('Hope fully restored'); }
   else if (duration === 'brief') {
@@ -2905,7 +2919,7 @@ function _compPreview() {
   const readiness = 4 + readinessBonus(hardened, bandSize);
   const ea = calcStartingEyeAwareness() + (EA_SIZE_MOD[m.size] || 0);
   const huntMod = (HUNT_MOD_PREV[m.prevOutcome] || 0) + (HUNT_MOD_FP[m.fpDuration] || 0);
-  const hunt = HUNT_THRESHOLDS.dark + huntMod;  // Moria = Dark Land (12)
+  const hunt = huntBase('dark', { moriaMode: true }) + huntMod;  // Moria = Dark Land, base 14 (Moria p.201)
   return { base, burden, readiness, ea, huntMod, hunt, hardened, bandSize };
 }
 
@@ -2917,9 +2931,9 @@ function renderMissionPreview() {
   el.innerHTML = `<strong>Preview →</strong> Roster: <strong>${rosterNote}</strong> on mission<br>`
     + `Dispositions: Exp ${d.expertise} · Man ${d.manoeuvre} · Rally ${d.rally} · Vig ${d.vigilance} · War ${d.war}<br>`
     + `Burden: <strong>${p.burden}</strong> · Readiness: <strong>${p.readiness}</strong> (TN ${20 - p.readiness}) <small>[${p.hardened}/${p.bandSize} hardened]</small><br>`
-    // The base was hard-coded to 14 while HUNT_THRESHOLDS.dark is 12, so the preview read
+    // The base and the number beside it must come from one place, or the preview reads
     // "Hunt Threshold: 12 (14 +0)" — a number next to its own contradiction.
-    + `Eye Awareness: <strong>${p.ea}</strong> · Hunt Threshold: <strong>${p.hunt}</strong> <small>(${HUNT_THRESHOLDS[char.huntRegion] || HUNT_THRESHOLDS.dark} ${p.huntMod >= 0 ? '+' : ''}${p.huntMod})</small>`;
+    + `Eye Awareness: <strong>${p.ea}</strong> · Hunt Threshold: <strong>${p.hunt}</strong> <small>(${huntBase('dark', { moriaMode: true })} ${p.huntMod >= 0 ? '+' : ''}${p.huntMod})</small>`;
 }
 
 /** The mission as it stands, in words — shown on the Band tab, the hero sheet and ▶ Play once planned. */
@@ -2958,6 +2972,7 @@ async function endMission() {
   const m = char.mission;
   m.lastObjective = m.objective || ''; m.lastOutcome = pick;
   m.prevOutcome = pick; m.active = false; m.objective = '';
+  char.eyesInDark = false;   // the expedition is over ("Eyes in the Dark" lasts for the rest of it)
   if (typeof logTimeline === 'function') logTimeline('mission', `Mission ended — ${MISSION_LABEL.outcome[pick]}${m.lastObjective ? ': ' + m.lastObjective : ''}`);
   if (typeof journalAuto === 'function') journalAuto('advancement', 'mission', `Mission ended — ${MISSION_LABEL.outcome[pick]}`);
   saveCharacter(); render();
@@ -2972,6 +2987,7 @@ function applyMissionSetup(quiet) {
   char.huntRegion = 'dark';
   char.huntMod = p.huntMod;
   char.mission.active = true;
+  char.eyesInDark = false;   // a new expedition
   saveCharacter(); render();
   if (quiet) return p;
   alert(`🗺️ Mission setup applied.\n\nReadiness ${p.readiness} (TN ${20 - p.readiness}) · Burden ${p.burden}\nDispositions — Exp ${p.base.expertise}, Man ${p.base.manoeuvre}, Rally ${p.base.rally}, Vig ${p.base.vigilance}, War ${p.base.war}\nEye Awareness ${p.ea} · Hunt Threshold ${p.hunt}`);
@@ -5311,6 +5327,25 @@ async function playArriveHome() {
   renderPlay();
 }
 
+/** Strider Mode lets a lone hero go home along the same path without rolls. Moria keeps its
+    own journey rules, so it is offered only in Strider Mode, after a journey out. */
+function _quietHomeOk() {
+  const j = char.journey || {};
+  return !!char.striderMode && !(typeof isMoria === 'function' && isMoria()) && !j.active && (parseInt(j.totalHexes) || 0) > 0;
+}
+function playQuietHome(home, from) {
+  const j = char.journey || {};
+  const days = journeyDaysFor(parseInt(j.totalHexes) || 0, Object.assign({}, j, { forcedMarch: false }));
+  if (days > 0) advanceDays(days);
+  sagaState().step = 'fellowship';
+  if (typeof logTimeline === 'function') logTimeline('journey', `Went home from ${from} to ${home} by the same road (${days} day${days === 1 ? '' : 's'})`);
+  saveCharacter();
+  playClearFeed();
+  playScene(`Home at ${home}`);
+  playSay(`You go back the way you came. The road home passes without trouble: <strong>${days} day${days === 1 ? '' : 's'}</strong>, and you are home at <strong>${escapeHtml(home)}</strong>.`);
+  renderPlay();
+}
+
 /** The road back. Same journey machinery, pointed the other way. */
 async function playSetOutHome() {
   const home = (typeof homePlaceName === 'function' && homePlaceName()) || 'home';
@@ -5319,6 +5354,9 @@ async function playSetOutHome() {
     title: 'How far is the road back?',
     message: `From ${escapeHtml(from)} to ${escapeHtml(home)}.`,
     buttons: [
+      // Strider Mode p.15: "For mundane travel within safe territory, or when returning home along
+      // the same path, the fate of your journey can be resolved without any rolls."
+      ...(_quietHomeOk() ? [{ label: 'The way we came, without rolls', value: 'quiet' }] : []),
       { label: 'The way we came', value: 'same' },
       { label: 'Close by — a stretch of road', value: 4 },
       { label: 'A fair way — several days', value: 9 },
@@ -5326,6 +5364,7 @@ async function playSetOutHome() {
     ]
   });
   if (!far) return;
+  if (far === 'quiet') return playQuietHome(home, from);
   const hexes = (far === 'same') ? (parseInt((char.journey || {}).totalHexes) || 9) : far;
   // "The way we came" means the same road: keep the outbound region rather than silently
   // re-rolling the hero into whatever their Hunt region happens to be. The Journey tab renders
