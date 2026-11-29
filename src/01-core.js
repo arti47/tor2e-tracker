@@ -366,7 +366,7 @@ async function toggleStriderMode() {
   document.getElementById('menu-overlay').classList.remove('show');  // close menu so the dialog + result are visible
   const turningOn = !char.striderMode;
   const msg = turningOn
-    ? `<strong>Play on your own, with no Game Master?</strong><br><br>Normally one player is the <em>Loremaster</em>, who describes the world and decides what happens. In Strider Mode <strong>you play both parts</strong>: you act as your hero, and you ask the <strong>Oracle</strong> whenever you don't know what the world does.<br><br>New to solo play? Read <strong>📖 Ref → Playing Solo</strong> — it walks through a whole session step by step.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>PE budget: 10 → <strong>15</strong></li><li>Attribute TN: <strong>18 − Rating</strong> (was 20 − Rating)</li><li>Fellowship Rating starts at <strong>3</strong></li><li>Adds free <strong>Strider</strong> Distinctive Feature (Inspired while journeying)</li><li>Unlocks <strong>Oracle tab</strong> (Telling / Lore / Fortune / Ill-Fortune tables)</li><li>Unlocks <strong>Skirmish stance</strong> + <strong>Gain Ground</strong> combat task</li><li>Unlocks <strong>Eye of Mordor</strong> tracking</li></ul>You can switch back any time. Attribute TNs will recalculate.`
+    ? `<strong>Play on your own, with no Game Master?</strong><br><br>Normally one player is the <em>Loremaster</em>, who describes the world and decides what happens. In Strider Mode <strong>you play both parts</strong>: you act as your hero, and you ask the <strong>Oracle</strong> whenever you don't know what the world does.<br><br>New to solo play? The <strong>Rules</strong> tool (Menu → Tools) has <em>How a solo session runs</em>, step by step.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>PE budget: 10 → <strong>15</strong></li><li>Attribute TN: <strong>18 − Rating</strong> (was 20 − Rating)</li><li>Fellowship Rating starts at <strong>3</strong></li><li>Adds free <strong>Strider</strong> Distinctive Feature (Inspired while journeying)</li><li>Unlocks <strong>Oracle tab</strong> (Telling / Lore / Fortune / Ill-Fortune tables)</li><li>Unlocks <strong>Skirmish stance</strong> + <strong>Gain Ground</strong> combat task</li><li>Unlocks <strong>Eye of Mordor</strong> tracking</li></ul>You can switch back any time. Attribute TNs will recalculate.`
     : `<strong>Disable Strider Mode?</strong><br><br>Revert to standard play. Target Numbers go back to 20 − Rating and the PE budget to 10. What Strider Mode added is taken away again — the <strong>Strider</strong> feature, the Fellowship Rating it raised and the XP scheme it chose. Everything your hero <strong>earned</strong> stays: points, ranks, gear, wounds, Shadow. The Oracle tab, Skirmish stance and Eye of Mordor hide (your Eye count is kept for next time).`;
   if (!await confirmStyled(msg, turningOn ? '🗡️ Strider Mode' : 'Disable Strider Mode', {yes: turningOn ? 'Play solo (Strider Mode)' : 'Turn Strider Mode off', no: 'Cancel'})) return;
   setStriderMode(turningOn);
@@ -416,7 +416,7 @@ async function toggleMoriaMode() {
   document.getElementById('menu-overlay').classList.remove('show');  // close menu so the dialog + result are visible
   const turningOn = !char.moriaMode;
   const msg = turningOn
-    ? `<strong>Play the Moria campaign on your own?</strong><br><br>A second solo mode — no Game Master needed. You lead a <strong>Band</strong> of dwarf allies into Moria under Balin's expedition, with its own journey, battle and oracle tables.<br><br>New to solo play? Read <strong>📖 Ref → Playing Solo</strong> first.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>PE budget: 10 → <strong>15</strong> (solo)</li><li><strong>+5 max Hope</strong> (support of your Band)</li><li>Patron becomes <strong>Balin</strong> — <em>Balin's Counsel</em>: spend Fellowship to make a combat/battle roll Favoured. Your current Patron is remembered and restored if you switch back.</li><li>Fellowship Rating starts at <strong>3</strong> (+1 from Balin)</li><li>Safe Haven → <strong>Moria — First Hall</strong> (likewise restored)</li><li>Journeys use the <strong>Moria</strong> event table (Dark Land, Ill-Favoured)</li><li>Unlocks <strong>Oracle tab</strong> + <strong>Eye of Mordor</strong> (Moria: Dark Land, Hunt 14)</li><li>Unlocks the <strong>Band</strong> and <strong>Battle</strong> tabs, and the Moria oracle tables (chambers, orc-bands, Moria Lore)</li></ul>You can switch back any time.`
+    ? `<strong>Play the Moria campaign on your own?</strong><br><br>A second solo mode — no Game Master needed. You lead a <strong>Band</strong> of dwarf allies into Moria under Balin's expedition, with its own journey, battle and oracle tables.<br><br>New to solo play? Read <em>How a solo session runs</em> in the <strong>Rules</strong> tool (Menu → Tools) first.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>PE budget: 10 → <strong>15</strong> (solo)</li><li><strong>+5 max Hope</strong> (support of your Band)</li><li>Patron becomes <strong>Balin</strong> — <em>Balin's Counsel</em>: spend Fellowship to make a combat/battle roll Favoured. Your current Patron is remembered and restored if you switch back.</li><li>Fellowship Rating starts at <strong>3</strong> (+1 from Balin)</li><li>Safe Haven → <strong>Moria — First Hall</strong> (likewise restored)</li><li>Journeys use the <strong>Moria</strong> event table (Dark Land, Ill-Favoured)</li><li>Unlocks <strong>Oracle tab</strong> + <strong>Eye of Mordor</strong> (Moria: Dark Land, Hunt 14)</li><li>Unlocks the <strong>Band</strong> and <strong>Battle</strong> tabs, and the Moria oracle tables (chambers, orc-bands, Moria Lore)</li></ul>You can switch back any time.`
     : `<strong>Disable Moria Solo Mode?</strong><br><br>Revert to standard play. The +5 Hope band bonus is removed; journeys/oracle return to normal (or Strider, if that's still on).`;
   if (!await confirmStyled(msg, turningOn ? '⛏️ Moria Solo Mode' : 'Disable Moria Solo Mode', {yes: turningOn ? 'Start the Moria campaign' : 'Turn Moria mode off', no: 'Cancel'})) return;
   char.moriaMode = turningOn;
@@ -913,6 +913,36 @@ async function openMilestonePicker() {
   saveCharacter();
   render();
   await alertStyled(`🏆 Milestone: <strong>${m.name}</strong><br>+${m.sp} SP, +${m.ap} AP.<br><br>SP: ${sp} → ${char.skillPts}<br>AP: ${ap} → ${char.advPts}`, 'Milestone Awarded');
+}
+
+/* ---------- Milestones offered at the moment they happen ----------
+   Solo play earns XP by Experience Milestones, but only the Award-a-milestone list behind the
+   portrait gave them: a whole adventure could end at 0 XP. When something matching a milestone
+   happens, it is put on ▶ Play as "Claim milestone: …"; the player taps to claim it (they judge
+   whether it was meaningful). Names must match the active list (XP_MILESTONES / MORIA_…). */
+function offerMilestone(name, moriaName) {
+  if (!char || char.experienceMode !== 'milestone' || char.retired) return;
+  if (typeof tableActive === 'function' && tableActive()) return;
+  const moria = typeof isMoria === 'function' && isMoria();
+  const want = moria ? moriaName : name; if (!want) return;
+  const m = (moria ? MORIA_EXP_MILESTONES : XP_MILESTONES).find(x => x.name === want); if (!m) return;
+  const due = char.milestonesDue = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
+  if (due.some(x => x.name === m.name)) return;
+  due.push({ name: m.name, sp: m.sp, ap: m.ap });
+  saveCharacter();
+  if (typeof showToast === 'function') showToast(`Milestone reached: ${m.name}. Claim it on ▶ Play.`);
+}
+function claimMilestone(i) {
+  const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
+  const m = due[i]; if (!m) return;
+  due.splice(i, 1);
+  char.skillPts = (parseInt(char.skillPts) || 0) + (m.sp || 0);
+  char.advPts = (parseInt(char.advPts) || 0) + (m.ap || 0);
+  if (typeof logTimeline === 'function') logTimeline('xp', `Milestone: ${m.name} (+${m.sp || 0} SP, +${m.ap || 0} AP)`);
+  saveCharacter();
+  const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+  if (typeof playNote === 'function') playNote(`<strong>Milestone: ${escapeHtml(m.name)}.</strong> ${award}.`);
+  render(); if (typeof renderPlay === 'function') renderPlay();
 }
 
 async function rollPatronQuest() {
@@ -1424,6 +1454,7 @@ function updateEyePill(ea, threshold) {
 }
 
 async function rollRevelationEpisode() {
+  offerMilestone('Face a Revelation Episode', 'Face a Revelation Episode');
   if (isMoria()) return rollMoriaRevelation();
   // Strider Mode supplement Revelation table.
   const r = rollFeatOnce();
@@ -1447,6 +1478,7 @@ async function rollRevelationEpisode() {
 
 // Moria Revelation Episode — pick a category (Success die 1-3 Dire / 4-5 Orc / 6 Terrors), then Feat die.
 async function rollMoriaRevelation(forceCat) {
+  offerMilestone('Face a Revelation Episode', 'Face a Revelation Episode');
   let cat = forceCat;
   if (!cat) { const t = Math.floor(Math.random() * 6) + 1; cat = t <= 3 ? 'dire' : (t <= 5 ? 'orc' : 'terrors'); }
   const tbl = REVELATION_MORIA[cat];

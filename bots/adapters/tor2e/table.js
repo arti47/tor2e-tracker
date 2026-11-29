@@ -305,7 +305,7 @@ module.exports = {
       await ctx.act(p, p.seat === 2 ? "builds a hero" : "picks a ready-made hero", async (v) => {
         if (p.seat === 2) return buildHero(v, p);
         p._say = "";
-        return F.pickHero(v, p, p.seat === 3 ? "Shire Starter Set" : "Player Heroes");
+        return F.pickHero(v, p, p.seat === 3 ? "Shire Starter Set" : "Player Heroes", false);
       });
       await ctx.act(p, "joins the table", (v) => joinTable(v, p, code));
     }

@@ -1095,7 +1095,7 @@ function rollWoundSeverity() {
   const r = Math.floor(Math.random() * 12) + 1;
   if (r === 11) return { label: 'Grievous Injury 👁', detail: 'Unconscious & Dying (as if Wounded twice)', days: 0, kind: 'grievous' };
   if (r === 12) return { label: 'Moderate Injury ᚱ', detail: 'Uncheck Wounded in a few hours', days: 0, kind: 'moderate' };
-  return { label: `Severe Injury (${r})`, detail: `${r} days to mend; dies in 1 hr without Healing roll`, days: r, kind: 'severe' };
+  return { label: `Severe Injury (${r})`, detail: `${r} day${r === 1 ? '' : 's'} to mend`, days: r, kind: 'severe' };
 }
 
 /* ---------- COMBAT-TAB ENCOUNTER TRACKER ---------- */
@@ -1208,26 +1208,30 @@ async function _encRoundFellPrompt(round) {
 async function endEncounter(opts) {
   opts = opts || {};
   const e = enc();
-  if (e.foes.length && !opts.fled && !opts.fell && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
+  if (e.foes.length && !opts.fled && !opts.fell && !opts.won && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
   // A whole fight used to leave no mark on the Campaign Timeline; record it before it is cleared.
   if (typeof logTimeline === 'function' && e.foes.length) {
     const slain = e.foes.filter(f => f.slain).length;
     const names = e.foes.map(f => f.name).filter(Boolean).join(', ');
-    logTimeline('combat', `${opts.fled ? 'Fled the fight' : opts.fell ? 'Fell in the fight' : 'Fight ended'} after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'} — ${names}${slain ? ` (${slain} slain)` : ''}.`);
+    if (opts.won) offerMilestone('Survive a dangerous combat', 'Defeat a notable foe');
+    logTimeline('combat', `${opts.fled ? 'Fled the fight' : opts.fell ? 'Fell in the fight' : opts.won ? 'Won the fight' : 'Fight ended'} after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'} — ${names}${slain ? ` (${slain} slain)` : ''}.`);
   }
   if (typeof playNote === 'function' && e.foes.length && opts.fell) {
     playNote(`<strong>You fall, and the fight ends with you.</strong> ${heroDying() ? 'You are Dying: only a HEALING roll within the hour saves you.' : 'You lie senseless; unless something finishes you, you come round an hour later with 1 Endurance.'} What the foes do now is for the story — ask the Oracle: do they leave you for dead, take you captive, or strip you of your gear?`);
   } else if (typeof playNote === 'function' && e.foes.length) {
     const slainN = e.foes.filter(f => f.slain).length;
-    playNote(`<strong>${opts.fled ? 'You got away — the fight is over' : 'The fight is over'}</strong> after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'}${slainN ? ` — ${slainN} foe${slainN === 1 ? '' : 's'} slain` : ''}. Endurance ${parseInt(char.endCur) || 0}/${parseInt(char.endMax) || 0}.`);
+    playNote(`<strong>${opts.fled ? 'You got away — the fight is over' : opts.won ? 'The fight is won' : 'The fight is over'}</strong> after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'}${slainN ? ` — ${slainN} foe${slainN === 1 ? '' : 's'} slain` : ''}. Endurance ${parseInt(char.endCur) || 0}/${parseInt(char.endMax) || 0}.`);
   }
   _encFinishGroup();  // finalise the Chronicle combat group (summary) BEFORE clearing the encounter
+  _encReset();
+  if (typeof renderChronicle === 'function') renderChronicle();
+}
+function _encReset() {
   if (encShared()) { const m = Sync.sharedEnc(); m.active = false; m.round = 1; m.foes = []; }
   else char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter));
-  char.engagedFoes = 0; char.flyPending = false;
+  char.engagedFoes = 0; char.flyPending = false; char.flyRound = null;
   _encResults = {}; _encShows = {};
   saveCharacter(); render(); renderEncounter();
-  if (typeof renderChronicle === 'function') renderChronicle();
 }
 
 // ----- bestiary / adding foes -----
@@ -1318,7 +1322,7 @@ function suggestFoes(opt) {
     let r = Math.random() * total; pool = Object.keys(w)[0] || 'bandits';
     for (const [k, n] of Object.entries(w)) { r -= n; if (r < 0) { pool = k; break; } }
   }
-  const why = [];
+  const why = [], tierWhy = [];
   if (ctx.story) why.push(`The story: ${ctx.story}.`);
   if (LAND_NAME[ctx.land]) why.push(`You are in ${LAND_NAME[ctx.land]}.`);
   let tier = 0;
@@ -1326,10 +1330,14 @@ function suggestFoes(opt) {
   else {
     if (/dire|confrontation|chief|captain|champion/i.test(ctx.story)) tier++;
     if (ctx.land === 'shadow' || ctx.land === 'dark' || ctx.terrain === 'moria') tier++;
-    if (ctx.eyeNear) { tier++; why.push('The Eye is close to finding you.'); }
-    if (ctx.hurt) { tier--; why.push('You are hurt, so something you can survive.'); }
+    if (ctx.eyeNear) { tier++; tierWhy.push('The Eye is close to finding you.'); }
+    if (ctx.hurt) { tier--; tierWhy.push('hurt'); }
   }
   tier = Math.max(0, Math.min(2, tier));
+  // The reasons for how hard a fight is belong only to a fight that was sized by them: the Moria
+  // Orc-Band table ignores them, and a still-deadly fight is not "something you can survive".
+  const _tierReasons = t => tierWhy.map(x => x !== 'hurt' ? x : t < 2
+    ? 'You are hurt, so something you can survive.' : 'You are hurt, and this is still deadly — think about avoiding it.');
   // Moria has its own rule for this: the Random Orc-Band table (a leader on the Feat die, one
   // member per Success die). Use it whenever the suggestion is Orcs or goblins there; Easier /
   // Harder (an explicit tier) fall back to single foes from the bestiary.
@@ -1338,8 +1346,11 @@ function suggestFoes(opt) {
     const names = orcBandNames(band).map(n => { const e = _orcBandEntry(n); return e ? e.name : n; });
     why.push(`Rolled on the Moria Orc-Band table (one Success die per hero: ${band.n}).`);
     if (band.surprise) why.push('They are distracted — you can take them by surprise.');
-    if (names.length > 4) why.push('A band this size is a lot for one hero; if your allies fight beside you, you can run it as a Battle on the Battle tab instead.');
-    return { pool, tier: /troll|great orc/i.test(names[0]) ? 2 : 1, lead: names[0], minions: names.slice(1), roll: band.n, why, ctx, band };
+    const bt = /troll|great orc/i.test(names[0]) ? 2 : 1;
+    if (ctx.hurt) why.push(bt < 2 ? 'You are hurt; the band is rolled as the table gives it, so think twice.' : 'You are hurt, and this band is deadly — think about avoiding it.');
+    const battle = names.length > 4 && typeof missionAllies === 'function' && missionAllies().length > 0;
+    if (battle) why.push('A band this size is a lot for one hero. With your Band beside you, you can fight it as a Battle instead.');
+    return { pool, tier: bt, lead: names[0], minions: names.slice(1), roll: band.n, why, ctx, band, battle };
   }
   const P = FOE_POOLS[pool], names = t => (P.t[t] || []).filter(_foeExists);
   while (tier < 2 && !names(tier).length) tier++;           // trolls are never an ordinary fight
@@ -1351,6 +1362,7 @@ function suggestFoes(opt) {
   let minions = [];
   if (tier === 0) minions = Array(roll >= 6 ? 2 : roll >= 4 ? 1 : 0).fill(lead);
   else if (weak.length && roll >= (tier === 1 ? 5 : 6)) minions = [weak[0]];
+  why.push(..._tierReasons(tier));
   if (pool === 'trolls') why.push('Trolls are deadly — think about hiding, fleeing or outwitting it before you fight.');
   return { pool, tier, lead, minions, roll, why, ctx };
 }
@@ -1370,6 +1382,7 @@ function renderFoeSuggest(opt) {
       <small>${sg.band ? 'a Moria Orc-Band' : escapeHtml(FOE_POOLS[sg.pool].label)} · ${TIER_NAME[sg.tier]}${b ? ` · Endurance ${b.end}, Parry ${b.parry}` : ''}</small></div></div>
     ${sg.why.length ? `<p class="foe-sug-why">${sg.why.map(escapeHtml).join(' ')}</p>` : ''}
     <button type="button" class="btn btn-block" data-bot="foe-fight" data-bot-tier="${sg.tier}" onclick="fightSuggested()">Fight ${sg.minions.length ? 'them' : 'it'}</button>
+    ${sg.battle ? `<button type="button" class="btn btn-secondary btn-block" onclick="document.getElementById('bestiary-overlay').classList.remove('show');openTool('battle')">Fight it as a Battle, with your Band</button>` : ''}
     <div class="foe-sug-row">
       <button type="button" class="btn btn-secondary" onclick="renderFoeSuggest({not:window._foeSug.pool})">Something else</button>
       <button type="button" class="btn btn-secondary" data-bot="foe-easier" onclick="renderFoeSuggest({pool:window._foeSug.pool,tier:window._foeSug.tier-1})"${sg.tier === 0 ? ' hidden' : ''}>Easier</button>
@@ -1402,6 +1415,9 @@ function _quickFoesHtml() {
     `<button type="button" class="quick-foe" onclick="addFoeFromBestiary(${x.i})">${typeof foeSilhouette === 'function' ? foeSilhouette(all[x.i], 'qf-sil') : ''}<span>${escapeHtml(x.n)}</span></button>`).join('')}</div>`;
 }
 function _pushFoe(b) {
+  // A won fight left behind (every foe slain) is not the start of the next one: it used to open at
+  // the old round with the dead still on the board. Clear it quietly first.
+  if (encTurnsOn()) { const e0 = enc(); if ((e0.foes || []).length && e0.foes.every(f => f.slain)) _encReset(); }
   ensureEncounterActive();
   enc().foes.push({
     id: _newFoeId(), name: b.name, source: b.source,
@@ -1419,7 +1435,7 @@ function addFoeFromBestiary(idx) {
   // Picked from ▶ Play's "Something attacks!": take the hero to where the fight is run.
   if (window._playFightPending) {
     window._playFightPending = false;
-    if (typeof playNote === 'function') playNote(`A <strong>${escapeHtml(b.name)}</strong> attacks.`);
+    if (typeof playNote === 'function') playNote(`${/^[AEIOU]/i.test(b.name) ? 'An' : 'A'} <strong>${escapeHtml(b.name)}</strong> attacks.`);
     if (typeof _goTab === 'function') _goTab(typeof _playFightable === 'function' && _playFightable() ? 'play' : 'combat');
   }
   _encRoundFellPrompt(enc().round || 1);
@@ -1626,6 +1642,14 @@ async function heroAttackFoe(foeId, opts) {
   _encHeroDone();
   encDeriveEngaged(); saveCharacter(); encLogRoll(line);
   render(); renderEncounter();
+  // The last foe down: the fight is over. After this tick, so the board can tell the blow first.
+  if (encTurnsOn() && (e.foes || []).length && e.foes.every(x => x.slain)) setTimeout(() => _encWon(), 0);
+}
+/** Every foe slain in a local fight: it ends, as a fall or a flight does. */
+async function _encWon() {
+  const e = enc();
+  if (!encTurnsOn() || !(e.foes || []).length || !e.foes.every(f => f.slain)) return;
+  await endEncounter({ won: true });
 }
 
 /** A fight result, laid out: the dice pill and one bold word, then a sentence per line. */
@@ -1751,7 +1775,11 @@ async function foeAttackHero(foeId, attackIdx) {
       const pScore = P.isAutoSuccess ? '★' : (P.isAutoFail ? '✗' : P.total);
       if (P.outcome.startsWith('SUCCESS')) { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → resisted`; said.push('Piercing Blow — your armour holds.'); }
       else { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → WOUNDED`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`; said.push(`Piercing Blow — <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`); }
-    } else { line += ` · Piercing Blow (resolve manually)`; said.push('Piercing Blow — resolve it by hand.'); }
+    } else {
+      // "Take the blow" is accepting the Wound without rolling for it (it used to apply nothing).
+      line += ` · Piercing Blow — taken without a Protection roll → WOUNDED`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`;
+      said.push(`Piercing Blow — you take it: <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`);
+    }
   }
   const show = _fightSaid(rollPillHtml(atk.name, roll.featSpecial === 'eye' ? 'Eye' : roll.total, tn, !hit,
     `${f.name}'s ${atk.name}: ${score} against your Parry ${tn}`),
@@ -3787,7 +3815,7 @@ async function applyCalling() {
    so there is one source of truth. All content here matches the app's own mechanics. */
 const REFERENCE = {
   conditions: [
-    ['Weary', 'On your Success dice, results of 1–3 count as 0 (zeroes). Onset when Fatigue ≥ Endurance (and from some effects).'],
+    ['Weary', 'On your Success dice, results of 1–3 count as 0 (zeroes). You become Weary when your Endurance drops to your Load plus your Fatigue or below (and from some effects).'],
     ['Miserable', 'A ✦ Eye on the Feat die is an automatic failure, whatever the total. Onset when Shadow (+ Scars) ≥ Hope.'],
     ['Wounded', 'A second Wound takes you out of the fight. You recover no Endurance from rest while Wounded — treat it with a Healing roll over days.']
   ],
@@ -3810,7 +3838,7 @@ const REFERENCE = {
     ['Dying', 'Unconscious (Endurance 0) and Wounded twice — a second Wound, or a Grievous Injury. Only a successful HEALING roll within the hour saves you; then you come round an hour later with 1 Endurance. No rest helps.'],
     ['Hope', 'Spend 1 to add +1d to a roll (doubled to +2d if Inspired). Restored in the Fellowship Phase and from Fellowship points.'],
     ['Shadow / Scars', 'Corruption. Shadow + permanent Scars ≥ Hope → Miserable; reaching that point again can trigger a Bout of Madness.'],
-    ['Fatigue', 'Weariness from Load and travel. When Fatigue ≥ Endurance you become Weary. Each night somewhere sheltered and safe off the road clears 1; a Fellowship Phase clears it all.'],
+    ['Fatigue', 'Weariness from travel. It adds to your Load: when your Endurance is at or below Load + Fatigue you are Weary. Each night somewhere sheltered and safe off the road clears 1; a Fellowship Phase clears it all.'],
     ['Parry', 'Your defence TN — the number an adversary must beat to hit you (plus your shield).'],
     ['Load', 'Total weight carried; high Load drives Fatigue.'],
     ['Valour', 'Martial renown. Each rank grants Valour rolls and unlocks a Reward.'],
@@ -4180,7 +4208,14 @@ async function _boardFoesTurn() {
   } finally { _bbBusy = false; renderBattleBoard(); }
 }
 /** What a blow did, told in the story as a beat (the board shows the picture; the story the words). */
-function _bbSay(id) { const t = _encShows[id] || _encResults[id]; if (t && typeof playSay === 'function') playSay(t, 'story', String(t).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()); }
+function _bbSay(id) {
+  const t = _encShows[id] || _encResults[id];
+  if (!t || typeof playSay !== 'function') return;
+  playSay(t, 'story', String(t).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+  // The board has just shown this blow on the foe itself: it goes into the story and the journal,
+  // but not as a beat to tap through again afterwards (a fight left 7–8 of them waiting).
+  if (typeof _playFeedN !== 'undefined') window._beatSeen = _playFeedN;
+}
 async function boardAttack(id) {
   if (_bbBusy || encTurn() !== 'hero') return;
   _bbBusy = true;

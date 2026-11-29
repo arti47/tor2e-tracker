@@ -517,7 +517,7 @@ async function tableApplyHandout(id, h) {
     case 'weary': case 'miserable':
       char[h.kind] = true; saveCharacter(); render(); msg = `You are ${h.kind[0].toUpperCase() + h.kind.slice(1)}`; break;
     case 'wounded':
-      if (!char.wounded) { await _applyWoundFromFail(); msg = 'You are Wounded'; } else msg = 'Wounded again — tell the Loremaster (a second Wound can mean Dying)';
+      { const again = !!char.wounded; await _applyWoundFromFail(); msg = again ? 'Wounded a second time — you are Dying' : 'You are Wounded'; }
       break;
     default: msg = String(h.kind);
   }
@@ -927,12 +927,12 @@ async function tableSpendPool() {
 /* ----- first-time explanations: once per hero, never in the way ----- */
 const TABLE_LESSONS = {
   phase_journey:    ['A journey', 'The Company travels hex by hex. Pick a role: the Guide rolls Travel to move everyone on; the Hunter, Look-out and Scout roll when something happens on the road. Every event costs Fatigue — when you arrive, a good Travel roll sheds some of it.'],
-  phase_combat:     ['A fight', 'Pick a stance: Forward hits harder but gets hit more, Defensive is harder to hit, Rearward is for bows. Heroes act in stance order, one action each; then every foe attacks. At 0 Endurance you are Dying.'],
+  phase_combat:     ['A fight', 'Pick a stance: Forward hits harder but gets hit more, Defensive is harder to hit, Rearward is for bows. Heroes act in stance order, one action each; then every foe attacks. At 0 Endurance you drop unconscious.'],
   phase_council:    ['A council', 'You are trying to win someone over. Speak as your hero; the Loremaster asks for rolls like Courtesy, Persuade or Insight. Good roleplay earns extra dice.'],
   phase_fellowship: ['The Fellowship Phase', 'The adventure is over for now. You recover Hope, lose some Shadow, and spend the Skill and Adventure points you earned — one rank per skill each phase.'],
   call:             ['A roll', 'Tap the button to roll: one Feat die plus a Success die for each rank of the skill. Reach the Target Number or more to succeed. A ✦ on a Success die makes it a great success.'],
   shadow:           ['Shadow', 'Shadow is creeping despair. When your Shadow reaches your Hope you are Miserable, and worse can follow. A Fellowship Phase washes some away.'],
-  wounded:          ['Wounded', 'A Wound takes days to heal. Another Wound while Wounded, or Endurance at 0, and you are Dying. A companion can roll Healing to help.'],
+  wounded:          ['Wounded', 'A Wound takes days to heal. Another Wound while Wounded and you are Dying; at 0 Endurance you drop unconscious. A companion can roll Healing to help.'],
   fatigue:          ['Fatigue', 'Fatigue adds to what you carry. When your Endurance falls to your Load or lower you are Weary, and your dice count for less. A rest in a safe place clears it.'],
   damage:           ['Endurance', 'Endurance is how much punishment you can take before you drop. A rest recovers it.']
 };

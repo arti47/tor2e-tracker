@@ -225,11 +225,21 @@ module.exports = {
       openNavGroup('play'); renderPlay();
       const cards = document.querySelectorAll('#play-body .fr-hero').length;
       const ps = window.promptStyled; window.promptStyled = async (m, v) => v || 'A summons';
+      const sm = window.showModal; let asked = '';
+      window.showModal = async (o) => { asked = o.title || ''; return 'solo'; };
       document.querySelector('#play-body .fr-hero').click(); await new Promise(r => setTimeout(r, 200));
-      window.promptStyled = ps;
+      const solo = !!char.striderMode, soloTN = parseInt(char.strTN) === 18 - (parseInt(char.strRating) || 0) + ((char.tnAdjust || {}).str || 0);
+      // …and a hero for a table keeps the core rules.
+      char = JSON.parse(JSON.stringify(DEFAULT_CHARACTER)); saveCharacter(); render(); renderPlay();
+      window.showModal = async () => 'table';
+      document.querySelector('#play-body .fr-hero').click(); await new Promise(r => setTimeout(r, 200));
+      const tableCore = !char.striderMode;
+      window.showModal = sm; window.promptStyled = ps;
       const started = !!(char.saga && char.saga.started), scene = !!document.querySelector('#play-body .story-scene .pscene');
-      return { cards, started, scene, name: char.name };`);
+      return { cards, started, scene, name: char.name, asked, solo, soloTN, tableCore };`);
     checks.push({ ok: !fr.err && fr.cards >= 5 && fr.started && fr.scene, msg: `first run is a row of ready-made heroes; one tap loads the hero and the story begins (${JSON.stringify(fr)})` });
+    checks.push({ ok: !fr.err && /How will you play/.test(fr.asked) && fr.solo && fr.soloTN && fr.tableCore,
+      msg: `first run asks how you play: alone turns on the solo rules (TN 18 − rating), a table keeps the core rules (${JSON.stringify(fr)})` });
 
     // ---- one-time teaching cards: shown once, at the moment they matter ----
     const tc = await safe(`

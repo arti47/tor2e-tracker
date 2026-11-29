@@ -548,6 +548,7 @@ function _pregenToChar(p) {
   // be lost). Durable, so the claim control survives a reload — see renderBoutDue.
   c.boutDue = !!p.boutDue;
   c.flyPending = !!p.flyPending;   // a Rearward fall-back whose escape has not been taken yet
+  c.flyRound = Number.isFinite(parseInt(p.flyRound)) ? parseInt(p.flyRound) : null;   // …and the round it was taken in
   // Which kind of wound is open: 'severe' (day-counted) · 'moderate' (hours) · 'grievous' (dying).
   c.injuryKind = typeof p.injuryKind === 'string' ? p.injuryKind : (parseInt(p.injuryDays) > 0 ? 'severe' : '');
   c.injuryRested = !!p.injuryRested;
@@ -1076,7 +1077,10 @@ const SHARE_OMIT = ['timeline', 'councilHistory', 'encounter', 'rollStats',
   // journey, an open council or endeavour, a battle, the saga's prose — and they kept the link
   // five times over the 1,200-character gate the QR needs, so a played hero could not be shared
   // by code at all. The receiving player starts their own session with this hero.
-  'journey', 'council', 'skillEndeavour', 'battle', 'mission', 'saga', 'fpWizardState', 'songs'];
+  'journey', 'council', 'skillEndeavour', 'battle', 'mission', 'saga', 'fpWizardState', 'songs',
+  // …and the play record the redesigns added since: the last few rolls, a fall-back in progress,
+  // what this Fellowship Phase has spent. None of it is the hero.
+  'recentRolls', 'flyPending', 'flyRound', 'fpSpend', 'fpModeActive', 'milestonesDue', 'moriaFpRest'];
 
 function characterDelta(c) {
   const d = {};
@@ -1098,8 +1102,24 @@ function characterDelta(c) {
     }).join(',');
     delete d.skills;
   }
+  // The Rewards and Virtues text boxes are written from their lists; when they still match, the
+  // list alone travels and the import writes the text again (shareTextFromLists).
+  if (d.rewards && d.rewards === _rewardsText(c.rewardsList)) delete d.rewards;
+  if (d.virtues && d.virtues === _virtuesText(c.virtuesList)) delete d.virtues;
+  // Gear rows carry empty notes, descriptions and Reward lists; they travel without them.
+  const _bare = o => { const r = {}; for (const k in o) { const v = o[k]; if (v === '' || (Array.isArray(v) && !v.length)) continue; r[k] = v; } return r; };
+  ['weapons', 'usefulItems'].forEach(k => { if (Array.isArray(d[k])) d[k] = d[k].map(x => (x && typeof x === 'object') ? _bare(x) : x); });
   if (c.name) d.name = c.name;            // always carry the name for the import prompt
   return d;
+}
+function _rewardsText(list) { return (list || []).map(r => `${r.name} (${r.type})${r.appliedTo ? ' → ' + r.appliedTo : ''} — ${r.desc}`).join('\n'); }
+function _virtuesText(list) { return (list || []).map(v => `${v.name} — ${v.desc}`).join('\n'); }
+function shareTextFromLists(obj) {
+  (obj.weapons || []).forEach(w => { if (w && typeof w === 'object') { if (w.notes === undefined) w.notes = ''; if (!Array.isArray(w.rewards)) w.rewards = []; } });
+  (obj.usefulItems || []).forEach(u => { if (u && typeof u === 'object' && u.desc === undefined) u.desc = ''; });
+  if (!obj.rewards && (obj.rewardsList || []).length) obj.rewards = _rewardsText(obj.rewardsList);
+  if (!obj.virtues && (obj.virtuesList || []).length) obj.virtues = _virtuesText(obj.virtuesList);
+  return obj;
 }
 // UTF-8-safe URL-safe base64.
 function encodeShare(obj) {
@@ -1111,6 +1131,27 @@ function decodeShare(s) {
   while (s.length % 4) s += '=';
   return JSON.parse(decodeURIComponent(escape(atob(s))));
 }
+/* A played hero's JSON is ~2,000 characters — base64 alone puts the link over the 1,200 a QR
+   can carry. Where the browser can (Safari 16.4+, Chrome 80+), the link is deflated first and
+   marked with a leading "z" (plain base64 of JSON always begins "ey", so the two never clash). */
+async function encodeShareZ(obj) {
+  if (typeof CompressionStream === 'undefined') return encodeShare(obj);
+  try {
+    const raw = new TextEncoder().encode(JSON.stringify(obj));
+    const buf = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return 'z' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (e) { return encodeShare(obj); }
+}
+async function decodeShareAny(s) {
+  if (s.charAt(0) !== 'z') return decodeShare(s);
+  if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open a compressed share link.');
+  let b = s.slice(1).replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+  const bin = atob(b), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const txt = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  return JSON.parse(txt);
+}
 function shareBaseUrl() {
   // location.origin is "null" for file:// — fall back to the full href minus hash/query.
   if (location.origin && location.origin !== 'null') return location.origin + location.pathname;
@@ -1118,9 +1159,9 @@ function shareBaseUrl() {
 }
 
 let _shareCode = '';
-function openShare() {
+async function openShare() {
   document.getElementById('menu-overlay').classList.remove('show');
-  _shareCode = encodeShare(characterDelta(char));
+  _shareCode = await encodeShareZ(characterDelta(char));
   const link = shareBaseUrl() + '#import=' + _shareCode;
   document.getElementById('share-name').textContent = char.name || 'this hero';
   document.getElementById('share-link').value = link;
@@ -1193,9 +1234,9 @@ async function importFromHash() {
   // roll-history array in this app — must use window.history here.
   try { window.history.replaceState(null, '', location.pathname + location.search); } catch(e) { location.hash = ''; }
   let payload;
-  try { payload = decodeShare(m[1]); } catch(e) { alert('That shared link is invalid or corrupted.'); return; }
+  try { payload = await decodeShareAny(m[1]); } catch(e) { alert('That shared link is invalid or corrupted.'); return; }
   if (!validCharacterShape(payload)) { alert('That shared link does not contain a TOR2E character.'); return; }
-  const obj = migrateCharacter(payload);
+  const obj = shareTextFromLists(migrateCharacter(payload));
   if (!await confirmStyled(`Import shared character <strong>${escapeHtml(obj.name || 'New Hero')}</strong>?<br><br>It will be added as a new hero on this device — nothing is overwritten.`, '🔗 Import Shared Character', {yes:'Add this hero', no:'Not now'})) return;
   saveCharacter();                       // persist current hero
   const id = genCharId();
@@ -1920,7 +1961,9 @@ async function foeAttacks(id) {
         line += ` (${wr.label})`;
       }
     } else {
-      line += ` · Piercing Blow (resolve Protection manually)`;
+      line += ` · Piercing Blow — taken without a Protection roll → WOUNDED`;
+      const wr = await _applyWoundFromFail();
+      line += ` (${wr.label})`;
     }
   }
 

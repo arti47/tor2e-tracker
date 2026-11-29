@@ -69,6 +69,7 @@ async function openMenu(ctx, bot) { return ctx.need(bot, "menu-open", null, "Ope
 
 // Strider Mode / the Moria campaign: Menu → Play on your own → the mode → confirm → notice.
 async function soloMode(ctx, bot, which) {
+  if (which !== "moria" && (await app(ctx)).strider === "true") return true;   // first run already turned it on
   await openMenu(ctx, bot);
   const tag = which === "moria" ? "menu-moria" : "menu-strider";
   if (!(await ctx.need(bot, tag, null, "Turn on solo play:"))) return false;
@@ -79,7 +80,7 @@ async function soloMode(ctx, bot, which) {
 
 /* ---------- First run ---------- */
 // Pick a ready-made hero card. src: "Player Heroes" (the first row) or another set (under More heroes).
-async function pickHero(ctx, bot, wantSrc) {
+async function pickHero(ctx, bot, wantSrc, alone = true) {
   if (!(await ctx.screen.waitFor("first-hero", null, 3000))) { await ctx.find("stall", "First run: no hero cards to choose from", "", bot); return false; }
   let cards = await ctx.screen.all("first-hero");
   const first = cards[0] && cards[0].src;
@@ -89,7 +90,8 @@ async function pickHero(ctx, bot, wantSrc) {
   ctx.log(bot, `picks the hero card ${c.text}`);
   if (!(await ctx.need(bot, "first-hero", { where: { i: c.i } }, "Pick a hero:"))) return false;
   bot._say = "";      // keep the patron's suggested reason
-  await settleScreen(ctx, bot, null, 700);
+  // First run asks how you play: alone (Strider Mode) or at a table.
+  await settleScreen(ctx, bot, (m) => (/How will you play/.test(m.title || "") ? (alone ? /On my own/ : /At a table/) : null), 700);
   const a = await app(ctx);
   bot.mem.heroName = a.hero; bot.mem.madeBy = (c.src || "ready-made") + " card";
   return a.saga === "true";

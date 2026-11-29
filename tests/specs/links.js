@@ -532,7 +532,7 @@ module.exports = {
       genChamber = () => ({ appr: 'Ancient', type: 'Stairs', cond: 'Blocked', chal: 'Athletics' });
       btn('playExploreChamber()').click();
       out.meet = !!btn('playChamberChallenge()');
-      btn('playChamberChallenge()').click();
+      await playChamberChallenge();
       out.met = !!sagaState().chamber.met && !!btn('playExploreChamber()');
       genChamber = real;
       char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.moriaMode = was; delete sagaState().chamber; saveCharacter(); render();
@@ -889,7 +889,7 @@ module.exports = {
       out.chamberNext = labels().some(t => /Meet the chamber: Lore/.test(t)) && !labels().some(t => /Travel onward/.test(t));
       out.said = /Beyond it/.test(document.querySelector('#panel-play').textContent);
       const hist = history.length;
-      playChamberChallenge();
+      await playChamberChallenge();
       out.rolled = /Lore.*Great Hall/.test(history[0].label || '');
       out.met = !!char.journey.pendingChamber.met;
       out.onward = labels().some(t => /Travel onward/.test(t));
@@ -1015,6 +1015,177 @@ module.exports = {
         && rb.huntMoria === 14 && rb.huntMoriaWild === 16 && rb.preview === 14 && rb.huntCore === 12
         && rb.flagged && rb.doubled && rb.cleared && rb.quietOffered && rb.quietDays === 6 && rb.quietHome && rb.notInMoria,
       msg: `rulebook answers: journey days (hexes + hard terrain, mounted halves rounding up, forced march a day per two hexes), a Moria failed march is 1 hex, Moria's Hunt base is 14 (Wild 16), Eyes in the Dark doubles Eye gains until the mission ends, and Strider Mode goes home along the same road without rolls (${JSON.stringify(rb)})` });
+
+    // ---- Playtest 4 (2026-11-29): each check is the outcome a player sees, revert-probed red ----
+    const p4 = await safe(reset + `
+      const out = {};
+      const om = window.showModal, oa = window.alert, oas = window.alertStyled, ocs = window.confirmStyled;
+      window.alert = () => {}; window.alertStyled = async () => {};
+      const realSev = rollWoundSeverity; rollWoundSeverity = () => ({ label: 'Severe Injury (3)', detail: '3 days to mend', days: 3, kind: 'severe' });
+      // H1 — a journey's first Wound is a Wound, not Dying.
+      char.wounded = false; char.dying = false; char.endCur = 10; saveCharacter();
+      _jWound();
+      out.h1 = char.wounded === true && !char.dying && char.endCur === 10;
+      rollWoundSeverity = realSev;
+      // M3 — at 0 Endurance the story waits: no Try something / Travel, and the actions refuse.
+      char.wounded = false; char.dying = false; char.endCur = 0; char.saga.step = 'haven'; saveCharacter();
+      openNavGroup('play'); renderPlay();
+      const fns = [...document.querySelectorAll('#play-body [onclick]')].map(b => b.getAttribute('onclick'));
+      out.m3Choices = !fns.some(f => /playAttempt|playTravel|playSetOut\\(|playLookAround/.test(f)) && fns.some(f => /heroComeRound/.test(f));
+      let asked = false; window.showModal = async () => { asked = true; return null; };
+      await playAttempt(); out.m3Refuses = !asked;
+      // M5 — a life saved is shown at once: the portrait leaves "Dying".
+      char.endCur = 0; char.wounded = true; char.dying = true; char.injuryDays = 3; char.injuryKind = 'severe'; saveCharacter(); render();
+      ${stubFeat({ label: 'ᚱ', value: 10, special: 'rune' })}
+      await playFirstAid();
+      ${unstub}
+      const pt = document.getElementById('hero-portrait');
+      out.m5 = char.endCur === 1 && !char.dying && pt && !pt.classList.contains('dying') && /Endurance 1 of/.test(pt.getAttribute('aria-label') || '');
+      // M6 — "Let it happen" takes the cost a failed roll would have.
+      char.endCur = char.endMax; char.wounded = false; char.dying = false; char.shadow = 0; char.saga.step = 'journey';
+      char.journey = { active: true, origin: 'Bree', destination: 'Rivendell', totalHexes: 9, currentHex: 3, daysElapsed: 3, events: [], travelFatigue: 0,
+        pendingEventRoll: { skill: 'Awareness', eventName: 'Ill Choices', eventKey: 'ill' } };
+      saveCharacter();
+      playEventSkip();
+      out.m6 = (parseInt(char.shadow) || 0) === 1 && !char.journey.pendingEventRoll;
+      // M7 — "Take the blow" on a Piercing Blow wounds you.
+      char.journey = { active: false }; char.shadow = 0; char.wounded = false; char.endCur = char.endMax; char.saga.step = 'haven';
+      char.encounter = { active: true, round: 1, turn: 'foes', weaponIdx: 0, adv: {}, foes: [{ id: 'fz', name: 'Orc Soldier', endMax: 20, endCur: 20, parry: 1, armour: 1, might: 1,
+        hateMax: 2, hateCur: 2, atkTN: 14, attacks: [{ name: 'Scimitar', dice: 2, dmg: 1, inj: 16 }], fell: '', engaged: true, wounded: false, slain: false, acted: false }] };
+      saveCharacter();
+      window.confirmStyled = async (m, t, o) => (/Piercing/.test(t || '') ? false : true);
+      const realIR = _doInlineRoll;
+      _doInlineRoll = (d, f, tn, l, o) => (o && o.foe) ? { featValue: 10, featSpecial: null, featLabel: '10', total: 30, icons: 0, outcome: 'SUCCESS' } : realIR(d, f, tn, l, o);
+      rollWoundSeverity = () => ({ label: 'Severe Injury (3)', detail: '3 days to mend', days: 3, kind: 'severe' });
+      try { await foeAttackHero('fz', 0); } catch (e) { out.m7err = String(e); }
+      _doInlineRoll = realIR; rollWoundSeverity = realSev;
+      out.m7 = char.wounded === true;
+      // M2 — the last foe slain ends the fight: nothing left on the board, the next foe starts fresh.
+      char.wounded = false; char.endCur = char.endMax; char.injury = '';
+      char.encounter = { active: true, round: 4, turn: 'hero', weaponIdx: 0, adv: {}, foes: [{ id: 'fy', name: 'Orc Soldier', endMax: 1, endCur: 1, parry: 0, armour: 0, might: 1,
+        hateMax: 1, hateCur: 1, atkTN: 14, attacks: [{ name: 'Scimitar', dice: 2, dmg: 1, inj: 16 }], fell: '', engaged: true, wounded: false, slain: false, acted: false }] };
+      saveCharacter();
+      _doInlineRoll = (d, f, tn, l, o) => ({ featValue: 8, featSpecial: null, featLabel: '8', total: 25, icons: 0, outcome: 'SUCCESS' });
+      try { await heroAttackFoe('fy'); } catch (e) { out.m2err = String(e); }
+      _doInlineRoll = realIR;
+      await new Promise(r => setTimeout(r, 120));
+      const e2 = enc();
+      out.m2 = !(e2.foes || []).length && !e2.active && (char.timeline || []).some(t => /Won the fight/.test(t.text));
+      // M11 — falling back is the round's action; Slip away waits for the next round.
+      char.encounter = { active: true, round: 2, turn: 'hero', weaponIdx: 0, adv: {}, foes: [{ id: 'fx', name: 'Orc Soldier', endMax: 10, endCur: 10, parry: 0, armour: 0, might: 1,
+        hateMax: 1, hateCur: 1, atkTN: 14, attacks: [{ name: 'Scimitar', dice: 2, dmg: 1, inj: 16 }], fell: '', engaged: true, wounded: false, slain: false, acted: false }] };
+      char.stance = 'open'; char.flyPending = false; saveCharacter();
+      window.showModal = async () => 'rearward'; await flyYouFools();
+      let slip = null; window.showModal = async (o) => { slip = (o.buttons || []).some(b => /Slip away/.test(b.label)); return null; };
+      await flyYouFools();
+      out.m11 = slip === false && enc().turn !== 'hero';
+      char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.flyPending = false; char.stance = 'open';
+      window.showModal = om; window.alert = oa; window.alertStyled = oas; window.confirmStyled = ocs;
+      saveCharacter(); render();
+      return out;`);
+    checks.push({ ok: !p4.err && p4.h1, msg: `playtest 4 H1: a journey's first Wound leaves you Wounded, not Dying (${JSON.stringify(p4)})` });
+    checks.push({ ok: !p4.err && p4.m3Choices && p4.m3Refuses, msg: `playtest 4 M3: at 0 Endurance ▶ Play offers only coming round, and story actions refuse (${JSON.stringify(p4)})` });
+    checks.push({ ok: !p4.err && p4.m5, msg: `playtest 4 M5: a saved life shows on the portrait at once — 1 Endurance, no longer Dying (${JSON.stringify(p4)})` });
+    checks.push({ ok: !p4.err && p4.m6, msg: `playtest 4 M6: "Let it happen" takes the failure's cost (Ill Choices: +1 Shadow) (${JSON.stringify(p4)})` });
+    checks.push({ ok: !p4.err && p4.m7, msg: `playtest 4 M7: "Take the blow" on a Piercing Blow wounds you (${JSON.stringify(p4)})` });
+    checks.push({ ok: !p4.err && p4.m2, msg: `playtest 4 M2: slaying the last foe ends the fight and records it as won (${JSON.stringify(p4)})` });
+    checks.push({ ok: !p4.err && p4.m11, msg: `playtest 4 M11: Fall back ends your turn; Slip away is not offered in the same round (${JSON.stringify(p4)})` });
+
+    const p4b = await safe(reset + `
+      const out = {};
+      const om = window.showModal, oa = window.alert, oas = window.alertStyled, ocs = window.confirmStyled;
+      window.alert = () => {}; window.alertStyled = async () => {};
+      // M14 — a note (the fight's or council's last word) is the latest beat, not hidden under one.
+      openNavGroup('play'); playClearFeed(); renderPlay();
+      playSay('First line.'); renderPlay(); playNextBeat();
+      playNote('The fight is won.'); renderPlay();
+      const cur = document.querySelector('#play-body .story-beat');
+      out.m14 = !!cur && /The fight is won/.test(cur.textContent);
+      // M15 — a place with an apostrophe reads as written.
+      char.saga.step = 'journey'; char.journey = { active: true, origin: 'Bree', destination: "Wolf's Tower", totalHexes: 4, currentHex: 1, daysElapsed: 1, events: [] };
+      saveCharacter(); renderPlay();
+      const head = (document.querySelector('#play-body .card-title') || {}).textContent || '';
+      out.m15 = /Wolf's Tower/.test(head) && !/&#39;|&amp;/.test(head);
+      char.journey = { active: false }; char.saga.step = 'haven';
+      // H5 — before a story roll, Play asks whether to spend Hope; spending adds a die and costs 1.
+      window._storyHopeOff = false;
+      char.hopeCur = 3; saveCharacter();
+      let q = '';
+      window.showModal = async (o) => { if (/^Roll /.test(o.title || '')) { q = o.title; return 'hope'; } return PLAY_ATTEMPTS[0].skill; };
+      const before = (char.hopeCur | 0), dice0 = _heroSkill(PLAY_ATTEMPTS[0].skill).rating;
+      ${stubFeat({ label: '5', value: 5 })}
+      await playAttempt();
+      ${unstub}
+      const last = (window._botLedger || []).slice(-1)[0] || {};
+      out.h5Asked = /^Roll /.test(q);
+      out.h5Spent = (char.hopeCur | 0) === before - 1 && /Hope/.test(history[0].label || '') && (history[0].dice || []).length === dice0 + 1;
+      char.hopeCur = 0; saveCharacter(); q = '';
+      ${stubFeat({ label: '5', value: 5 })}
+      await playAttempt();
+      ${unstub}
+      out.h5NoHopeNoAsk = q === '';
+      window._storyHopeOff = true;
+      // M10 — a won fight puts a milestone on ▶ Play; claiming it banks the points.
+      char.experienceMode = 'milestone'; char.milestonesDue = []; char.skillPts = 0; char.advPts = 0; saveCharacter();
+      offerMilestone('Survive a dangerous combat', 'Defeat a notable foe');
+      renderPlay();
+      const claim = [...document.querySelectorAll('#play-body [onclick]')].find(b => /claimMilestone\\(/.test(b.getAttribute('onclick')));
+      out.m10Offered = !!claim;
+      if (claim) claim.click();
+      out.m10Claimed = (char.advPts | 0) === 1 && !(char.milestonesDue || []).length;
+      // M10 — a council that ends offers its milestone.
+      char.council = { active: true, topic: 'x', rolls: [] }; finalizeCouncil('success');
+      out.m10Council = (char.milestonesDue || []).some(m => /Council/.test(m.name));
+      char.milestonesDue = []; char.council = { active: false };
+      // M9 — a Moria rest is taken once per phase.
+      const wasM = char.moriaMode; char.moriaMode = true; char.band = char.band || {}; char.band.allies = char.band.allies || [];
+      char.moriaFpRest = ''; char.shadow = 2; saveCharacter();
+      window.showModal = async () => 0;
+      await moriaFP('hurried'); const first = char.moriaFpRest;
+      char.endCur = 1; saveCharacter();
+      await moriaFP('extended');
+      out.m9 = first === 'hurried' && char.endCur === 1;
+      moriaFPFinish();
+      char.moriaMode = wasM; char.moriaFpRest = '';
+      // M12 — a played, ready-made hero fits in a scannable share link, and comes back whole.
+      loadPregen(0); document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      char.striderMode = true; saveCharacter();
+      const d = characterDelta(char), z = await encodeShareZ(d), back = shareTextFromLists(migrateCharacter(await decodeShareAny(z)));
+      out.m12Len = (shareBaseUrl() + '#import=' + z).length;
+      out.m12 = out.m12Len < 1200 && back.name === char.name && back.rewards === char.rewards && (back.weapons || []).length === (char.weapons || []).length
+        && Array.isArray(back.weapons[0].rewards);
+      window.showModal = om; window.alert = oa; window.alertStyled = oas; window.confirmStyled = ocs;
+      return out;`);
+    checks.push({ ok: !p4b.err && p4b.m14, msg: `playtest 4 M14: the story's last word (a note) shows as the latest beat (${JSON.stringify(p4b)})` });
+    checks.push({ ok: !p4b.err && p4b.m15, msg: `playtest 4 M15: a place with an apostrophe reads as written in the Play heading (${JSON.stringify(p4b)})` });
+    checks.push({ ok: !p4b.err && p4b.h5Asked && p4b.h5Spent && p4b.h5NoHopeNoAsk, msg: `playtest 4 H5: Play asks to spend Hope before a story roll — +1 die for 1 Hope — and asks nothing at 0 Hope (${JSON.stringify(p4b)})` });
+    checks.push({ ok: !p4b.err && p4b.m10Offered && p4b.m10Claimed && p4b.m10Council, msg: `playtest 4 M10: milestones are offered on ▶ Play when they happen and claimed in one tap (${JSON.stringify(p4b)})` });
+    checks.push({ ok: !p4b.err && p4b.m9, msg: `playtest 4 M9: a Moria Fellowship Phase rests once (${JSON.stringify(p4b)})` });
+    checks.push({ ok: !p4b.err && p4b.m12, msg: `playtest 4 M12: a played ready-made hero's share link is under the 1,200-character QR gate and round-trips (${JSON.stringify(p4b)})` });
+
+    const p4c = await safe(reset + `
+      const out = {};
+      const om = window.showModal, oas = window.alertStyled, ops = window.promptStyled, ocs = window.confirmStyled;
+      // M16 — a mission sized for fewer than go says so.
+      out.m16 = /6 dwarves go — that is a medium party/.test(_missionSizeNote('small', 6)) && _missionSizeNote('medium', 6) === '';
+      // M17 — a hurt hero offered a still-deadly fight is told so, not "something you can survive".
+      const realCtx = foeContext; foeContext = () => ({ story: 'dire confrontation', land: 'dark', terrain: '', eyeNear: true, hurt: true });
+      const sg = suggestFoes({ pool: 'orcs' });   // a pool with deadly foes, so the dice cannot pick the case
+      foeContext = realCtx;
+      out.m17 = sg.tier === 2 ? (!sg.why.some(w => /something you can survive/.test(w)) && sg.why.some(w => /still deadly/.test(w))) : true;
+      out.m17tier = sg.tier;
+      // L4 — ending a session you never started still counts it.
+      const s = sagaState(); s.sessions = 0; s.inSession = false;
+      window.confirmStyled = async () => true; window.promptStyled = async () => ''; window.alertStyled = async () => {};
+      await sagaEndSession();
+      const afterEnd = s.sessions;
+      await sagaStartSession();
+      out.l4 = afterEnd === 1 && s.sessions === 2;
+      window.showModal = om; window.alertStyled = oas; window.promptStyled = ops; window.confirmStyled = ocs;
+      return out;`);
+    checks.push({ ok: !p4c.err && p4c.m16, msg: `playtest 4 M16: a mission planned too small for the dwarves who go says so (${JSON.stringify(p4c)})` });
+    checks.push({ ok: !p4c.err && p4c.m17 && p4c.m17tier === 2, msg: `playtest 4 M17: a hurt hero offered a deadly fight is told it is still deadly (${JSON.stringify(p4c)})` });
+    checks.push({ ok: !p4c.err && p4c.l4, msg: `playtest 4 L4: ending an unstarted session counts it, so the next session has the next number (${JSON.stringify(p4c)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

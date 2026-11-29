@@ -421,7 +421,8 @@ function _freshFPState() {
    Worse, because recoveryApplied reset while the Hope and Shadow changes had already landed,
    Recovery could be applied twice in a single phase. The state now lives on the character
    between openings, and the recovery guard is durable. */
-function openFPWizard(forceNew) {
+/** Load the phase into fpState: the saved one if a phase is under way, else a new one. */
+function _fpLoad(forceNew) {
   const saved = char.fpWizardState;
   if (!forceNew && saved && typeof saved === 'object' && saved.inProgress) {
     fpState = Object.assign(_freshFPState(), saved);
@@ -434,8 +435,16 @@ function openFPWizard(forceNew) {
   char.fpModeActive = true;
   char.fpWizardState = Object.assign({}, fpState, { inProgress: true });
   saveCharacter();
-  // Opened from ▶ Play: the phase is a scene on Play, not a pop-up over it.
-  if (window._fpInPlay && typeof playOpenScene === 'function') { window._fpInPlay = false; playOpenScene('fp'); fpRenderStep(); return; }
+}
+/** After a reload fpState is null while the phase's box already sits on ▶ Play (scene 'fp'):
+    every wizard control used to throw, and Next fell back to the pop-up — an empty overlay over
+    the whole screen with no way out. Every control now picks the saved phase back up first. */
+function _fpEnsure() { if (!fpState) _fpLoad(false); return fpState; }
+function _fpOnPlay() { const box = document.getElementById('fp-wizard-box'); return !!(box && box.closest('#play-fight')); }
+function openFPWizard(forceNew) {
+  _fpLoad(forceNew);
+  // Opened from ▶ Play (or the phase is already a scene there): not a pop-up over it.
+  if ((window._fpInPlay || (char.saga && char.saga.scene === 'fp')) && typeof playOpenScene === 'function') { window._fpInPlay = false; playOpenScene('fp'); fpRenderStep(); return; }
   document.getElementById('fp-wizard-overlay').classList.add('show');
   fpRenderStep();
 }
@@ -462,6 +471,7 @@ function fpClose() {
 }
 
 function fpSetPhaseType(t) {
+  _fpEnsure();
   fpState.phaseType = t;
   fpPersist();
   const status = document.getElementById('fp-type-status');
@@ -499,7 +509,7 @@ function fpRenderStep() {
 
 async function fpNextStep() {
   // fpState is null until openFPWizard() runs. Guard so a stray call can never throw.
-  if (!fpState) return openFPWizard();
+  if (!fpState) { if (_fpOnPlay()) _fpEnsure(); else return openFPWizard(); }
   if (fpState.step === 1 && !fpState.phaseType) {
     alertStyled('Choose the phase type first — <strong>Ordinary</strong> (the usual rest between adventures) or <strong>Yule</strong> (the midwinter feast, which recovers more and ages your hero a year). The two buttons are at the top of this step.', '⚠️ Pick a phase type');
     return;
@@ -513,6 +523,7 @@ async function fpNextStep() {
 }
 
 function fpPrevStep() {
+  _fpEnsure();
   if (!fpState) return;
   fpState.step = Math.max(1, fpState.step - 1);
   fpRenderStep();
@@ -584,6 +595,7 @@ function fpRenderStep2() {
 }
 
 function fpApplyRecovery() {
+  _fpEnsure();
   if (fpState.recoveryApplied) {
     // The guard is durable by design (run-1 finding 6), so "cancel and reopen to redo" was
     // simply false — reopening restores the same phase, which is the point.
@@ -693,6 +705,7 @@ function fpRenderStep4() {
 }
 
 function fpToggleUndertaking(id) {
+  _fpEnsure();
   const i = fpState.selectedUndertakings.indexOf(id);
   if (i >= 0) {
     fpState.selectedUndertakings.splice(i, 1);
@@ -772,6 +785,7 @@ function refreshFPSummary() {
 }
 
 async function fpComplete() {
+  _fpEnsure();
   // Reset the Adventuring-Phase session counter that drives the saga card's pacing prompt
   // ("two or three sessions, then a Fellowship Phase" — Core Rules).
   try { const sg = sagaState(); sg.lastFpSession = parseInt(sg.sessions) || 0; } catch (e) {}
@@ -1168,6 +1182,7 @@ function rollSkillEndeavourAttempt(skillName) {
 
 function finalizeSkillEndeavour(outcome) {
   if (!char.skillEndeavour || !char.skillEndeavour.active) return;
+  if (outcome === 'success' || outcome === 'woe') offerMilestone('Overcome a tricky obstacle', 'Overcome a tricky obstacle');
   char.skillEndeavour.outcome = outcome;
   char.skillEndeavour.active = false;
   if (typeof logTimeline === 'function') logTimeline('endeavour', `Skill Endeavour — ${char.skillEndeavour.task || 'a prolonged task'}: ${outcome}.`);
@@ -1446,6 +1461,7 @@ function toggleCouncilSupport() {
 
 function finalizeCouncil(outcome) {
   if (!char.council || !char.council.active) return;
+  offerMilestone('Participate in a Council', null);
   char.council.outcome = outcome;
   char.council.active = false;  // mark inactive but keep state visible until reset
   if (typeof logTimeline === 'function') logTimeline('council', `Council — ${char.council.topic || 'a matter of some weight'}: ${outcome}.`);
@@ -1484,6 +1500,8 @@ function closeCouncilAndReset() {
 function _doInlineRoll(successDice, fav, tn, label, opts) {
   opts = opts || {};
   const foe = !!opts.foe;   // a foe's dice: none of the hero's states (Despair, Weary) apply to them
+  // Hope spent before a story roll (storyHope): its die joins this, the next hero roll.
+  if (!foe && window._storyHopeDice) { successDice += window._storyHopeDice; if (label) label += ' · Hope'; window._storyHopeDice = 0; }
   // Inline dice roller used by Journey for Marching Tests / Event Feat dice / Arrival roll.
   // Returns: { featValue, featSpecial, featLabel, total, icons, outcome }
   // Despair (Core Rules p.137): at Shadow + Scars = Max Hope, every Feat die is Ill-Favoured.
@@ -1536,6 +1554,28 @@ function _doInlineRoll(successDice, fav, tn, label, opts) {
     if (!foe) showRollMoment(history[0]);
   }
   return res;
+}
+
+/** Before a roll the story makes for you: spend 1 Hope for +1 Success die (+2 when Inspired)?
+    The rules have Hope spent BEFORE the dice are cast; only "Roll a skill" used to ask, so every
+    Travel, event, attempt, healing or council roll went by without the choice. Asked only when
+    there is Hope to spend; the die is added to the next hero roll (_doInlineRoll). */
+async function storyHope(what) {
+  window._storyHopeDice = 0;
+  if (window._storyHopeOff) return 0;                                 // the harness (GOTCHA 47)
+  if (typeof tableActive === 'function' && tableActive()) return 0;   // a table sheet has its own rolls
+  const hope = parseInt(char.hopeCur) || 0; if (hope <= 0) return 0;
+  const insp = !!(typeof diceState !== 'undefined' && diceState.inspired), n = insp ? 2 : 1;
+  const v = await showModal({
+    title: `Roll ${what}`,
+    message: `Spend 1 Hope for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
+    buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no' }]
+  });
+  if (v !== 'hope') return 0;
+  adj('hopeCur', -1);
+  if (insp) { diceState.inspired = false; diceState.inspiredSource = ''; }
+  window._storyHopeDice = n;
+  return n;
 }
 
 /* ---------- The roll moment (storybook stage 2) ----------
@@ -1802,9 +1842,10 @@ const _jShadow = (n) => {
   return `+${n} Shadow (${before} → ${parseInt(char.shadow) || 0})`;
 };
 const _jFatigue = (n) => { char.fatigue = Math.max(0, (parseInt(char.fatigue) || 0) + n); return `+${n} Fatigue (now ${char.fatigue})`; };
+// One Wound, through the one rule (_applyWoundFromFail): it decides whether this is a second
+// Wound by reading char.wounded, so nothing may set that flag before it runs. It used to be set
+// here first, and every journey-event Wound took a healthy hero straight to Dying.
 const _jWound = () => {
-  if (char.wounded) return 'you are hurt again, but already Wounded';
-  char.wounded = true;
   let sev = '';
   try { if (typeof _applyWoundFromFail === 'function') { _applyWoundFromFail(); sev = char.injury ? ` — ${char.injury}` : ''; } } catch (e) {}
   return `you are <strong>WOUNDED</strong>${sev}`;
@@ -1875,11 +1916,27 @@ async function rollJourneyEvent() {
   if (typeof journalAuto === 'function') journalAuto('ojc', 'roll', `${pend.skill} roll for ${pend.eventName}: ${ok ? 'success' : 'failure'}${applied ? ' — ' + applied.replace(/<[^>]+>/g, '') : ''}`);
 }
 
+/** Not rolling is taking the failure: what the event costs on a failed roll is applied, exactly as
+    if the roll had failed (it used to clear the roll and leave the cost untouched). Returns it. */
 function skipJourneyEventRoll() {
-  if (!char.journey) return;
-  char.journey.pendingEventRoll = null;
+  const j = char.journey; if (!j) return '';
+  const pend = j.pendingEventRoll;
+  let applied = '';
+  if (pend) {
+    const effect = JOURNEY_EVENT_ROLL_EFFECT[pend.eventKey];
+    applied = (effect && effect.onFail ? effect.onFail(j) : '') || '';
+    j.events.push({
+      day: j.daysElapsed, hex: j.currentHex,
+      res: { skill: pend.skill, eventName: pend.eventName, total: null, tn: null, ok: false, icons: 0, applied, skipped: true,
+             noPenalty: !!(effect && !effect.onFail) },
+      text: `You did not roll ${escapeHtml(pend.skill || '')} for ${escapeHtml(pend.eventName || 'the event')}${applied ? ' — ' + applied : ''}.`
+    });
+    if (typeof journalAuto === 'function') journalAuto('ojc', 'roll', `No roll for ${pend.eventName}${applied ? ' — ' + applied.replace(/<[^>]+>/g, '') : ''}`);
+  }
+  j.pendingEventRoll = null;
   saveCharacter();
   renderJourney();
+  return applied;
 }
 
 function renderJourneyLog() {
@@ -2159,6 +2216,13 @@ function clashRoll() {
   const sumEl = document.getElementById('b-clash-summary');
   let tail = aggrNote + _resolveBandExtras(r, 'clash', clashKey);
   const iconsIgnored = (b.bandStance === 'guarded') || fleeing;
+  // A temporary Advantage or Complication lasts for the next Clash only (the app's own words when
+  // one is added): this Clash has counted it, so it goes. They used to stack forever, and four
+  // Clashes in the Band's dice could reach 0 and the Battle could not be won.
+  const tempGone = (b.advantages || []).filter(a => !a.persistent).length + (b.complications || []).filter(c => !c.persistent).length;
+  b.advantages = (b.advantages || []).filter(a => a.persistent);
+  b.complications = (b.complications || []).filter(c => c.persistent);
+  if (tempGone) tail += `<br><small>${tempGone} temporary ${tempGone === 1 ? 'effect has' : 'effects have'} passed.</small>`;
 
   if (r.outcome.startsWith('SUCCESS')) {
     const successes = 1 + (iconsIgnored ? 0 : r.icons);
@@ -2302,8 +2366,9 @@ function checkBattleEnd() {
   if (b.foeResistance <= 0) {
     b.active = false;
     battleLog('🏆 <strong>VICTORY</strong> — the foe\'s Resistance is broken!');
+    offerMilestone(null, 'Survive a dangerous battle');
     saveCharacter(); render();
-    setTimeout(() => alert('🏆 VICTORY! The War Party is defeated. Survivors are slain or flee (ask the Telling table if unsure). Award milestone XP — "Survive a dangerous battle" (1 AP).'), 60);
+    setTimeout(() => alert('🏆 VICTORY! The War Party is defeated. Survivors are slain or flee (ask the Telling table if unsure). Claim the milestone "Survive a dangerous battle" on ▶ Play.'), 60);
   }
 }
 async function endBattle() {
@@ -2362,6 +2427,10 @@ function renderBattleLog() {
 // Duration-based recovery (Moria solo rules p.223). No Yule in Moria.
 async function moriaFP(duration) {
   if (!isMoria()) return;
+  // One rest per Fellowship Phase: pressing Extended twice used to heal and shed Shadow twice.
+  if (char.moriaFpRest) {
+    return alertStyled(`You have already taken this phase's rest (<strong>${escapeHtml(char.moriaFpRest)}</strong>). Spend the time on undertakings, then tap <strong>Finish the phase</strong>; the next rest comes after the next mission.`, 'Fellowship Phase');
+  }
   const lines = [];
   char.eyesInDark = false;   // back at the Safe Haven: the expedition is over
   // Hope
@@ -2418,8 +2487,21 @@ async function moriaFP(duration) {
     if ((parseInt(char.fatigue) || 0) > 0) { lines.push(`All ${char.fatigue} Fatigue lifted`); char.fatigue = 0; }
   } catch (e) {}
   if (typeof logTimeline === 'function') logTimeline('fp', `Moria Fellowship Phase (${duration}) completed.`);
+  char.moriaFpRest = duration;
+  try { const sg = sagaState(); sg.lastFpSession = parseInt(sg.sessions) || 0; } catch (e) {}
   saveCharacter(); render();
   await alertStyled(`🌿 <strong>${duration.charAt(0).toUpperCase() + duration.slice(1)} Fellowship Phase</strong><br><br>${lines.join('<br>')}<br><br>Undertakings available: <strong>${undertakings}</strong>.<br><br>Now roll for a Fellowship Interruption, then perform undertakings.`, 'Fellowship Phase');
+}
+
+/** The end of a Moria Fellowship Phase: the rest is spent, the next adventure is next. */
+function moriaFPFinish() {
+  if (!isMoria()) return;
+  if (!char.moriaFpRest) return alertStyled('Choose how long you rest first (step 1).', 'Fellowship Phase');
+  if (char.saga && char.saga.scene === 'mfp') { char.saga.scene = null; }
+  saveCharacter();
+  if (typeof playNote === 'function') playNote('The Fellowship Phase is over. When you are ready, <strong>begin the next adventure</strong>.');
+  if (typeof renderPlay === 'function') renderPlay();
+  render();
 }
 
 async function rollFPInterruption(duration) {
@@ -2948,6 +3030,15 @@ function missionParty() {
   const m = char.mission || {};
   return [MISSION_LABEL.size[m.size] || 'Medium party', MISSION_LABEL.warGear[m.warGear] || 'prepared', MISSION_LABEL.spec[m.specialisation]].filter(Boolean).join(', ');
 }
+/** The party size a mission was planned for (Small 1–4, Medium 5–8, Large 9–12) against how many
+    allies it actually takes. They disagreed silently: "Small party · 6 dwarves on the mission". */
+const MISSION_SIZE_RANGE = { small: [1, 4], medium: [5, 8], large: [9, 12] };
+function missionSizeFor(n) { return n >= 9 ? 'large' : n >= 5 ? 'medium' : 'small'; }
+function _missionSizeNote(size, n) {
+  const r = MISSION_SIZE_RANGE[size]; if (!r || !n || (n >= r[0] && n <= r[1])) return '';
+  const fit = missionSizeFor(n);
+  return `<div class="mn-row mn-warn">${n} ${n === 1 ? 'dwarf goes' : 'dwarves go'} — that is a ${MISSION_LABEL.size[fit].toLowerCase()} (${MISSION_SIZE_RANGE[fit].join('–')}), not a ${MISSION_LABEL.size[size].toLowerCase()}. Re-plan, or choose who goes.</div>`;
+}
 function missionSummaryHtml() {
   if (!missionActive()) return '';
   const m = char.mission, b = char.band || {};
@@ -2956,6 +3047,7 @@ function missionSummaryHtml() {
   return `<div class="mission-now" id="mission-now">
     <div class="mn-head"><small>Mission under way</small><strong>${m.objective ? escapeHtml(m.objective) : 'No objective set yet'}</strong></div>
     <div class="mn-row">${escapeHtml(missionParty())} · ${on} ${on === 1 ? 'dwarf' : 'dwarves'} on the mission</div>
+    ${_missionSizeNote(m.size, missionAllies().length)}
     <div class="mn-row">Readiness ${parseInt(b.readiness) || 0} (TN ${typeof bandTN === 'function' ? bandTN() : 20 - (parseInt(b.readiness) || 0)}) · Burden ${escapeHtml(b.burden || 'medium')} · Eye ${parseInt(char.eyeAwareness) || 0} of ${hunt}</div>
   </div>`;
 }
@@ -2972,6 +3064,7 @@ async function endMission() {
   const m = char.mission;
   m.lastObjective = m.objective || ''; m.lastOutcome = pick;
   m.prevOutcome = pick; m.active = false; m.objective = '';
+  if (pick === 'astounding' || pick === 'qualified') offerMilestone(null, 'Achieve a mission or quest');
   char.eyesInDark = false;   // the expedition is over ("Eyes in the Dark" lasts for the rest of it)
   if (typeof logTimeline === 'function') logTimeline('mission', `Mission ended — ${MISSION_LABEL.outcome[pick]}${m.lastObjective ? ': ' + m.lastObjective : ''}`);
   if (typeof journalAuto === 'function') journalAuto('advancement', 'mission', `Mission ended — ${MISSION_LABEL.outcome[pick]}`);
@@ -2987,6 +3080,7 @@ function applyMissionSetup(quiet) {
   char.huntRegion = 'dark';
   char.huntMod = p.huntMod;
   char.mission.active = true;
+  char.moriaFpRest = '';   // a new mission is a new Adventuring phase: the next rest is owed again
   char.eyesInDark = false;   // a new expedition
   saveCharacter(); render();
   if (quiet) return p;
@@ -3251,6 +3345,7 @@ function journeyLogEntry(e) {
 function journeyRollLine(e) {
   const v = e && e.res; if (!v) return `<div class="jev-legacy">${e && e.text || ''}</div>`;
   const what = v.applied ? _sentence(_tidyApplied(v.applied)) : (v.ok ? '' : (v.noPenalty ? 'You simply miss the benefit; nothing worse happens.' : ''));
+  if (v.skipped) return `<div class="jev-res"><span>You let it happen without a roll. ${escapeHtml(what)}</span></div>`;
   return `<div class="jev-res">${_rollPills(_pillText(v.skill, v.total, v.tn, v.ok))} <span>${v.ok ? 'You manage it.' : 'It goes against you.'} ${escapeHtml(what)}</span></div>`;
 }
 
@@ -3447,6 +3542,8 @@ async function arriveAtDestination() {
   j.active = false;
   // ▶ Play follows an arrival made here: the road there ends at the place; the road home ends home.
   if (char.saga && char.saga.started && !char.saga.ended) {
+    if (char.saga.step === 'journey') offerMilestone('Complete a meaningful journey', 'Reach or reveal a significant location');
+    else if (char.saga.step === 'home' && char.patron) offerMilestone('Complete a patron\'s mission', null);
     if (char.saga.step === 'journey') char.saga.step = 'location';
     else if (char.saga.step === 'home') char.saga.step = 'fellowship';
   }
@@ -3534,7 +3631,7 @@ async function takeProlongedRest(opts) {
   } else if (wouldClearFatigue) {
     inSafeHaven = await confirmStyled(`🌙 Prolonged Rest (a night's sleep)\n\nEndurance recovery: +${endRecover}\n${hopeRecover ? 'Hope recovery: +1 (you were at 0)\n' : ''}\nYou have ${fat} Fatigue. A night in a sheltered, safe place off the road — an inn, a hut, a friendly village, a Safe Haven — lifts 1. Camping in the wild or sleeping rough lifts none. Where are you sleeping?`, undefined, {yes:'Somewhere sheltered and safe', no:'Camped in the wild'});
   } else if (!opts.noConfirm) {
-    if (!await confirmStyled(`🌙 Prolonged Rest (a night's sleep)\n\nEndurance recovery: +${endRecover}${char.wounded ? ' (Wounded: STRENGTH only)' : ' (full)'}\n${hopeRecover ? 'Hope recovery: +1 (you were at 0)' : ''}\n\nMax one Prolonged Rest per day (LM may allow more in safe/comfortable places).`, undefined, {yes:'Sleep', no:'Not now'})) return;
+    if (!await confirmStyled(`🌙 Prolonged Rest (a night's sleep)\n\nEndurance recovery: +${endRecover}${char.wounded ? ' (Wounded: STRENGTH only)' : ' (full)'}\n${hopeRecover ? 'Hope recovery: +1 (you were at 0)' : ''}\n\nOne Prolonged Rest per day.`, undefined, {yes:'Sleep', no:'Not now'})) return;
   }
 
   char.endCur = Math.min(max, cur + endRecover);
@@ -4041,6 +4138,14 @@ async function unlockDormantQuality(itemIdx) {
   alert(`✅ Unlocked: "${q.name}" on ${item.name}.\nMethod: ${methodLabel}.\n\n${q.description || ''}\n\nRemember: if you used Valour rank-up, you've forgone this rank's Reward pick. If Visiting Treasury, mark off the war gear Reward you gifted to your folk.`);
 }
 
+/** The Rearward escape is owed only once a round has passed since you fell back: falling back is
+    your action for that round, and the foes get their turn before you can slip away. */
+function _flyOwed(foes) {
+  if (!(char.flyPending && char.stance === 'rearward' && foes.length)) return false;
+  const e = (typeof enc === 'function') ? enc() : null;
+  const since = parseInt(char.flyRound);
+  return !(e && e.active && Number.isFinite(since) && (parseInt(e.round) || 1) <= since);
+}
 async function flyYouFools() {
   if (typeof heroDown === 'function' && heroDown()) return _downRefusal('flee');
   // Finding 11: this used to send you to the Dice tab to "roll your attack", where the foe's Parry
@@ -4050,14 +4155,14 @@ async function flyYouFools() {
   const choice = await showModal({
     title: '🏃 Fly, You Fools!',
     message: 'Two ways to leave a fight:<br><br>' +
-      ((char.flyPending && char.stance === 'rearward' && foes.length)
+      (_flyOwed(foes)
         ? '<strong>You fell back last round</strong> — your escape is owed. Take it now, without a roll.<br><br>'
         : '') +
       '<strong>Rearward</strong> — fall back now, and escape when your turn comes. No roll.<br><br>' +
       '<strong>Defensive</strong> — fight your way clear: make an attack roll. Success and you are away, ' +
       'dealing no damage; failure and you are still engaged.' +
       (foes.length ? '' : '<br><br><em>No foe is engaged with you right now, so the Defensive escape has nothing to roll against — it will just set your stance.</em>'),
-    buttons: ((char.flyPending && char.stance === 'rearward' && foes.length)
+    buttons: (_flyOwed(foes)
         ? [{ label: '🏃 Slip away now (you fell back last round)', value: 'slip' }]
         : [])
       .concat([
@@ -4069,6 +4174,9 @@ async function flyYouFools() {
   if (choice === 'rearward') {
     char.stance = 'rearward';
     char.flyPending = true;                 // the escape is owed on your next action
+    { const e = enc(); char.flyRound = (e && e.active) ? (parseInt(e.round) || 1) : null; }
+    // Falling back is this round's action: in a fight with turns, the foes go next.
+    if (typeof encTurnsOn === 'function' && encTurnsOn() && enc().active && encTurn() === 'hero') _encHeroDone();
     saveCharacter();
     render(); renderEncounter();
     alert('Stance set to Rearward.\n\nYou fall back this round. On your next action you leave the fight without a roll — tap 🏃 <strong>Slip away now</strong> when your turn comes. From Rearward you cannot attack or take a Combat Task.'.replace(/<\/?strong>/g, ''));
@@ -4078,7 +4186,7 @@ async function flyYouFools() {
     // The promised escape, actually performed: disengage every foe and leave the encounter.
     const n = foes.length;
     foes.forEach(f => { f.engaged = false; });
-    char.flyPending = false;
+    char.flyPending = false; char.flyRound = null;
     if (typeof encDeriveEngaged === 'function') encDeriveEngaged();
     saveCharacter();
     if (typeof encLogRoll === 'function') encLogRoll(`<strong>You</strong> · 🏃 slipped away from the fight — no roll needed (Rearward)`);
@@ -4256,6 +4364,7 @@ async function sagaBegin() {
   _setMoriaObjective(s.premise);
   s.sessions = 0; s.adventures = 1; s.ended = false; s.endedHow = '';
   logTimeline('saga', 'Saga begins: ' + s.premise);
+  if (char.patron) offerMilestone('Accept a mission from a patron', null);
   saveCharacter();
   // In solo play, open the first scene so there is somewhere to write immediately.
   // Open the first scene so there is somewhere to write immediately. ensureActiveScene()/pushBlock()
@@ -4280,6 +4389,7 @@ async function sagaBegin() {
 async function sagaStartSession() {
   const s = sagaState();
   s.sessions = (parseInt(s.sessions) || 0) + 1;
+  s.inSession = true;
   saveCharacter(); render();
   // char.timeline is stored NEWEST-FIRST, so the three most recent events are the first
   // three. The old slice(-3).reverse() recapped the three OLDEST events in the campaign.
@@ -4301,7 +4411,7 @@ async function sagaEndSession() {
       'End this play session?<br><br>' +
       (banksXp
         ? 'You will be awarded the session\'s experience (+3 Skill Points, +3 Adventure Points), and told whether a '
-        : 'You are on the <strong>Milestone</strong> experience scheme, so no session XP is awarded — award it with 🏆 Award Milestone XP when something notable happens. You will be told whether a ') +
+        : 'You are on the <strong>Milestone</strong> experience scheme, so no session XP is awarded — milestones are offered on ▶ Play as you reach them. You will be told whether a ') +
       '<strong>Fellowship Phase</strong> is due — the rest between adventures where your hero heals and grows.',
       '🌙 End session', {yes:'End the session', no:'Keep playing'})) return;
   // Strider Mode advises AGAINST session-based XP for solo play: sessions "might last for a few
@@ -4319,6 +4429,10 @@ async function sagaEndSession() {
     s.lastLine = lastLine.trim();
     try { pushBlock('prose', 'note', s.lastLine, 'manual'); } catch (e) {}
   }
+  // A session ended without "Start session" still happened: count it, or the next start repeats
+  // its number ("Session 1 closed" … "Session 1").
+  if (!s.inSession) s.sessions = (parseInt(s.sessions) || 0) + 1;
+  s.inSession = false;
   saveCharacter(); render();
   // Core Rules pacing: "an Adventuring Phase will last two or three sessions of play, followed by
   // a Fellowship Phase". Prompt on that rhythm rather than on an XP threshold.
@@ -4327,7 +4441,7 @@ async function sagaEndSession() {
   await alertStyled(
     `<strong>Session ${s.sessions || 1} closed.</strong><br><br>` +
     (solo && char.experienceMode === 'milestone'
-      ? 'Playing solo, award experience by <strong>Milestone</strong> rather than by session — sessions vary too much in length for session rewards to track what your hero actually achieved. Use <strong>🏆 Award Milestone XP</strong> on the Character tab when something notable happens.<br><br>'
+      ? 'Playing solo, award experience by <strong>Milestone</strong> rather than by session — sessions vary too much in length for session rewards to track what your hero actually achieved. Milestones are offered on ▶ Play as you reach them (<em>Claim milestone</em>).<br><br>'
       : '') +
     (due
       ? `That is ${sinceFp} sessions of adventuring. An Adventuring Phase normally runs <strong>two or three sessions</strong>, then a <strong>Fellowship Phase</strong> — a week to a season of rest, where Hope returns and experience is spent. This is a good moment for one.`
@@ -4362,7 +4476,7 @@ async function sagaEnd() {
   render();
   await alertStyled(
     `<strong>${escapeHtml(possessive(char.name || 'Your hero'))} tale is finished.</strong><br><em>${escapeHtml(s.endedHow)}</em><br><br>` +
-    'Export the Chronicle from that tab to keep it. Your hero stays in the roster — nothing is deleted — ' +
+    'Save a copy of the Chronicle from the Journal (Search, save a copy, clear) to keep it. Your hero stays in the roster — nothing is deleted — ' +
     'and ☰ Menu → ➕ New Character begins the next one whenever you are ready.',
     '🏁 The tale is told');
 }
@@ -4454,7 +4568,7 @@ const ADVENTURE_STEPS = [
     tab: 'journey', tabLabel: 'Journey',
     next: 'journey → location', nextLabel: '▶ We have arrived' },
   { id: 'location', n: 3, name: 'At the place you travelled to',
-    what: 'This is where the adventure actually happens: search the ruin, meet the people, find the thing. Talking your way through something formal — a plea, a bargain, a warning — is a <strong>Council</strong>. Everything else is ordinary skill rolls on the Dice tab.',
+    what: 'This is where the adventure actually happens: search the ruin, meet the people, find the thing. Talking your way through something formal — a plea, a bargain, a warning — is a <strong>Council</strong>. Everything else is a skill roll.',
     doNow: 'Play out scenes in the Chronicle. Use the Dice tab for anything that could fail; the Council tab when the stakes are social and the outcome is in doubt.',
     tab: 'chronicle', tabLabel: 'Chronicle',
     next: 'location → home', nextLabel: '▶ Our business here is done' },
@@ -4470,43 +4584,34 @@ const ADVENTURE_STEPS = [
     next: 'fellowship → haven', nextLabel: '▶ Begin the next adventure' }
 ];
 
-function advStep() { return ADVENTURE_STEPS.find(x => x.id === sagaState().step) || ADVENTURE_STEPS[0]; }
 
-async function advGoTo(stepId) {
-  const s = sagaState();
-  if (stepId === 'haven' && s.step === 'fellowship') {
-    s.adventures = (parseInt(s.adventures) || 0) + 1;
-    if (typeof logTimeline === 'function') logTimeline('saga', `Adventure ${s.adventures} begins.`);
-  }
-  s.step = stepId;
-  saveCharacter(); render();
-  const st = advStep();
-  await alertStyled(
-    `<strong>${st.n} · ${st.name}</strong><br><br>${st.what}<br><br><strong>Do now:</strong> ${st.doNow}`,
-    '🧭 ' + st.name);
+/** Where Play is in the adventure. Play treats a journey under way at the haven as the road. */
+function _loopStepNow() {
+  const s = sagaState(), j = char.journey || {};
+  if (j.active && (s.step === 'haven' || !s.step)) return 'journey';
+  return s.step || 'haven';
 }
-
+/** A map of the adventure, read-only. It used to carry its own "We have arrived" and step buttons,
+    which moved the saga on without the journey (3 of 9 hexes walked, the journey left active, a
+    pending event skipped) and pointed at tabs ▶ Play no longer needs. Play drives; this shows where. */
 function renderAdventureLoop() {
   const host = document.getElementById('adventure-loop'); if (!host) return;
   const s = sagaState();
   if (!s.started || s.ended) { host.style.display = 'none'; host.innerHTML = ''; return; }
   host.style.display = 'block';
-  const cur = advStep();
+  const id = _loopStepNow();
+  const cur = ADVENTURE_STEPS.find(x => x.id === id) || ADVENTURE_STEPS[0];
   const dots = ADVENTURE_STEPS.map(x =>
-    `<span style="font-size:var(--fs-xs);padding:2px 7px;border-radius:var(--r-sm);margin:0 3px 4px 0;display:inline-block;` +
-    (x.id === cur.id
-      ? 'background:var(--gold);color:var(--ink);font-weight:700'
-      : 'background:var(--bg-deep);color:var(--text-muted);cursor:pointer') + '"' +
-    (x.id === cur.id ? '' : ` onclick="advGoTo('${x.id}')"`) + `>${x.n} ${escapeHtml(x.name)}</span>`).join('');
+    `<span class="loop-dot${x.id === cur.id ? ' on' : ''}" style="font-size:var(--fs-xs);padding:2px 7px;border-radius:var(--r-sm);margin:0 3px 4px 0;display:inline-block;` +
+    (x.id === cur.id ? 'background:var(--gold);color:var(--ink);font-weight:700' : 'background:var(--bg-deep);color:var(--text-muted)') +
+    `">${x.n} ${escapeHtml(x.name)}</span>`).join('');
   host.innerHTML =
     '<h3 class="card-title" data-hint="The adventure loop">Where you are in the adventure</h3>' +
     `<div style="margin:0 0 8px">${dots}</div>` +
     `<p class="hint" style="text-align:left;line-height:1.55;margin:0 0 6px"><strong>${cur.n} · ${escapeHtml(cur.name)}</strong><br>${cur.what}</p>` +
-    `<p class="hint" style="text-align:left;line-height:1.5;margin:0 0 8px"><strong>Do now:</strong> ${cur.doNow}</p>` +
-    `<button class="add-row-btn" style="width:100%;margin-bottom:6px" onclick="document.querySelector('.tab[data-tab=${cur.tab}]').click()">→ Open the ${escapeHtml(cur.tabLabel)} tab</button>` +
-    `<button class="add-row-btn" style="width:100%;background:var(--gold);color:var(--ink)" onclick="advGoTo('${cur.next.split(' → ')[1] === 'haven' ? 'haven' : cur.next.split(' → ')[1]}')">${escapeHtml(cur.nextLabel)}</button>` +
+    '<p class="hint" style="text-align:left;line-height:1.5;margin:0 0 0">The choices on ▶ Play lead you through each step in turn.</p>' +
     '<p class="hint" style="text-align:left;line-height:1.5;margin:10px 0 0;border-top:1px dashed var(--border);padding-top:8px">' +
-    '<strong>Combat is not a step.</strong> A fight can break out at any point above — on the road, in the ruin, at the gate. When one starts, go to the <strong>Combat</strong> tab, run it, then come back to where you were. Councils work the same way.</p>';
+    '<strong>Combat is not a step.</strong> A fight can break out at any point above — on the road, in the ruin, at the gate. It plays out right here on ▶ Play, and then the story carries on where it was. Councils work the same way.</p>';
 }
 
 /* ============================================================================
@@ -4642,15 +4747,15 @@ function _playSituation() {
   switch (s.step) {
     case 'haven': {
       const jh = char.journey || {};
-      if (jh.active) return { title: 'On the road' + (jh.destination ? ' to ' + escapeHtml(jh.destination) : ''),
+      if (jh.active) return { title: 'On the road' + (jh.destination ? ' to ' + (jh.destination) : ''),
         text: `A journey is already under way — <strong>${parseInt(jh.currentHex) || 0}</strong> of <strong>${parseInt(jh.totalHexes) || 0}</strong> stretches covered. ` +
               'Tap <strong>Back to the road</strong> to carry on with it.' };
-      return { title: 'At ' + escapeHtml(where),
+      return { title: 'At ' + (where),
         text: 'Safe, for now. ' +
               (typeof isMoria === 'function' && isMoria()
                 ? (moriaBandReady()
-                    ? `Your Band: <strong>${(char.band.allies || []).filter(a => !a.outOfAction).length}</strong> dwarves ready${char.mission && char.mission.active ? ', the mission planned' : ' — the mission is not planned yet'}.<br><br>`
-                    : 'You have no Band yet. In Moria nobody goes into the dark alone.<br><br>')
+                    ? `Your Band: <strong>${(char.band.allies || []).filter(a => !a.outOfAction).length}</strong> dwarves ready${char.mission && char.mission.active ? ', the mission planned' : ' — the mission is not planned yet'}. `
+                    : 'You have no Band yet. In Moria nobody goes into the dark alone. ')
                 : '') +
               (typeof isMoria === 'function' && isMoria()
                 ? ((char.mission && char.mission.objective) ? 'Balin\'s mission for you: <em>' + escapeHtml(char.mission.objective) + '</em>'
@@ -4659,17 +4764,17 @@ function _playSituation() {
     }
     case 'journey':
       const j = char.journey || {};
-      return { title: 'On the road' + (j.destination ? ' to ' + escapeHtml(j.destination) : ''),
+      return { title: 'On the road' + (j.destination ? ' to ' + (j.destination) : ''),
         text: j.active
           ? _playRoadLine(j) +
-            (_playEventDue() ? '<br><strong style="color:var(--error-text)">The road has something waiting for you here.</strong>' : '')
+            (_playEventDue() ? ' <strong style="color:var(--error-text)">The road has something waiting for you here.</strong>' : '')
           : (j.destination
               ? 'The road is behind you — you finished this journey on the Journey tab. Tap <strong>We have arrived</strong> to carry on.'
               : 'Ready to travel.') };
     case 'location':
       const j2 = char.journey || {};
       const chm = _playChamberHere();
-      return { title: 'At ' + escapeHtml(j2.destination || 'the place you came to'),
+      return { title: 'At ' + (j2.destination || 'the place you came to'),
         text: (typeof isMoria === 'function' && isMoria())
           ? (chm ? escapeHtml(chamberLine(chm)) + (chm.band && !chm.met ? ' <strong>An Orc-band holds it.</strong>' : '')
                  : 'You have come into the deep places. In Moria you explore <strong>chamber by chamber</strong> — tap <strong>Go on to the next chamber</strong> to see what lies ahead.')
@@ -4679,11 +4784,11 @@ function _playSituation() {
       return { title: 'The road home',
         text: jh2.active
           ? _playRoadLine(jh2) +
-            (_playEventDue() ? '<br><strong style="color:var(--error-text)">The road has something waiting for you here.</strong>' : '')
+            (_playEventDue() ? ' <strong style="color:var(--error-text)">The road has something waiting for you here.</strong>' : '')
           : 'You turn for home.' };
     }
     case 'fellowship':
-      return { title: 'Safe again, at ' + escapeHtml(where),
+      return { title: 'Safe again, at ' + (where),
         text: 'The adventure is over. Rest, grow, and let the Shadow ebb.' };
   }
   return { title: 'Somewhere', text: '' };
@@ -4697,9 +4802,16 @@ function _playRoadLine(j) {
 }
 
 function _playRetiredSituation() {
-  return { title: escapeHtml(char.name || 'Your hero') + ' has left the story',
+  return { title: (char.name || 'Your hero') + ' has left the story',
     text: escapeHtml(char.retiredReason || 'This hero is retired from play.') +
           '<br><br>Nothing more is asked of them. Their tale is on the Character tab, and the Chronicle keeps what they did.' };
+}
+
+/** At 0 Endurance a hero can do nothing: no story action, roll or road. Says why, returns true. */
+function _playDownGuard() {
+  if (typeof heroDown !== 'function' || !heroDown()) return false;
+  showToast(heroDying() ? 'You are Dying — only a HEALING roll within the hour can save you.' : 'You are unconscious — you can do nothing until you come round.');
+  return true;
 }
 
 function _playChoices() {
@@ -4726,7 +4838,8 @@ function _playChoices() {
     if (char.council && char.council.active) lead.push(C('🗣 Back to the council', "playOpenScene('council')", char.council.topic || 'The council is still in session.'));
     if (char.skillEndeavour && char.skillEndeavour.active) lead.push(C('🛠 Back to the task', "playOpenScene('endeavour')", char.skillEndeavour.task || 'The task is not done yet.'));
   }
-  const all = lead.concat(_playStepChoices());
+  // At 0 Endurance the story waits: only the choices above (save your life / come round) remain.
+  const all = lead.concat(heroDown() ? [] : _playStepChoices());
   // The Oracle is always one tap away on Play: a yes/no question, with the odds you choose.
   if (!char.retired && !all.some(c => c.fn === 'playAsk()')) all.push(C('🔮 Ask the Oracle', 'playAsk()', 'A yes/no question for the world — you choose the odds.'));
   return all;
@@ -4745,6 +4858,10 @@ function owedChoices(C) {
   const r = parseInt(char.pendingRewards) || 0, v = parseInt(char.pendingVirtues) || 0;
   if (r) out.push(C(`🎁 Choose your Reward${r > 1 ? ` (${r})` : ''}`, 'openNewReward()', 'A rank of Valour you have already earned.'));
   if (v) out.push(C(`✨ Choose your Virtue${v > 1 ? ` (${v})` : ''}`, 'openNewVirtue()', 'A rank of Wisdom you have already earned.'));
+  (Array.isArray(char.milestonesDue) ? char.milestonesDue : []).forEach((m, i) => {
+    const award = [m.sp ? `+${m.sp} Skill` : '', m.ap ? `+${m.ap} Adventure` : ''].filter(Boolean).join(', ');
+    out.push(C(`🏆 Claim milestone: ${m.name}`, `claimMilestone(${i})`, `${award} points, if it was a meaningful moment for your hero.`));
+  });
   return out;
 }
 function _playFoesStanding() {
@@ -4845,6 +4962,7 @@ function _placeFight() {
   _journalChapterFor(_playSceneNow());
   if (typeof renderBattleBoard === 'function') renderBattleBoard();
   if (typeof renderSceneBoard === 'function') renderSceneBoard();
+  if (kind === 'fp' && typeof fpState !== 'undefined' && !fpState) { _fpEnsure(); fpRenderStep(); }   // after a reload
   if (!on) slot.classList.remove('show-numbers');
   return on;
 }
@@ -4868,7 +4986,9 @@ function _journalChapterFor(kind) {
 /** Something that finished on another tab is told in the Play story too. */
 function playNote(text) {
   if (typeof _playFeed === 'undefined' || !(char.saga && char.saga.started)) return;
-  _playFeed.push({ text, kind: 'story' });
+  // Numbered like playSay's lines: an unnumbered line never counts as a new beat, so the story
+  // kept showing the line before it as the latest ("The fight ends with you" hidden).
+  _playFeed.push({ text, kind: 'story', n: ++_playFeedN });
   if (_playFeed.length > 40) _playFeed.splice(0, _playFeed.length - 40);
 }
 
@@ -4990,6 +5110,7 @@ function _playStepChoices() {
 /* ---- the actions -------------------------------------------------------- */
 
 async function playAskAround() {
+  if (_playDownGuard()) return;
   const row = _randomLoreRow();
   const words = `${row.action} · ${row.aspect} · ${row.focus}`;
   playSay(`You listen at the fire and in the doorways. The Oracle gives three words for the news you hear: <strong>${escapeHtml(words)}</strong>.`);
@@ -5017,11 +5138,12 @@ async function playAsk() {
   if (!chance) return;
   const res = _tellingResult(q, chance);     // this already writes the structured Q: line
   // …so narrate to the feed only, or the Chronicle gets the same ask twice.
-  _playFeed.push({ text: `You wonder: <em>${escapeHtml(q)}</em> <span style="opacity:.7">(${chance})</span><br>The answer is <strong>${res.answer}</strong>${escapeHtml(res.twist)}.`, kind: 'story' });
+  _playFeed.push({ text: `You wonder: <em>${escapeHtml(q)}</em> <span style="opacity:.7">(${chance})</span><br>The answer is <strong>${res.answer}</strong>${escapeHtml(res.twist)}.`, kind: 'story', n: ++_playFeedN });
   renderPlay();
 }
 
 async function playLookAround() {
+  if (_playDownGuard()) return;
   const row = _randomLoreRow();
   playSay(`You take the place in. The Oracle gives three words for what stands out here: <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong>.`);
   playSay('<em>They are a prompt, not a rule: decide what they describe in this place, then act on it.</em>', 'aside');
@@ -5044,6 +5166,7 @@ const PLAY_ATTEMPTS = [
 ];
 
 async function playAttempt() {
+  if (_playDownGuard()) return;
   const pick = await showModal({
     title: '🎯 What do you do?',
     message: 'Pick the closest thing. The app works out which dice to roll.',
@@ -5053,6 +5176,7 @@ async function playAttempt() {
   });
   if (!pick) return;
   const sk = _heroSkill(pick);
+  await storyHope(pick);
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${pick} · ${(PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || pick}`);
   const ok = String(r.outcome).startsWith('SUCCESS');
   const entry = PLAY_ATTEMPTS.find(a => a.skill === pick) || { label: pick };
@@ -5068,6 +5192,7 @@ async function playAttempt() {
 }
 
 async function playTravel() {
+  if (_playDownGuard()) return;
   if (!char.journey || !char.journey.active) {
     playSay('You are not travelling yet — tap <strong>Set out</strong> first and say where you are going.', 'aside');
     return renderPlay();
@@ -5075,6 +5200,7 @@ async function playTravel() {
   const j = char.journey;
   const before = j.currentHex || 0, beforeDay = j.daysElapsed || 0;
   const sk = _heroSkill('Travel');
+  await storyHope('Travel');
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Travel · Marching Test');
   let ok = String(r.outcome).startsWith('SUCCESS');
   if (char.miserable && r.featSpecial === 'eye') ok = false;
@@ -5106,6 +5232,7 @@ function _playEventDue() {
 
 /** Resolve the waiting Journey Event, narrated into the Play feed. */
 async function playEvent() {
+  if (_playDownGuard()) return;
   if (!_playEventDue()) { playSay('Nothing is waiting on the road just now.', 'aside'); return renderPlay(); }
   const before = (char.journey.events || []).length;
   const origAlert = window.alert; window.alert = () => {};
@@ -5124,9 +5251,11 @@ async function playEvent() {
 
 /** Make the roll the event asked for, from Play. */
 async function playEventRoll() {
+  if (_playDownGuard()) return;
   const j = char.journey;
   if (!j || !j.pendingEventRoll) return renderPlay();
   const before = (j.events || []).length;
+  if (j.pendingEventRoll.skill) await storyHope(j.pendingEventRoll.skill);
   await rollJourneyEvent();
   const line = (j.events || [])[(j.events || []).length - 1];
   if (line && (j.events || []).length > before) {
@@ -5134,7 +5263,8 @@ async function playEventRoll() {
     if (v) {
       const what = v.applied ? _sentence(_tidyApplied(v.applied)) : (!v.ok && v.noPenalty ? 'You simply miss the benefit.' : '');
       const evName = String(v.eventName || 'event').replace(/\s*[👁ᚱ]\s*$/u, '');
-      playSay(`${v.ok ? `Your ${escapeHtml(v.skill)} roll succeeds — the ${escapeHtml(evName)} goes your way.` : `Your ${escapeHtml(v.skill)} roll fails — the ${escapeHtml(evName)} goes against you.`} ${escapeHtml(what)} ${_pillText(v.skill, v.total, v.tn, v.ok)}`.replace(/\s+/g, ' ').trim());
+      const theEv = /^the /i.test(evName) ? evName : 'the ' + evName;   // "the The Long Dark of Moria"
+      playSay(`${v.ok ? `Your ${escapeHtml(v.skill)} roll succeeds — ${escapeHtml(theEv)} goes your way.` : `Your ${escapeHtml(v.skill)} roll fails — ${escapeHtml(theEv)} goes against you.`} ${escapeHtml(what)} ${_pillText(v.skill, v.total, v.tn, v.ok)}`.replace(/\s+/g, ' ').trim());
     } else playSay(String(line.text).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
   }
   _playChamberAhead();
@@ -5149,10 +5279,12 @@ function _playChamberAhead() {
 }
 
 function playEventSkip() {
+  if (_playDownGuard()) return;
   const pend = char.journey && char.journey.pendingEventRoll;
-  if (typeof skipJourneyEventRoll === 'function') skipJourneyEventRoll();
-  playSay(pend ? `You let it pass without testing yourself against it — the ${escapeHtml(pend.eventName)} takes its course.`
-               : 'You let it pass.', 'aside');
+  const applied = skipJourneyEventRoll();
+  playSay(pend ? `You let it pass without testing yourself against it — ${escapeHtml(/^the /i.test(pend.eventName || '') ? pend.eventName : 'the ' + (pend.eventName || 'event'))} takes its course${applied ? ': ' + _tidyApplied(applied) : ''}.`
+               : 'You let it pass.');
+  renderHud();
   _playChamberAhead();
   renderPlay();
 }
@@ -5185,7 +5317,7 @@ async function moriaReadyToTravel() {
   if (!char.mission || !char.mission.active) {
     const go = await showModal({
       title: 'Plan the mission',
-      message: 'Before a Moria journey you plan the mission: how many go, how heavily armed, and what they are best at. That sets your Band\'s five <strong>Dispositions</strong>, its <strong>Readiness</strong>, and how aware the <strong>Eye</strong> is of you from the start.<br><br>A standard plan is a medium-sized, prepared party with no speciality.',
+      message: 'Before a Moria journey you plan the mission: how many go, how heavily armed, and what they are best at. That sets your Band\'s five <strong>Dispositions</strong>, its <strong>Readiness</strong>, and how aware the <strong>Eye</strong> is of you from the start.<br><br>A standard plan is a prepared party, sized to the dwarves who go, with no speciality.',
       buttons: [
         { label: 'Use a standard plan', value: 'std' },
         { label: 'Plan it myself (Band tab)', value: 'band' },
@@ -5195,7 +5327,7 @@ async function moriaReadyToTravel() {
     if (go === 'band') { requireStepGo('band', 'band-mission-card'); return false; }
     if (go !== 'std') return false;
     const m = char.mission || (char.mission = {});
-    if (!m.size) m.size = 'medium';
+    m.size = missionSizeFor(missionAllies().length);   // sized to the dwarves who actually go
     if (!m.warGear) m.warGear = 'prepared';
     if (m.specialisation == null) m.specialisation = '';
     if (!m.objective) { const fk = _featKey(); m.objective = MISSION_OBJECTIVES[fk][(Math.floor(Math.random() * 6) + 1) <= 3 ? 0 : 1]; }
@@ -5217,6 +5349,7 @@ function requireStepGo(tabId, cardId) {
 }
 
 async function playSetOut() {
+  if (_playDownGuard()) return;
   // A journey begun on the Journey tab leaves saga.step on 'haven', so Play used to say "you are
   // somewhere safe" during a live march and then overwrite the whole thing — destination, hexes,
   // region, Forced March, mount and Peril — without a word. Never destroy a journey silently.
@@ -5275,6 +5408,7 @@ async function playSetOut() {
 }
 
 async function playArrive() {
+  if (_playDownGuard()) return;
   const dest = (char.journey || {}).destination || 'the place';
   const fatBefore = parseInt(char.fatigue) || 0;
   if (char.journey && char.journey.active) {
@@ -5308,6 +5442,7 @@ function _regionLabel(r) {
     the saga step, leaving `journey.active` true — so the Journey tab described a road the hero
     had finished walking for the rest of the campaign. */
 async function playArriveHome() {
+  if (_playDownGuard()) return;
   const home = (char.journey || {}).destination || char.safeHaven || 'home';
   const fatBefore = parseInt(char.fatigue) || 0;
   if (char.journey && char.journey.active) {
@@ -5348,6 +5483,7 @@ function playQuietHome(home, from) {
 
 /** The road back. Same journey machinery, pointed the other way. */
 async function playSetOutHome() {
+  if (_playDownGuard()) return;
   const home = (typeof homePlaceName === 'function' && homePlaceName()) || 'home';
   const from = (char.journey && char.journey.destination) || 'where you were';
   const far = await showModal({
@@ -5386,11 +5522,14 @@ async function playSetOutHome() {
 async function playFirstAid() {
   if (heroDying()) {
     const sk = _heroSkill('Healing');
+    await storyHope('Healing');
     const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Healing · saving a life');
     const ok = String(r.outcome).startsWith('SUCCESS');
     applyFirstAidResult(ok, r.icons);
     playSay((ok ? '<strong>You are saved.</strong> An hour later you come round, with 1 Endurance. The Wound is still open.'
       : '<strong>The care is not enough.</strong> Without a successful HEALING roll within the hour, you perish. Try again, or let the tale end.') + ' ' + _pillText('Healing', r.total, sk.tn, ok));
+    // The portrait is the only vitals display: redraw it, or it reads "Dying" until a reload.
+    renderHud();
     return renderPlay();
   }
   if (!char.wounded) { playSay('You are not Wounded — there is nothing to treat.', 'aside'); return renderPlay(); }
@@ -5405,16 +5544,19 @@ async function playFirstAid() {
     return renderPlay();
   }
   const sk = _heroSkill('Healing');
+  await storyHope('Healing');
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Healing · First Aid');
   const ok = String(r.outcome).startsWith('SUCCESS');
   const fa = applyFirstAidResult(ok, r.icons);
   playSay((fa.mended ? '<strong>The wound is mended.</strong> You are no longer Wounded.'
     : ok ? `You tend the wound: ${fa.before} → ${fa.after} days to mend.`
     : 'Your care does not help today. Try again tomorrow.') + ' ' + _pillText('Healing', r.total, sk.tn, ok));
+  renderHud();
   renderPlay();
 }
 
 async function playRest() {
+  if (_playDownGuard()) return;
   const before = parseInt(char.endCur) || 0, fatBefore = parseInt(char.fatigue) || 0;
   // Fatigue lifts by 1 for a night in a sheltered, safe refuge — any place off the road: an inn,
   // a hut, a friendly village as much as a Safe Haven. Camping in the wild lifts none.
@@ -5468,6 +5610,7 @@ function _playRoadChamberChoices(C) {
   return null;
 }
 function playChamberPass() {
+  if (_playDownGuard()) return;
   const ch = (char.journey || {}).pendingChamber; if (!ch) return renderPlay();
   ch.met = true; saveCharacter();
   playSay(`You leave the ${escapeHtml(String(ch.type).toLowerCase())} untested and go on.`, 'aside');
@@ -5486,6 +5629,7 @@ function _playMoriaChamberChoices(C) {
   return [C('⛏️ Go on to the next chamber', 'playExploreChamber()', 'The Chamber table says what lies ahead.')];
 }
 function playExploreChamber() {
+  if (_playDownGuard()) return;
   const c = genChamber();
   const chal = String(c.chal || '');
   const ch = _newChamber(c, (char.journey && char.journey.destination) || '');
@@ -5502,9 +5646,11 @@ function playExploreChamber() {
   }
   saveCharacter(); renderPlay();
 }
-function playChamberChallenge() {
+async function playChamberChallenge() {
+  if (_playDownGuard()) return;
   const ch = _playChamberHere(); if (!ch || !ch.skill) return;
   const sk = _heroSkill(ch.skill);
+  await storyHope(ch.skill);
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${ch.skill} · ${ch.appr} ${ch.type}`);
   const ok = String(r.outcome).startsWith('SUCCESS');
   ch.met = true; saveCharacter();
@@ -5515,6 +5661,7 @@ function playChamberChallenge() {
   renderPlay();
 }
 function playChamberFight() {
+  if (_playDownGuard()) return;
   const ch = _playChamberHere(); if (!ch || !ch.band) return;
   addOrcBandFoes(ch.band);
   if (typeof encDeriveEngaged === 'function') encDeriveEngaged();
@@ -5525,9 +5672,11 @@ function playChamberFight() {
   playGoTab('combat');
   if (typeof _encRoundFellPrompt === 'function') _encRoundFellPrompt(enc().round || 1);
 }
-function playChamberSlip() {
+async function playChamberSlip() {
+  if (_playDownGuard()) return;
   const ch = _playChamberHere(); if (!ch || !ch.band) return;
   const sk = _heroSkill('Stealth');
+  await storyHope('Stealth');
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Stealth · past the orc-band');
   const ok = String(r.outcome).startsWith('SUCCESS');
   if (ok) {
@@ -5541,6 +5690,7 @@ function playChamberSlip() {
 }
 
 async function playFight() {
+  if (_playDownGuard()) return;
   playSay('<strong>Something comes at you out of the dark.</strong>');
   playSay('The app suggests a foe from where you are and what just happened — take it, ask for something else, or pick your own. The fight is fought right here; when it is over, the story carries on.', 'aside');
   window._playFightPending = true;      // the first foe picked takes you to the fight
@@ -5549,6 +5699,7 @@ async function playFight() {
 }
 /** Council or Skill Endeavour, set up on the Council tab — Play opens it at the right card. */
 function playCouncil(kind) {
+  if (_playDownGuard()) return;
   if (_playFightable()) {
     playSay(kind === 'council' ? 'You set out to win someone over. <em>Say who, and what you ask — then roll it here.</em>'
                                : 'You set your hand to a long, hard task. <em>Say what it is — then roll it here.</em>', 'aside');
@@ -5572,6 +5723,7 @@ function _sceneButtons() {
 }
 function meetScene(way) {
   const j = char.journey; if (!j || !j.pendingScene) return;
+  offerMilestone('Face a Noteworthy Encounter (journey)', 'Face a Noteworthy Encounter during a journey');
   const sc = j.pendingScene; j.pendingScene = null; saveCharacter();
   if (typeof renderJourney === 'function') renderJourney();
   if (way === 'fight') return playFight();
@@ -5581,6 +5733,7 @@ function meetScene(way) {
 }
 /** One event from the Perilous Area, narrated like any other. */
 async function playPeril() {
+  if (_playDownGuard()) return;
   const j = char.journey; if (!j || !j.active || !(parseInt(j.perilEventsRemaining) > 0)) return renderPlay();
   const before = (j.events || []).length;
   const origAlert = window.alert; window.alert = () => {};
@@ -5591,6 +5744,7 @@ async function playPeril() {
 }
 
 async function playFellowship() {
+  if (_playDownGuard()) return;
   if (typeof isMoria === 'function' && isMoria()) {
     if (_playFightable()) return playOpenScene('mfp');
     playSay('Moria rests are on the Band tab — pick how long you rest there.', 'aside');
@@ -5602,6 +5756,7 @@ async function playFellowship() {
 }
 
 async function playNextAdventure() {
+  if (_playDownGuard()) return;
   const s = sagaState();
   // The button promises "Back to the haven, with a new reason to leave" — so ask for one.
   // Without this the Play tab went on restating the old, already-resolved premise as the
@@ -5616,7 +5771,9 @@ async function playNextAdventure() {
   const newPremise = String(reason).trim();
   if (newPremise) { s.premise = newPremise; _setMoriaObjective(newPremise); }
   s.adventures = (parseInt(s.adventures) || 0) + 1;
+  char.moriaFpRest = '';   // a new Adventuring phase: the next Fellowship Phase may rest again
   if (typeof logTimeline === 'function') logTimeline('saga', `Adventure ${s.adventures} begins${newPremise ? ': ' + newPremise : ''}.`);
+  if (char.patron) offerMilestone('Accept a mission from a patron', null);
   s.step = 'haven';
   char.journey = { active: false };
   saveCharacter();
@@ -6318,6 +6475,18 @@ function firstRunHtml() {
 async function playPickHero(i) {
   loadPregen(i);
   if (typeof sfx === 'function') try { sfx('page'); } catch (e) {}
+  // A hero picked here used to start on table rules though the player was alone. One question:
+  // alone turns on Strider Mode (the solo rules); a table keeps the core rules.
+  const where = await showModal({
+    title: 'How will you play?',
+    message: 'On your own, the app plays the world for you with the solo rules (Strider Mode). At a table, a Loremaster tells the story and the others play their own heroes.',
+    buttons: [
+      { label: 'On my own', value: 'solo' },
+      { label: 'At a table, with a Loremaster', value: 'table' }
+    ]
+  });
+  if (where === 'solo') { setStriderMode(true); saveCharacter(); render(); if (typeof refreshStriderUI === 'function') refreshStriderUI(); }
+  else if (where === 'table') showToast('Join your table from Menu → Play at a table.');
   if (!(char.saga && char.saga.started)) await sagaBegin();
 }
 
@@ -6331,7 +6500,7 @@ const TEACH = {
   fight:   ['i-swords', 'A fight', 'Tap a foe to strike it. Then each foe strikes back. Your stance trades safety for force. At 0 Endurance you fall.'],
   council: ['i-users', 'A council', 'You are winning someone over. Tap a skill to speak. The candles are your time; the tally is how far you have come.'],
   shadow:  ['i-rain', 'Shadow', 'Shadow eats into your Hope (the dark part of the gold ring). When they meet you are Miserable. Rest between adventures washes some away.'],
-  wounded: ['i-drop', 'Wounded', 'A Wound takes days to heal and cracks your portrait. A Healing roll helps. A second Wound, or 0 Endurance, and you are Dying.']
+  wounded: ['i-drop', 'Wounded', 'A Wound takes days to heal and cracks your portrait. A Healing roll helps. A second Wound leaves you Dying; at 0 Endurance you drop unconscious.']
 };
 const TEACH_KEY = 'tor2e-explained';
 function _teachSeen() { try { return (JSON.parse(localStorage.getItem(TEACH_KEY)) || {})[activeCharId] || {}; } catch (e) { return {}; } }
@@ -6374,7 +6543,7 @@ function playWelcomeBack() {
     .slice(-2).map(e => escapeHtml(String(e.text).slice(0, 220)));
   const sit = _playSituation();
   if (s.lastLine) lines.splice(0, lines.length, escapeHtml(s.lastLine));
-  playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${sit.title.replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.`, 'aside');
+  playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.`, 'aside');
   if (typeof openNavGroup === 'function') openNavGroup('play');
   if (typeof renderPlay === 'function') renderPlay();
   return true;
@@ -6544,8 +6713,8 @@ function _playAfterRoll() {
   if (typeof renderPlay === 'function') renderPlay();
 }
 async function playTrayRoll(name) {
+  if (_playDownGuard()) return;
   const r = _rollables().find(x => x.item.name === name); if (!r) return;
-  if (heroDown()) { showToast(heroDying() ? 'You are Dying — only someone else\'s HEALING roll can help now.' : 'You are unconscious — you can do nothing until you come round.'); return; }
   const hope = parseInt(char.hopeCur) || 0;
   const tn = parseInt(char[r.item.attr + 'TN']) || 0;
   const fav = r.s.favoured || r.blessingFav;
@@ -6565,6 +6734,7 @@ async function playTrayRoll(name) {
   _playAfterRoll();
 }
 async function playBandRoll(key) {
+  if (_playDownGuard()) return;
   const d = DISPOSITIONS.find(x => x.key === key); if (!d) return;
   const hope = parseInt(char.hopeCur) || 0, focus = char.band.dispositionFocus === key;
   const gifts = [];
@@ -6590,6 +6760,7 @@ async function playBandRoll(key) {
   _playAfterRoll();
 }
 async function playBandTest(kind) {
+  if (_playDownGuard()) return;
   if (kind === 'endurance') {
     const t = await showModal({ title: 'Band Endurance test', message: 'How bad was the blow? (the Damage Threat)', buttons: [
       ...Object.keys(DAMAGE_THREAT).map(k => ({ label: `${k[0].toUpperCase() + k.slice(1)} (TN ${bandTN() + DAMAGE_THREAT[k]})`, value: k })),
@@ -6616,7 +6787,7 @@ function _sbSkillCard(name, fn, sub) {
   const s = _heroSkill(name), a = _skillAttrOf(name);
   const g = typeof ATTR_GLYPH !== 'undefined' && ATTR_GLYPH[a] ? `<svg class="ic" aria-hidden="true"><use href="#${ATTR_GLYPH[a]}"/></svg>` : '';
   const dots = '◆'.repeat(Math.min(6, s.rating)) + '◇'.repeat(Math.max(0, Math.min(6, 6 - s.rating)));
-  return `<button type="button" class="sb-skill${s.favoured ? ' fav' : ''}" data-bot="scene-act" data-bot-act="${String(fn).replace(/\(.*$/, '')}" data-bot-skill="${escapeHtml(name)}" onclick="${fn}" aria-label="Roll ${escapeHtml(name)}${sub ? ' — ' + escapeHtml(sub) : ''}">
+  return `<button type="button" class="sb-skill${s.favoured ? ' fav' : ''}" data-bot="scene-act" data-bot-act="${String(fn).replace(/\(.*$/, '')}" data-bot-skill="${escapeHtml(name)}" onclick="storyHope('${escapeHtml(name)}').then(() => { ${fn} })" aria-label="Roll ${escapeHtml(name)}${sub ? ' — ' + escapeHtml(sub) : ''}">
       <span class="sb-g">${g}</span><strong>${escapeHtml(name)}</strong><span class="sb-dots" aria-hidden="true">${dots}</span>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</button>`;
 }
 function renderSceneBoard() {

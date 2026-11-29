@@ -1160,15 +1160,17 @@ module.exports = {
       out.tabsResolve = ADVENTURE_STEPS.every(x => !!document.getElementById('panel-' + x.tab));
       // the loop advances and remembers where you are
       out.startsAtHaven = /1 · At a Safe Haven/.test(txt());
-      await advGoTo('journey');
-      out.movesToJourney = char.saga.step === 'journey' && /2 · On the road/.test(txt());
+      // Play drives the steps; the card follows where the saga is (it carries no buttons of its own).
+      char.saga.step = 'journey'; render();
+      out.movesToJourney = /2 · On the road/.test(txt());
+      out.noButtons = !document.querySelector('#adventure-loop button, #adventure-loop [onclick]');
       out.namesJourneySubsystem = /Journey/.test(txt()) && /Marching Test/.test(txt());
-      await advGoTo('location');
+      char.saga.step = 'location'; render();
       out.locationMentionsCouncil = /Council/.test(txt());
-      // a full circuit counts an adventure
-      const before = char.saga.adventures;
-      await advGoTo('home'); await advGoTo('fellowship'); await advGoTo('haven');
-      out.countsAdventure = char.saga.adventures === before + 1;
+      // a journey under way at the haven is the road, as ▶ Play shows it
+      char.saga.step = 'haven'; char.journey = Object.assign(char.journey || {}, { active: true }); render();
+      out.followsPlay = /2 · On the road/.test(txt());
+      char.journey.active = false; render();
       // the key misconception, stated explicitly
       out.combatIsNotAStep = /Combat is not a step/i.test(txt());
       out.glossary = !!hintRow('The adventure loop');
@@ -1177,9 +1179,9 @@ module.exports = {
     });
     checks.push({ ok: loop.fiveSteps && loop.tabsResolve, msg: 'adventure loop has 5 steps, each pointing at a real tab' });
     checks.push({ ok: loop.hiddenBeforeStart, msg: 'adventure loop stays hidden until a saga is begun' });
-    checks.push({ ok: loop.startsAtHaven && loop.movesToJourney, msg: 'the loop advances and remembers the current step' });
+    checks.push({ ok: loop.startsAtHaven && loop.movesToJourney && loop.noButtons, msg: 'the loop shows the current step and carries no buttons of its own (▶ Play drives the story)' });
     checks.push({ ok: loop.namesJourneySubsystem && loop.locationMentionsCouncil, msg: 'each step names the subsystem it uses (Journey, Council)' });
-    checks.push({ ok: loop.countsAdventure, msg: 'a full circuit counts one completed adventure' });
+    checks.push({ ok: loop.followsPlay, msg: 'the loop reads a journey under way at the haven as the road, as ▶ Play does' });
     checks.push({ ok: loop.combatIsNotAStep && loop.glossary, msg: 'the loop states that combat interrupts rather than being a step' });
 
     // ---- Play mode: the app runs the session, no other tab required ----
@@ -1839,6 +1841,12 @@ module.exports = {
       window.showModal = async () => 'rearward';
       await flyYouFools();
       out.rearwardArms = char.flyPending === true && char.stance === 'rearward';
+      // Playtest 4 M11: falling back IS the round's action — no slipping away in the same turn.
+      let sameRound = null;
+      window.showModal = async (o) => { sameRound = (o.buttons || []).some(b => /slip away/i.test(b.label)); return null; };
+      await flyYouFools();
+      out.noSlipSameRound = sameRound === false && char.encounter.turn !== 'hero';
+      char.encounter.round = (parseInt(char.encounter.round) || 1) + 1; char.encounter.turn = 'hero';   // the foes have had their turn
       let slipOffered = false;
       window.showModal = async (o) => {
         slipOffered = (o.buttons || []).some(b => /slip away/i.test(b.label));
@@ -1944,6 +1952,7 @@ module.exports = {
                   msg: 'the Bout of Madness picks a Flaw from buttons and reports the outcome' });
     checks.push({ ok: pt4.disasterStaysVisible, msg: 'a Foolish endeavour\'s Disaster stays on screen' });
     checks.push({ ok: pt4.valourCapped, msg: 'a second Valour rank in one Fellowship Phase is refused' });
+    checks.push({ ok: pt4.noSlipSameRound === true, msg: 'falling back ends your turn, and Slip away waits for the next round' });
     checks.push({ ok: pt4.rearwardArms && pt4.rearwardEscapes,
                   msg: 'the Rearward escape exists and disengages the foes' });
     checks.push({ ok: pt4.volleyApplies, msg: 'Opening Volley doubles the shield Parry against a ranged attack only' });
