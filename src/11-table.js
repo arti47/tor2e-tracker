@@ -631,7 +631,12 @@ function tableJourneyEvent() {
   j.nextEventHex = null;
   const holders = _tblRoleHolders(role);
   const who = holders.length ? holders[0].uid : 'all';
-  const plain = String(ev.effect || '').replace(/<[^>]+>/g, '');
+  // The event's stakes in the app's own words (the raw rule text read "target gains +1 additional
+  // Fatigue"): the role that rolls takes the place of "target".
+  const st = typeof _eventStakes === 'function' ? _eventStakes(ev.effect, false) : { fail: '', ok: '' };
+  const named = t2 => String(t2 || '').replace(/\btarget\b/g, 'the ' + roleLabel);
+  const plain = [st.fail ? `If it fails: ${named(st.fail)}.` : '', st.ok ? `If it goes well: ${named(st.ok)}.` : ''].filter(Boolean).join(' ')
+    || String(ev.effect || '').replace(/<[^>]+>/g, '');
   _tjLog(j, `${ev.name} (${land} land) — the ${roleLabel} rolls ${skill}. +${ev.fatigue} Travel Fatigue. ${plain}`);
   const note = `${ev.name}: the ${roleLabel} rolls ${skill}${j.hardTerrainHexes ? ' (hard ground: roll one die fewer)' : ''}. ${plain}`;
   const ref = Table._ref('calls').push();

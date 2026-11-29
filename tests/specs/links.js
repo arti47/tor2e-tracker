@@ -1097,9 +1097,10 @@ module.exports = {
       window.alert = () => {}; window.alertStyled = async () => {};
       // M14 — a note (the fight's or council's last word) is the latest beat, not hidden under one.
       openNavGroup('play'); playClearFeed(); renderPlay();
-      playSay('First line.'); renderPlay(); playNextBeat();
+      playSay('First line.');            // not yet read, as a fight's last blow often is
       playNote('The fight is won.'); renderPlay();
-      const cur = document.querySelector('#play-body .story-beat');
+      for (let k = 0; k < 6 && document.querySelector('#play-body .story-beat.waiting'); k++) playNextBeat();   // read on, as a player does
+      const cur = document.querySelector('#play-body .story-beat .beat-cur');   // the beat on screen, not the hidden read ones
       out.m14 = !!cur && /The fight is won/.test(cur.textContent);
       // M15 — a place with an apostrophe reads as written.
       char.saga.step = 'journey'; char.journey = { active: true, origin: 'Bree', destination: "Wolf's Tower", totalHexes: 4, currentHex: 1, daysElapsed: 1, events: [] };
