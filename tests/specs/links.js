@@ -789,7 +789,8 @@ module.exports = {
       enc().turn = 'foes';
       await foeAttackHero('k1', 0);
       out.autoHit = rolled === 0 && char.wounded === true && !char.dying;
-      enc().foes[0].acted = false; enc().turn = 'foes';
+      out.endsFight = !(enc().foes || []).length;   // a lone hero struck down: the fight ends with them
+      char.encounter = { active: true, round: 1, turn: 'foes', foes: [Object.assign({}, foe, { acted: false })], weaponIdx: 0, adv: {} }; saveCharacter();
       await foeAttackHero('k1', 0);
       out.secondWoundDying = char.dying === true && heroDying();
       renderPlay();
@@ -803,8 +804,8 @@ module.exports = {
       window._doInlineRoll = realRoll; window._protectionRoll = realProt; window.rollWoundSeverity = realSev; window.alert = realAlert; window.showModal = realModal;
       Object.assign(char, JSON.parse(save)); saveCharacter(); render();
       return out;`);
-    checks.push({ ok: !ko.err && ko.noAttack && ko.noFlee && ko.autoHit && ko.secondWoundDying && ko.dyingChoices && ko.saved && ko.comeRoundOffered && ko.cameRound,
-      msg: `at 0 Endurance the hero is unconscious: cannot attack or flee, a foe hits without a roll (Protection decides the Wound), a second Wound is Dying, HEALING saves them, otherwise they come round at 1 Endurance (${JSON.stringify(ko)})` });
+    checks.push({ ok: !ko.err && ko.noAttack && ko.noFlee && ko.autoHit && ko.endsFight && ko.secondWoundDying && ko.dyingChoices && ko.saved && ko.comeRoundOffered && ko.cameRound,
+      msg: `at 0 Endurance the hero is unconscious: cannot attack or flee, a foe hits without a roll (Protection decides the Wound) and the lone hero's fight ends, a second Wound is Dying, HEALING saves them, otherwise they come round at 1 Endurance (${JSON.stringify(ko)})` });
 
     // RAW: an adversary reads the Feat die the other way round — the Eye is its best (automatic success,
     // a Piercing Blow), the Rune counts 0.
@@ -924,18 +925,25 @@ module.exports = {
       boardAttack(f.id);                                   // not awaited: a refusal would wait for a tap (GOTCHA 47)
       await new Promise(r => setTimeout(r, 2600));
       out.bareStruck = history.length > hist && JSON.parse(document.body.dataset.botRolls).some(r => r.ctx === 'attack' && r.dmg === 1);
-      // 3. a hero knocked down: the foes' turn has a control that moves it on
-      char.endCur = 0; enc().turn = 'foes'; enc().foes.forEach(x => { x.acted = false; }); saveCharacter(); renderBattleBoard();
+      // 3. the foes' turn has a control that moves it on; a lone hero struck down ends the fight
+      //    (owner's ruling 2026-11-29, after Moria's Battle rule p.212) and Play offers the way back
+      char.endCur = 1; char.parry = 0; char.shieldTotal = 0; char.wounded = false; char.dying = false;
+      f.attacks[0].dice = 2; f.attacks[0].dmg = 5; f.attacks[0].inj = 0;          // TN 0: it cannot miss
+      enc().turn = 'foes'; enc().foes.forEach(x => { x.acted = false; }); saveCharacter(); renderBattleBoard();
       const go = document.querySelector('[data-bot="board-go-on"]');
       out.goOn = !!go;
-      const r0 = enc().round;
+      const tl = (char.timeline || []).length;
       if (go) { go.click(); await new Promise(r => setTimeout(r, 2500)); }
-      out.advanced = enc().round > r0;
+      out.down = heroDown();
+      out.ended = !(enc().foes || []).some(x => !x.slain);
+      out.comeRound = _playChoices().some(c => c.fn === 'heroComeRound()');
+      out.told = /fight ends with you/.test(document.getElementById('panel-play').textContent);
+      out.logged = /Fell in the fight/.test(JSON.stringify((char.timeline || []).slice(0, 5)));
       window.confirmStyled = realConfirm; window.alertStyled = realAlert;
       Object.assign(char, JSON.parse(save)); char.encounter = JSON.parse(save).encounter; saveCharacter(); render();
       return out;`);
-    checks.push({ ok: !pb.err && pb.protWeary && pb.ledger && pb.saysBare && pb.bareStruck && pb.goOn && pb.advanced,
-      msg: `play-bots findings stay fixed: Protection is Weary at Endurance <= Load + Fatigue; a weaponless hero strikes bare-handed on the board; a downed hero's fight goes on from the board (${JSON.stringify(pb)})` });
+    checks.push({ ok: !pb.err && pb.protWeary && pb.ledger && pb.saysBare && pb.bareStruck && pb.goOn && pb.down && pb.ended && pb.comeRound && pb.told && pb.logged,
+      msg: `play-bots findings stay fixed: Protection is Weary at Endurance <= Load + Fatigue; a weaponless hero strikes bare-handed on the board; a lone hero struck down ends the fight, and Play offers Come round (${JSON.stringify(pb)})` });
 
     // A Starter Set hero's TNs come from the one derivation, not the sheet's printed 18 − Rating.
     const ss = await safe(`

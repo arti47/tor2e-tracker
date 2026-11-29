@@ -1151,12 +1151,23 @@ async function _encFoeDone(foeId) {
   await _encNewRound();
 }
 async function _encNewRound() {
+  if (await _encHeroFell()) return;
   const e = enc();
   e.round = (parseInt(e.round) || 1) + 1;
   e.turn = heroDown() ? 'foes' : 'hero'; (e.foes || []).forEach(f => { f.acted = false; });
   saveCharacter(); render(); renderEncounter();
   if (typeof showToast === 'function') showToast(heroDown() ? `Round ${e.round} — you lie senseless; the foes act` : `Round ${e.round} — your turn`);
   await _encRoundFellPrompt(e.round);
+}
+/** The lone hero falls: the fight ends with them (the owner's ruling, 2026-11-29, after Moria's
+    Battle rule — a Battle is done when you and your Band are incapacitated, Moria p.212). Before
+    this a hero at 0 Endurance lay on the board while the foes struck every round, and nothing
+    ended it. A local fight only; a shared table fight is the Loremaster's to end. */
+async function _encHeroFell() {
+  if (!encTurnsOn() || !heroDown()) return false;
+  if (!(enc().foes || []).some(f => !f.slain)) return false;
+  await endEncounter({ fell: true });
+  return true;
 }
 /** "I do something else" — a turn spent on anything but an attack (a combat task, a rally…). */
 async function encHeroPass() {
@@ -1197,14 +1208,16 @@ async function _encRoundFellPrompt(round) {
 async function endEncounter(opts) {
   opts = opts || {};
   const e = enc();
-  if (e.foes.length && !opts.fled && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
+  if (e.foes.length && !opts.fled && !opts.fell && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
   // A whole fight used to leave no mark on the Campaign Timeline; record it before it is cleared.
   if (typeof logTimeline === 'function' && e.foes.length) {
     const slain = e.foes.filter(f => f.slain).length;
     const names = e.foes.map(f => f.name).filter(Boolean).join(', ');
-    logTimeline('combat', `${opts.fled ? 'Fled the fight' : 'Fight ended'} after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'} — ${names}${slain ? ` (${slain} slain)` : ''}.`);
+    logTimeline('combat', `${opts.fled ? 'Fled the fight' : opts.fell ? 'Fell in the fight' : 'Fight ended'} after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'} — ${names}${slain ? ` (${slain} slain)` : ''}.`);
   }
-  if (typeof playNote === 'function' && e.foes.length) {
+  if (typeof playNote === 'function' && e.foes.length && opts.fell) {
+    playNote(`<strong>You fall, and the fight ends with you.</strong> ${heroDying() ? 'You are Dying: only a HEALING roll within the hour saves you.' : 'You lie senseless; unless something finishes you, you come round an hour later with 1 Endurance.'} What the foes do now is for the story — ask the Oracle: do they leave you for dead, take you captive, or strip you of your gear?`);
+  } else if (typeof playNote === 'function' && e.foes.length) {
     const slainN = e.foes.filter(f => f.slain).length;
     playNote(`<strong>${opts.fled ? 'You got away — the fight is over' : 'The fight is over'}</strong> after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'}${slainN ? ` — ${slainN} foe${slainN === 1 ? '' : 's'} slain` : ''}. Endurance ${parseInt(char.endCur) || 0}/${parseInt(char.endMax) || 0}.`);
   }
@@ -1705,6 +1718,7 @@ async function foeAttackHero(foeId, attackIdx) {
     }
     _encStash(foeId, line, [], _fightSaid(pill, 'It strikes you as you lie there', said, '', false));
     saveCharacter(); encLogRoll(line); render(); renderEncounter();
+    if (await _encHeroFell()) return;
     await _encFoeDone(foeId);
     return;
   }
@@ -1724,7 +1738,7 @@ async function foeAttackHero(foeId, attackIdx) {
     char.endCur = Math.max(0, (parseInt(char.endCur) || 0) - dmg);
     line += `HIT · −${dmg} End → ${char.endCur}/${char.endMax}`;
     said = [`You lose ${dmg} Endurance — ${char.endCur} left.`];
-    if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> You can do nothing more in this fight.'); }
+    if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> The fight ends with you.'); }
     saveCharacter();
   } else { line += `miss`; said = []; }
   botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, diceN: atkDice, baseDice: parseInt(atk.dice) || 0,
@@ -1746,6 +1760,7 @@ async function foeAttackHero(foeId, attackIdx) {
   _encStash(foeId, line, [], show);
   saveCharacter(); encLogRoll(line);
   render(); renderEncounter();
+  if (await _encHeroFell()) return;
   await _encFoeDone(foeId);
 }
 async function allFoesAttack() {
@@ -3791,7 +3806,7 @@ const REFERENCE = {
   ],
   terms: [
     ['Endurance', 'Your stamina/health pool. Reduced by damage and Load; restored by rest. At 0 you drop Unconscious; with a second Wound as well you are Dying.'],
-    ['Unconscious', 'Endurance has hit 0: you drop unconscious at once. You cannot attack, change stance or flee, and the fight goes on around you — a foe that strikes you hits automatically, and only a Protection test keeps the blow from Wounding you. If you are not Dying you come round an hour later with 1 Endurance.'],
+    ['Unconscious', 'Endurance has hit 0: you drop unconscious at once. You cannot attack, change stance or flee. When you fight alone the fight ends with you, and what the foes do then is for the story (ask the Oracle). With companions it goes on around you — a foe that strikes you hits automatically, and only a Protection test keeps the blow from Wounding you. If you are not Dying you come round an hour later with 1 Endurance.'],
     ['Dying', 'Unconscious (Endurance 0) and Wounded twice — a second Wound, or a Grievous Injury. Only a successful HEALING roll within the hour saves you; then you come round an hour later with 1 Endurance. No rest helps.'],
     ['Hope', 'Spend 1 to add +1d to a roll (doubled to +2d if Inspired). Restored in the Fellowship Phase and from Fellowship points.'],
     ['Shadow / Scars', 'Corruption. Shadow + permanent Scars ≥ Hope → Miserable; reaching that point again can trigger a Bout of Madness.'],
