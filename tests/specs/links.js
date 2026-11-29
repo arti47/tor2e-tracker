@@ -1187,6 +1187,34 @@ module.exports = {
     checks.push({ ok: !p4c.err && p4c.m17 && p4c.m17tier === 2, msg: `playtest 4 M17: a hurt hero offered a deadly fight is told it is still deadly (${JSON.stringify(p4c)})` });
     checks.push({ ok: !p4c.err && p4c.l4, msg: `playtest 4 L4: ending an unstarted session counts it, so the next session has the next number (${JSON.stringify(p4c)})` });
 
+    const p4d = await safe(reset + `
+      const out = {};
+      const oa = window.alert, oas = window.alertStyled, om = window.showModal; window.alert = () => {}; window.alertStyled = async () => {};
+      // H3 — a temporary Advantage or Complication lasts one Clash; a persistent one stays.
+      char.band = char.band || {}; char.band.dispositions = { expertise: 2, manoeuvre: 2, rally: 2, vigilance: 2, war: 3 }; char.band.readiness = 4; char.band.allies = char.band.allies || [];
+      char.battle = Object.assign({}, char.battle || {}, { active: true, foeMight: 1, foeResistance: 9, foeResMax: 9, archfoe: 'none', bandStance: 'balanced', leaderFocus: 'command',
+        advantages: [{ name: 'High ground' }, { name: 'Banner raised', persistent: true }], complications: [{ name: 'Mud' }], log: [] });
+      saveCharacter();
+      try { clashRoll(); } catch (e) { out.h3err = String(e); }
+      out.h3 = char.battle.advantages.length === 1 && char.battle.advantages[0].name === 'Banner raised' && !char.battle.complications.length;
+      char.battle.active = false;
+      // H2 — reloading in the middle of a Fellowship Phase on ▶ Play resumes it; the buttons work.
+      char.fpWizardState = Object.assign(_freshFPState(), { inProgress: true, step: 2, phaseType: 'ordinary' });
+      char.saga.scene = 'fp'; saveCharacter();
+      fpState = null;                           // what a reload leaves in memory
+      openNavGroup('play'); renderPlay();
+      out.h2Resumed = !!fpState && fpState.step === 2 && fpState.phaseType === 'ordinary';
+      let threw = '';
+      try { fpSetPhaseType('yule'); fpPrevStep(); } catch (e) { threw = String(e); }
+      out.h2Works = !threw && !!fpState;
+      out.h2err = threw;
+      try { fpClose(); } catch (e) {}
+      char.saga.scene = null; char.fpWizardState = null; saveCharacter();
+      window.alert = oa; window.alertStyled = oas; window.showModal = om;
+      return out;`);
+    checks.push({ ok: !p4d.err && p4d.h3, msg: `playtest 4 H3: a temporary Battle Advantage/Complication passes after one Clash; a persistent one stays (${JSON.stringify(p4d)})` });
+    checks.push({ ok: !p4d.err && p4d.h2Resumed && p4d.h2Works, msg: `playtest 4 H2: a Fellowship Phase interrupted by a reload resumes on ▶ Play and its buttons work (${JSON.stringify(p4d)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
