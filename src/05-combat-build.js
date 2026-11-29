@@ -181,6 +181,8 @@ function mendWound() {
   char.injuryKind = '';
   char.injuryRested = false;
   char.firstAidUsed = false;
+  char.firstAidDone = false;
+  char.dyingSaveFailed = false;
   if (typeof logTimeline === 'function') logTimeline('status', 'The wound mended');
 }
 /** One First Aid rule for the Dice tab and ▶ Play: a success takes 1 + ✦ days off a Severe
@@ -188,15 +190,21 @@ function mendWound() {
 function applyFirstAidResult(ok, icons) {
   // A Dying hero's HEALING roll is the save itself: a success revives them (they come round an hour
   // later at 1 Endurance); the Wound stays open and mends as before.
+  // Core Rules p.101: a failed HEALING roll cannot be repeated until a day has passed, and a Dying
+  // hero must be saved within about an hour — so a failed save is the hero's last chance gone. A
+  // successful one is this wound's First Aid ("each hero may be administered a successful First Aid
+  // only once").
   if (heroDying()) {
-    if (ok) { char.dying = false; char.endCur = 1; if (typeof logTimeline === 'function') logTimeline('status', 'Saved from dying by a Healing roll'); }
+    if (ok) { char.dying = false; char.endCur = 1; char.firstAidDone = true; if (typeof logTimeline === 'function') logTimeline('status', 'Saved from dying by a Healing roll'); }
+    else char.dyingSaveFailed = true;
     saveCharacter();
     const d = parseInt(char.injuryDays) || 0;
     return { before: d, after: d, mended: false, revived: !!ok, dyingSave: true };
   }
-  char.firstAidUsed = true;   // success or fail, the attempt is spent
+  char.firstAidUsed = true;   // success or fail, the attempt is spent (a failure may be tried again tomorrow)
   const before = parseInt(char.injuryDays) || 0;
   if (!ok) { saveCharacter(); return { before, after: before, mended: false }; }
+  char.firstAidDone = true;   // a successful First Aid is given once per wound (Core Rules p.101)
   const after = Math.max(0, before - Math.max(1, 1 + (icons || 0)));
   if (after <= 0) { mendWound(); saveCharacter(); return { before, after: 0, mended: true }; }
   char.injuryDays = after;
@@ -217,6 +225,14 @@ function rollFirstAid() {
       : kind === 'moderate'
       ? 'A Moderate Injury has no day-count — it closes on its own after a few hours.\n\nTake a Prolonged Rest from the Endurance card and the Wound clears itself.'
       : 'This injury has no day-count to reduce — First Aid shortens a Severe Injury\'s mending time only.\n\nIf the Wound has passed in the fiction, tap "The wound has passed" below to clear it.');
+    return;
+  }
+  if (heroDying() && char.dyingSaveFailed) {
+    alert('The Healing roll to save your hero has already failed.\n\nA failed Healing roll cannot be repeated until a day has passed, and a Dying hero must be saved within about an hour.');
+    return;
+  }
+  if (char.firstAidDone && !heroDying()) {
+    alert('This wound has had its First Aid. A hero may be given a successful First Aid only once — the rest is time.');
     return;
   }
   if (char.firstAidUsed) {
@@ -249,7 +265,7 @@ async function clearWound() {
   char.injuryDays = 0;
   char.injuryKind = '';
   char.injuryRested = false;
-  char.firstAidUsed = false;
+  char.firstAidUsed = false; char.firstAidDone = false;
   saveCharacter();
   render();
   alert('The Wound is closed. You are no longer Wounded.');
@@ -274,7 +290,7 @@ function refreshFirstAidRow() {
   const status = document.getElementById('first-aid-status');
   const resetBtn = document.getElementById('first-aid-reset-btn');
   const clearBtn = document.getElementById('wound-clear-btn');
-  const used = !!char.firstAidUsed;
+  const used = !!char.firstAidUsed || !!char.firstAidDone;
   const canRoll = days > 0 && !used;
   btn.disabled = !canRoll;
   btn.style.opacity = canRoll ? '1' : '0.4';
@@ -1026,6 +1042,7 @@ async function _applyWoundFromFail() {
   char.injuryKind = r.kind;         // severe (day-counted) · moderate (hours) · grievous (dying)
   char.injuryRested = false;        // has a Prolonged Rest happened since this wound?
   char.firstAidUsed = false;        // new injury → First Aid available again
+  char.firstAidDone = false;
   let extra = '';
   // The Grievous result's own printed effect — "Unconscious & Dying (as if Wounded twice)" — was
   // rolled, written into the Injury field, and then applied to nothing: the hero kept full
@@ -2331,13 +2348,14 @@ function bindInputs() {
           char.injury = `${result.label} — ${result.detail}`;
           char.injuryDays = result.days;
           char.firstAidUsed = false;  // new injury → First Aid available
+          char.firstAidDone = false;
           alert(`Wound Severity:\n\n${result.label}\n${result.detail}`);
         }
       }
       // Wounded toggled OFF → clear injury tracking
       if (c === 'wounded' && !char.wounded) {
         char.injuryDays = 0;
-        char.firstAidUsed = false;
+        char.firstAidUsed = false; char.firstAidDone = false; char.dyingSaveFailed = false;
       }
 
       if (typeof journalAuto === 'function') {

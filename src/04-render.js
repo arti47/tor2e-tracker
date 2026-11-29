@@ -804,6 +804,17 @@ async function fpComplete() {
   // A Fellowship Phase is a week or more somewhere safe: every night there lifts a point of
   // Fatigue, so all of it is gone by the end.
   if ((parseInt(char.fatigue) || 0) > 0) { log.push(`✅ Rested: all ${char.fatigue} Fatigue lifted`); char.fatigue = 0; }
+  // The owner's ruling (2026-11-29), from the book's own pieces: a phase is at least a week of rest,
+  // and a Prolonged Rest restores all Endurance (only STRENGTH if Wounded, Core Rules p.71). So the
+  // week passes first (wound days tick, and a wound may mend), then the rest is applied once.
+  { const woundBefore = !!char.wounded;
+    if (typeof advanceDays === 'function') advanceDays(7);
+    if (woundBefore && !char.wounded) log.push('✅ A week passes: the wound has mended');
+    const endMax = parseInt(char.endMax) || 0, endB = parseInt(char.endCur) || 0;
+    const endA = char.wounded ? Math.min(endMax, endB + (parseInt(char.strRating) || 0)) : endMax;
+    char.endCur = endA;
+    if (endA > endB) log.push(`✅ Rested: Endurance ${endB} → ${endA}${char.wounded ? ' (Wounded: STRENGTH only)' : ''}`);
+    if (char.dying && endA > 0) char.dying = false; }
 
   // for...of (not forEach) so awaits in case bodies actually pause the loop —
   // Visiting Treasury prompts the player and needs the answer before continuing.
@@ -3654,7 +3665,7 @@ async function takeProlongedRest(opts) {
   // A Moderate Injury's own printed text is "Uncheck Wounded in a few hours" — a night's sleep
   // is those hours, so do what the app said rather than leaving the player to find the checkbox.
   if (char.wounded && char.injuryKind === 'moderate') {
-    char.wounded = false; char.injury = ''; char.injuryKind = ''; char.firstAidUsed = false;
+    char.wounded = false; char.injury = ''; char.injuryKind = ''; char.firstAidUsed = false; char.firstAidDone = false;
     moderateHealed = true;
   }
   if (char.wounded) char.injuryRested = true;      // a Grievous wound can now be cleared
@@ -4819,12 +4830,11 @@ function _playChoices() {
   // At 0 Endurance nothing else is the right move. Lead with the things that fix it.
   const lead = [];
   if (heroDying()) {
-    lead.push(C('🩹 Save your life — a HEALING roll', 'playFirstAid()', 'Within the hour, or you perish. A success brings you round at 1 Endurance.'));
-    lead.push(C('✝ They do not survive', 'sagaEnd()', 'The tale ends here.'));
+    if (!char.dyingSaveFailed) lead.push(C('🩹 Save your life — a HEALING roll', 'playFirstAid()', 'One roll, within the hour, or you perish. A success brings you round at 1 Endurance.'));
+    lead.push(C('✝ They do not survive', 'sagaEnd()', char.dyingSaveFailed ? 'The Healing roll failed, and there is no time for another.' : 'The tale ends here.'));
   } else if (heroDown()) {
     lead.push(C('⏳ Come round', 'heroComeRound()', 'An hour later you wake with 1 Endurance.'));
-    if (char.wounded) lead.push(C('🩹 Tend the wound', 'playFirstAid()', 'A HEALING roll against your injury.'));
-  } else if (char.wounded) {
+  } else if (char.wounded && !char.firstAidDone) {
     lead.push(C('🩹 Tend the wound', 'playFirstAid()', 'A HEALING roll — a Wound will not rest off.'));
   }
   // Things the rules owe the hero lead too: they lived only inside the Character tab's Edit
@@ -5520,6 +5530,10 @@ async function playSetOutHome() {
 
 /** A HEALING roll against the current injury, run from the Play tab. */
 async function playFirstAid() {
+  if (heroDying() && char.dyingSaveFailed) {
+    playSay('The Healing roll has failed, and there is no time for another. Without help within the hour, your hero dies.', 'aside');
+    return renderPlay();
+  }
   if (heroDying()) {
     const sk = _heroSkill('Healing');
     await storyHope('Healing');
@@ -5527,13 +5541,17 @@ async function playFirstAid() {
     const ok = String(r.outcome).startsWith('SUCCESS');
     applyFirstAidResult(ok, r.icons);
     playSay((ok ? '<strong>You are saved.</strong> An hour later you come round, with 1 Endurance. The Wound is still open.'
-      : '<strong>The care is not enough.</strong> Without a successful HEALING roll within the hour, you perish. Try again, or let the tale end.') + ' ' + _pillText('Healing', r.total, sk.tn, ok));
+      : '<strong>The care is not enough.</strong> A failed Healing roll cannot be tried again in time: without help within the hour, your hero dies.') + ' ' + _pillText('Healing', r.total, sk.tn, ok));
     // The portrait is the only vitals display: redraw it, or it reads "Dying" until a reload.
     renderHud();
     return renderPlay();
   }
   if (!char.wounded) { playSay('You are not Wounded — there is nothing to treat.', 'aside'); return renderPlay(); }
   const days = parseInt(char.injuryDays) || 0;
+  if (char.firstAidDone) {
+    playSay('This wound has had its First Aid — a hero is given a successful First Aid only once. Now it mends with time and rest.', 'aside');
+    return renderPlay();
+  }
   if (days <= 0 || char.firstAidUsed) {
     // Nothing to roll: name the way out instead of a dialog.
     const kind = char.injuryKind || '';

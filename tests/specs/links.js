@@ -1216,6 +1216,54 @@ module.exports = {
     checks.push({ ok: !p4d.err && p4d.h3, msg: `playtest 4 H3: a temporary Battle Advantage/Complication passes after one Clash; a persistent one stays (${JSON.stringify(p4d)})` });
     checks.push({ ok: !p4d.err && p4d.h2Resumed && p4d.h2Works, msg: `playtest 4 H2: a Fellowship Phase interrupted by a reload resumes on ▶ Play and its buttons work (${JSON.stringify(p4d)})` });
 
+    const p4e = await safe(reset + `
+      const out = {};
+      const om = window.showModal, oa = window.alert, oas = window.alertStyled, ocs = window.confirmStyled, ops = window.promptStyled;
+      window.alert = () => {}; window.alertStyled = async () => {}; window.confirmStyled = async () => true; window.promptStyled = async () => '';
+      // M4 — Core Rules p.101: one Healing roll to save a Dying hero; a failure cannot be repeated in time.
+      char.endCur = 0; char.wounded = true; char.dying = true; char.injuryDays = 4; char.injuryKind = 'severe';
+      char.dyingSaveFailed = false; char.firstAidDone = false; char.firstAidUsed = false; saveCharacter();
+      openNavGroup('play');
+      ${stubFeat({ label: '👁', value: 0, special: 'eye' })}
+      const realRand = Math.random; Math.random = () => 0;          // every Success die a 1: the save fails
+      await playFirstAid();
+      const h1 = history.length;
+      await playFirstAid();                                         // a second try: refused, no roll
+      Math.random = realRand;
+      ${unstub}
+      renderPlay();
+      const fns = [...document.querySelectorAll('#play-body [onclick]')].map(b => b.getAttribute('onclick'));
+      out.m4NoRetry = char.dying && history.length === h1 && !fns.includes('playFirstAid()') && fns.includes('sagaEnd()');
+      // …and a successful First Aid is given once per wound; a failed one may be tried the next day.
+      char.endCur = 10; char.dying = false; char.dyingSaveFailed = false; char.wounded = true; char.injuryDays = 6; char.firstAidUsed = false; char.firstAidDone = false; saveCharacter();
+      ${stubFeat({ label: 'ᚱ', value: 10, special: 'rune' })}
+      await playFirstAid();
+      const d1 = char.injuryDays;
+      char.firstAidUsed = false;                                    // a day has passed
+      await playFirstAid();
+      ${unstub}
+      out.m4Once = d1 < 6 && char.injuryDays === d1;
+      // M8 — the owner's ruling: a core Fellowship Phase is a week of rest (Endurance back, the calendar moves on).
+      char.wounded = false; char.injuryDays = 0; char.injury = ''; char.endCur = 3; char.strRating = 5; saveCharacter();
+      journal.clock = { year: 2965, month: SHIRE_MONTHS[3], day: 10, phase: 'Adventuring' };
+      _fpLoad(true); fpState.phaseType = 'ordinary'; fpState.recoveryApplied = true; fpState.selectedUndertakings = [];
+      window.showModal = async () => null;
+      try { await fpComplete(); } catch (e) { out.m8err = String(e); }
+      out.m8End = char.endCur === (parseInt(char.endMax) || 0);
+      out.m8Cal = journal.clock.day === 17;
+      // Wounded: STRENGTH only.
+      char.wounded = true; char.injuryDays = 20; char.injuryKind = 'severe'; char.endCur = 3; saveCharacter();
+      _fpLoad(true); fpState.phaseType = 'ordinary'; fpState.recoveryApplied = true; fpState.selectedUndertakings = [];
+      try { await fpComplete(); } catch (e) { out.m8err2 = String(e); }
+      out.m8Wounded = char.endCur === Math.min(parseInt(char.endMax) || 0, 3 + 5) && char.injuryDays === 13;
+      char.wounded = false; char.injuryDays = 0; char.injury = ''; char.fpWizardState = null;
+      window.showModal = om; window.alert = oa; window.alertStyled = oas; window.confirmStyled = ocs; window.promptStyled = ops;
+      saveCharacter(); render();
+      return out;`);
+    checks.push({ ok: !p4e.err && p4e.m4NoRetry, msg: `playtest 4 M4: a failed Healing roll to save a Dying hero cannot be retried (Core Rules p.101) (${JSON.stringify(p4e)})` });
+    checks.push({ ok: !p4e.err && p4e.m4Once, msg: `playtest 4 M4: a successful First Aid is given once per wound (${JSON.stringify(p4e)})` });
+    checks.push({ ok: !p4e.err && p4e.m8End && p4e.m8Cal && p4e.m8Wounded, msg: `playtest 4 M8: a Fellowship Phase is a week of rest — Endurance restored (STRENGTH only if Wounded), the calendar and wound days move on (${JSON.stringify(p4e)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
