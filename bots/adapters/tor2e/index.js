@@ -147,8 +147,8 @@ async function fightMove(ctx, bot) {
       for (let k = 0; k < 30; k++) { await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 300); const r = await ctx.screen.read("board-round"); if (!r || r.busy !== "true") break; }
       await refereeRolls(ctx, bot, since0);
       const a = await F.app(ctx);
-      bot.mem.downRounds = a.end === "0" ? (bot.mem.downRounds || 0) + 1 : 0;
-      if (bot.mem.downRounds === 4) await ctx.find("note", "The hero has lain senseless for 4 rounds and the fight goes on — nothing on the board ends it", a.dying === "true" ? "Dying" : "Unconscious", bot);
+      // The owner's ruling (2026-11-29, after Moria's Battle rule): a lone hero struck down ends the fight.
+      if (a.end === "0" && Number(a.foes) > 0) await ctx.find("rules", "The lone hero is down and the fight goes on — it should end with them", `${a.foes} foe(s) still standing; ${a.dying === "true" ? "Dying" : "Unconscious"}`, bot);
       return true;
     }
     await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 900);
