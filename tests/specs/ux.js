@@ -1875,6 +1875,7 @@ module.exports = {
       // 10 — Pierce is reachable in the Encounter.
       hero();
       char.weapons = [{ name: 'Bow', dmg: 4, inj: 14, load: 1, prof: 'Bows' }];
+      char.stance = 'rearward'; char.flyPending = false;   // a bow shoots only from Rearward (Core Rules pp.96–97)
       char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter));
       char.encounter.active = true;
       char.encounter.foes = [{ id: 'p1', name: 'Orc', endMax: 30, endCur: 30, parry: 3, armour: 1,
