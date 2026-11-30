@@ -27,6 +27,7 @@ function fakefireRules() {
   return out;
 }
 
+const SOLO = ["solo-strider", "solo-moria"];   // where the mutants are played (fast; both reach fights)
 const MODES = ["solo-strider", "solo-moria", "p2-gm-tabs", "p3-gm-tabs"];
 const isTable = (m) => /gm-tabs$/.test(m);
 const nPlayers = (m) => (m === "p3-gm-tabs" ? 3 : m === "p2-gm-tabs" ? 2 : 1);
@@ -53,7 +54,7 @@ async function refereeRolls(ctx, bot, since) {
   const a = await F.app(ctx);
   let recs = []; try { recs = JSON.parse(a.rolls || "[]"); } catch (_) {}
   for (const r of recs.filter((x) => x.seq > since)) {
-    for (const f of [...ref.roll(r), ...ref.combat(r)]) await ctx.find(f.type, f.message, f.detail, bot);
+    await ref.report(ctx, bot, ref.roll(r)); await ref.report(ctx, bot, ref.combat(r));
     ctx.mem.stats.rolls = (ctx.mem.stats.rolls || 0) + 1;
   }
 }
@@ -148,7 +149,7 @@ async function fightMove(ctx, bot) {
       await refereeRolls(ctx, bot, since0);
       const a = await F.app(ctx);
       // The owner's ruling (2026-11-29, after Moria's Battle rule): a lone hero struck down ends the fight.
-      if (a.end === "0" && Number(a.foes) > 0) await ctx.find("rules", "The lone hero is down and the fight goes on — it should end with them", `${a.foes} foe(s) still standing; ${a.dying === "true" ? "Dying" : "Unconscious"}`, bot);
+      if (a.end === "0") await ctx.verify(bot, "lone-hero-falls", Number(a.foes) > 0 ? [{ type: "rules", message: "The lone hero is down and the fight goes on — it should end with them", detail: `${a.foes} foe(s) still standing; ${a.dying === "true" ? "Dying" : "Unconscious"}` }] : []);
       return true;
     }
     await F.settleScreen(ctx, bot, dialogPolicy(ctx, bot), 900);
@@ -191,6 +192,44 @@ module.exports = {
   modes: MODES,
   quickModes: ["solo-strider", "solo-moria", "p2-gm-tabs"],
   quick: { sessions: 1, scenes: 3, beats: 8 },
+  // The rules inventory (rules.js, written from the rulebook) and planted bugs that prove the
+  // referee catches them: `npx play-bots mutate`. Each mutant breaks one rule in a served file.
+  rules: require("./rules"),
+  mutants: [
+    { id: "favoured-keeps-worst", rule: "feat-favour", file: "src/04-render.js",
+      find: "const chosen = (fav === 'ill') ? featRolls[featRolls.length - 1] : featRolls[0];",
+      replace: "const chosen = (fav === 'fav') ? featRolls[featRolls.length - 1] : featRolls[0];", modes: SOLO },
+    { id: "five-is-an-icon", rule: "success-icons", file: "src/04-render.js",
+      find: "successRolls.push({ value: v, icon: v === 6, wearied: weary && v <= 3 });",
+      replace: "successRolls.push({ value: v, icon: v >= 5, wearied: weary && v <= 3 });", modes: SOLO },
+    // No mutant for miserable-eye or despair: the quick runs never make a hero Miserable or
+    // Despairing, so a planted bug there would be missed for want of the moment, not the check.
+    { id: "foe-feat-not-reversed", rule: "foe-feat", file: "src/04-render.js",
+      find: "const autoWin = foe ? chosen.special === 'eye' : chosen.special === 'rune';",
+      replace: "const autoWin = chosen.special === 'rune';", modes: SOLO },
+    { id: "weary-ignores-load", rule: "weary", file: "src/04-render.js",
+      find: "  return end <= load;",
+      replace: "  return false;", modes: SOLO },
+    { id: "tn-ignores-strider", rule: "attribute-tn", file: "src/01-core.js",
+      find: "const base = (char.striderMode ? 18 : 20) - (parseInt(rating) || 0);",
+      replace: "const base = 20 - (parseInt(rating) || 0);", modes: SOLO },
+    { id: "attack-tn-no-parry", rule: "attack-tn", file: "src/05-combat-build.js",
+      find: "const tn = (parseInt(char.strTN) || 0) + (parseInt(f.parry) || 0);",
+      replace: "const tn = (parseInt(char.strTN) || 0);", modes: SOLO },
+    { id: "attack-damage-plus-one", rule: "attack-damage", file: "src/05-combat-build.js",
+      find: "f.endCur = Math.max(0, (parseInt(f.endCur) || 0) - dmg);",
+      replace: "f.endCur = Math.max(0, (parseInt(f.endCur) || 0) - dmg - 1);", modes: SOLO },
+    // The Parry, not the shield: most ready-made heroes carry no shield, so a shield bug can hide.
+    { id: "foe-tn-no-parry", rule: "foe-attack-tn", file: "src/05-combat-build.js",
+      find: "const tn = (parseInt(char.parry) || 0) + shield + (volley ? shield : 0);",
+      replace: "const tn = shield + (volley ? shield : 0);", modes: SOLO },
+    { id: "forward-gives-no-die", rule: "foe-stance-dice", file: "src/05-combat-build.js",
+      find: "if (char.stance === 'forward') { atkDice += 1; stanceNote += ' · you Forward +1d'; }",
+      replace: "if (char.stance === 'forward') { stanceNote += ' · you Forward +1d'; }", modes: SOLO },
+    { id: "foe-damage-doubled", rule: "foe-damage", file: "src/05-combat-build.js",
+      find: "char.endCur = Math.max(0, (parseInt(char.endCur) || 0) - dmg);",
+      replace: "char.endCur = Math.max(0, (parseInt(char.endCur) || 0) - dmg * 2);", modes: SOLO },
+  ],
   full: { sessions: 3, scenes: 4, beats: 14 },
   modeLabel: (m) => ({ "solo-strider": "Solo — Strider Mode", "solo-moria": "Solo — the Moria campaign", "p2-gm-tabs": "Table — Loremaster + 2 players, a phone each", "p3-gm-tabs": "Table — Loremaster + 3 players, a phone each" }[m] || m),
   seats: (m) => (isTable(m)
@@ -264,7 +303,8 @@ module.exports = {
     if (n(a.fatigue) < 0 || n(a.shadow) < 0) out.push({ message: `A negative pool: Fatigue ${a.fatigue}, Shadow ${a.shadow}` });
     if (a.journey === "true" && (n(a.hex) < 0 || n(a.hex) > n(a.hexes))) out.push({ message: `Journey progress ${a.hex} of ${a.hexes}` });
     if (n(a.end) === 0 && a.dying !== "true" && n(a.endmax) > 0) { /* unconscious, not dying: fine */ }
-    for (const f of ref.tns(a)) out.push(f);
+    // Counted as a check that ran; what it found is reported with the invariants (which know the action).
+    for (const [id, list] of Object.entries(ref.tns(a))) { await ctx.verify(null, id, []); out.push(...list); }
     if (ctx.mode === "solo-strider" && a.strider !== "true" && ctx.stepNo() > 2) out.push({ message: "Strider Mode turned itself off" });
     if (ctx.mode === "solo-moria" && a.moria !== "true" && ctx.stepNo() > 2) out.push({ message: "The Moria campaign turned itself off" });
     return out;

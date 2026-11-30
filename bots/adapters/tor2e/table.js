@@ -39,7 +39,7 @@ async function referee(v, bot, since) {
   const a = await F.app(v);
   let recs = []; try { recs = JSON.parse(a.rolls || "[]"); } catch (_) {}
   for (const r of recs.filter((x) => x.seq > since)) {
-    for (const f of [...ref.roll(r), ...ref.combat(r)]) await v.find(f.type, f.message, f.detail, bot);
+    await ref.report(v, bot, ref.roll(r)); await ref.report(v, bot, ref.combat(r));
     v.mem.stats.rolls = (v.mem.stats.rolls || 0) + 1;
   }
 }
