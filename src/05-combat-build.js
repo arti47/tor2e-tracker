@@ -997,7 +997,7 @@ function _protectionRoll(tn, protDice) {
   // Beornings Furious: Wounded → Protection rolls Favoured (roll 2 Feat dice, keep better)
   const furiousFav = (char.culture === 'Beornings' && char.wounded);
   // Stone-Hard (Dwarves of Durin's Folk) — Protection rolls Favoured unless Miserable
-  const stoneHardFav = hasVirtue('Stone-Hard') && !char.miserable;
+  const stoneHardFav = hasVirtue('Stone-Hard') && !heroIsMiserable();
   // Skin-Coat (Beornings) — +1d Protection if wearing Leather armour or no armour
   const armourIsLight = (parseInt(char.armourProt) || 0) === 0 || char.armourNotes === 'Leather armour';
   const skinCoatBonus = (hasVirtue('Skin-Coat') && armourIsLight) ? 1 : 0;
@@ -1015,7 +1015,7 @@ function _protectionRoll(tn, protDice) {
     dice.push({ value: v, icon: v === 6, wearied });
   }
   const isAutoSuccess = feat.special === 'rune';
-  const isAutoFail = feat.special === 'eye' && char.miserable;
+  const isAutoFail = feat.special === 'eye' && heroIsMiserable();
   // Close-fitting reward: +2 to Protection roll result
   const closeFittingBonus = (
     ((char.armourRewards || []).includes('Close-fitting') ? 2 : 0) +
@@ -1027,7 +1027,7 @@ function _protectionRoll(tn, protDice) {
   else if (isAutoSuccess) outcome = 'SUCCESS (Rune!)';
   else outcome = (total >= tn) ? 'SUCCESS' : 'FAIL';
   botRoll({ kind: 'protection', label: 'Protection', fav: fav ? 'fav' : 'normal', feats: _feats.map(botFace), face: botFace(feat),
-    dice: dice.map(d => d.value), weary: wearyNow, miserable: !!char.miserable, despair: shadowDespairActive(), bonus: closeFittingBonus,
+    dice: dice.map(d => d.value), weary: wearyNow, miserable: heroIsMiserable(), despair: shadowDespairActive(), bonus: closeFittingBonus,
     tn, total, icons: dice.filter(d => d.icon).length, outcome });
   return { feat, dice, total, outcome, isAutoSuccess, isAutoFail, closeFittingBonus, furiousFav, stoneHardFav, skinCoatBonus };
 }
@@ -4123,7 +4123,7 @@ function showRollPreview(el) {
   const attrName = { str: 'Strength', hrt: 'Heart', wit: 'Wits' }[item.attr] || '';
   const tn = parseInt(char[item.attr + 'TN']) || '';
   const fav = s.favoured || r.blessingFav || (item.name === 'Valour' && char.culture === 'Bardings') || (item.name === 'Wisdom' && char.culture === 'Hobbits of the Shire');
-  const conds = [char.weary ? 'Weary: 1–3 on the Success dice count as 0' : '', char.miserable ? 'Miserable: an Eye fails the roll' : ''].filter(Boolean);
+  const conds = [heroIsWeary() ? 'Weary: 1–3 on the Success dice count as 0' : '', heroIsMiserable() ? 'Miserable: an Eye fails the roll' : ''].filter(Boolean);
   let pop = document.getElementById('roll-preview');
   if (!pop) { pop = document.createElement('div'); pop.id = 'roll-preview'; pop.className = 'roll-preview'; pop.setAttribute('role', 'status'); document.body.appendChild(pop); }
   pop.innerHTML = `<strong>${escapeHtml(item.name)}</strong>

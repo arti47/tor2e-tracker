@@ -1196,7 +1196,9 @@ module.exports = {
       char.battle = Object.assign({}, char.battle || {}, { active: true, foeMight: 1, foeResistance: 9, foeResMax: 9, archfoe: 'none', bandStance: 'balanced', leaderFocus: 'command',
         advantages: [{ name: 'High ground' }, { name: 'Banner raised', persistent: true }], complications: [{ name: 'Mud' }], log: [] });
       saveCharacter();
+      ${stubFeat({ label: 'ᚱ', value: 10, special: 'rune' })}
       try { clashRoll(); } catch (e) { out.h3err = String(e); }
+      ${unstub}
       out.h3 = char.battle.advantages.length === 1 && char.battle.advantages[0].name === 'Banner raised' && !char.battle.complications.length;
       char.battle.active = false;
       // H2 — reloading in the middle of a Fellowship Phase on ▶ Play resumes it; the buttons work.
@@ -1263,6 +1265,47 @@ module.exports = {
     checks.push({ ok: !p4e.err && p4e.m4NoRetry, msg: `playtest 4 M4: a failed Healing roll to save a Dying hero cannot be retried (Core Rules p.101) (${JSON.stringify(p4e)})` });
     checks.push({ ok: !p4e.err && p4e.m4Once, msg: `playtest 4 M4: a successful First Aid is given once per wound (${JSON.stringify(p4e)})` });
     checks.push({ ok: !p4e.err && p4e.m8End && p4e.m8Cal && p4e.m8Wounded, msg: `playtest 4 M8: a Fellowship Phase is a week of rest — Endurance restored (STRENGTH only if Wounded), the calendar and wound days move on (${JSON.stringify(p4e)})` });
+
+    // ---- Playtest 5 — High findings ----
+    const p5h = await safe(`
+      ${reset}
+      const out = {};
+      // H1: Escape on the open Menu closes it and makes no new hero.
+      const n0 = loadRoster().list.length; toggleMenu();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      out.h1Menu = !document.getElementById('menu-overlay').classList.contains('show') && loadRoster().list.length === n0;
+      // The Fellowship wizard on step 2 closes on Escape rather than stepping back.
+      openFPWizard(); fpState.step = 2; try { fpRenderStep(); } catch (e) {}
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      out.h1Fp = !document.getElementById('fp-wizard-overlay').classList.contains('show');
+      // The foe list closes on Escape.
+      openBestiary();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      out.h1Best = !document.getElementById('bestiary-overlay').classList.contains('show');
+      // H2: Shadow at or above Hope makes every roll Miserable — an Eye fails.
+      char.miserable = false; char.hopeCur = 2; char.shadow = 3; saveCharacter();
+      ${stubFeat({ value: 0, label: '👁', special: 'eye' })}
+      const r = _doInlineRoll(6, 'normal', 1, 'Awareness');
+      out.h2Inline = r.outcome !== undefined && !String(r.outcome).startsWith('SUCCESS');
+      out.h2Prot = !!_protectionRoll(1, 6).isAutoFail;
+      ${unstub}
+      out.h2Bot = typeof botVitals === 'function' ? botVitals().miserable : null;
+      char.shadow = 0; char.hopeCur = char.hopeMax; saveCharacter();
+      // H3: a Strider on the road is Inspired — a Hope spend is worth two dice.
+      window._storyHopeOff = false; const om = window.showModal; let msg = '';
+      window.showModal = async o => { msg = o.message; return 'hope'; };
+      char.journey = { active: true, totalHexes: 9, currentHex: 2, events: [], roles: {} };
+      const nRoad = await storyHope('Travel');
+      char.journey = { active: false }; char.hopeCur = char.hopeMax;
+      const nHome = await storyHope('Awareness');
+      window.showModal = om; window._storyHopeOff = true; window._storyHopeDice = 0;
+      out.h3 = nRoad === 2 && nHome === 1; out.h3msg = /Strider/.test(msg);
+      saveCharacter(); render();
+      return out;`);
+    checks.push({ ok: !p5h.err && p5h.h1Menu, msg: `playtest 5 H1: Escape on the open menu closes it and makes no new hero (${JSON.stringify(p5h)})` });
+    checks.push({ ok: !p5h.err && p5h.h1Fp && p5h.h1Best, msg: `playtest 5 H1: Escape closes the Fellowship wizard (not Back) and the foe list (${JSON.stringify(p5h)})` });
+    checks.push({ ok: !p5h.err && p5h.h2Inline && p5h.h2Prot && p5h.h2Bot === true, msg: `playtest 5 H2: Shadow at or above Hope makes the hero Miserable on every roll — an Eye fails (${JSON.stringify(p5h)})` });
+    checks.push({ ok: !p5h.err && p5h.h3, msg: `playtest 5 H3: a Strider on the road is Inspired, so a Hope spend gives +2d (${JSON.stringify(p5h)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

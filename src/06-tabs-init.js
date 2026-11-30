@@ -589,7 +589,7 @@ function refreshBraveButton() {
   const btn = document.getElementById('brave-btn');
   if (!btn) return;
   const hasVirtue = Array.isArray(char.virtuesList) && char.virtuesList.some(v => v.name === 'Brave at a Pinch');
-  const conditionMet = !!(char.weary || char.miserable || char.wounded);
+  const conditionMet = !!(heroIsWeary() || heroIsMiserable() || char.wounded);
   const visible = hasVirtue && conditionMet;
   btn.style.display = visible ? 'block' : 'none';
   if (!visible && diceState.inspiredSource === 'Brave at a Pinch') {
@@ -859,7 +859,7 @@ function quickRoll(item, s) {
   diceState.firstAid = !!item.firstAid;
   diceState.lastAttackProf = item.isProf ? item.name : (diceState.lastAttackProf || '');
   diceState.weary = typeof heroIsWeary === 'function' ? heroIsWeary() : !!char.weary;
-  diceState.miserable = !!char.miserable;
+  diceState.miserable = heroIsMiserable();
 
   // Update UI
   document.querySelectorAll('#success-count .seg-btn').forEach(x => {
@@ -987,6 +987,9 @@ function rollDice(skillLabel) {
     window._blankRollWarned = true;
     alertStyled('Your hero has no <strong>Culture</strong> yet, so their Strength / Heart / Wits are still placeholders — this roll is being scored against a default Target Number and doesn’t mean anything.<br><br>Build a hero on the <strong>Build</strong> tab (or load a ready-made one from ☰ Menu → ✨ Pre-generated Heroes) and your rolls will use their real numbers.<br><br><span style="opacity:.8">Rolling anyway — this notice won’t show again.</span>', '⚠️ No hero built yet');
   }
+  // A hero who is Weary or Miserable by the rule is so for a roll set up by hand too.
+  if (heroIsWeary()) { diceState.weary = true; document.getElementById('weary-tog')?.classList.add('active'); }
+  if (heroIsMiserable()) { diceState.miserable = true; document.getElementById('miser-tog')?.classList.add('active'); }
   // Despair (Core Rules p.137): at Shadow + Scars = Max Hope every roll is Ill-Favoured.
   // Ensure the source is present even for manual Dice-tab rolls (quickRoll already sets it).
   if (shadowDespairActive()) {
@@ -2144,6 +2147,23 @@ function maybeBackupNudge() {
   } catch (e) { return false; }
 }
 
+// The control that closes a sheet and does nothing else: a handler that is only a close/cancel call
+// (closeRoster(), cancelApplyReward(), hoardClose(), toggleMenu()) or only hides the overlay. Never a
+// row whose handler also does something ("New blank hero" is newCharacter();toggleMenu(), and the
+// Fellowship wizard's Back carries class "close") — Escape once made a new hero from the open menu.
+// A visible one wins. With loose=true and no pure closer, fall back to a visible button.close.
+function overlayCloser(ov, loose) {
+  const btns = [...ov.querySelectorAll('button')];
+  const seen = b => !!(b.offsetParent || b.getClientRects().length);
+  const pure = b => {
+    const h = (b.getAttribute('onclick') || '').trim();
+    return /^(\w*(close|Close|cancel|Cancel)\w*|toggleMenu)\(\)\s*;?$/.test(h)
+      || /^document\.getElementById\(['"][\w-]+['"]\)\.classList\.remove\(['"]show['"]\)\s*;?$/.test(h);
+  };
+  return btns.find(b => pure(b) && seen(b)) || btns.find(pure)
+    || (loose ? btns.find(b => b.classList.contains('close') && seen(b)) : null) || null;
+}
+
 function initA11y() {
   const activeTab = document.querySelector('.tab.active');
   if (activeTab) activeTab.setAttribute('aria-current', 'page');
@@ -2192,7 +2212,7 @@ function initA11y() {
     if (e.key === 'Escape') {
       // Click a close/cancel control so its cleanup runs (e.g. table-mode's timer). If none, leave it
       // (don't force-hide a styled modal whose promise is still pending).
-      const closeBtn = ov.querySelector('.close, [onclick*="close"], [onclick*="toggleMenu"]');
+      const closeBtn = overlayCloser(ov, true);
       if (closeBtn) { e.preventDefault(); closeBtn.click(); }
     } else if (e.key === 'Tab') {
       const f = focusables(ov); if (!f.length) return;
@@ -2209,7 +2229,7 @@ function initA11y() {
     if (['styled-modal-overlay', 'table-mode-overlay', 'fp-wizard-overlay', 'map-overlay'].includes(ov.id)) return;
     // Only a control that does nothing but close — never a row whose handler also closes (a hero
     // row in Your heroes switches hero, then closes).
-    const closeBtn = ov.querySelector('button.close') || [...ov.querySelectorAll('button')].find(b => /^\s*(close\w*|toggleMenu)\(\)\s*;?\s*$/.test(b.getAttribute('onclick') || ''));
+    const closeBtn = overlayCloser(ov, true);
     if (closeBtn) closeBtn.click();
   });
 }

@@ -1134,7 +1134,7 @@ function rollSkillEndeavourAttempt(skillName) {
   let fav = s.favoured ? 'fav' : 'normal';
   const r = _doInlineRoll(successDice, fav, actualTn, `${skillName} · Skill Endeavour`);
   let success = r.outcome.startsWith('SUCCESS');
-  if (char.miserable && r.featSpecial === 'eye') success = false;
+  if (heroIsMiserable() && r.featSpecial === 'eye') success = false;
 
   e.attemptsUsed += 1;
   const contributed = success ? (1 + r.icons) : 0;
@@ -1406,7 +1406,7 @@ function rollCouncilIntro(skillName) {
   let fav = s.favoured ? 'fav' : 'normal';
   const r = _doInlineRoll(successDice, fav, actualTn, `${skillName} · Council introduction`);
   let success = r.outcome.startsWith('SUCCESS');
-  if (char.miserable && r.featSpecial === 'eye') success = false;
+  if (heroIsMiserable() && r.featSpecial === 'eye') success = false;
 
   c.introRolled = true;
   c.timeLimit = success ? (4 + r.icons) : 3;
@@ -1439,7 +1439,7 @@ function rollCouncilAttempt(skillName) {
   let fav = s.favoured ? 'fav' : 'normal';
   const r = _doInlineRoll(successDice, fav, actualTn, `${skillName} · Council`);
   let success = r.outcome.startsWith('SUCCESS');
-  if (char.miserable && r.featSpecial === 'eye') success = false;
+  if (heroIsMiserable() && r.featSpecial === 'eye') success = false;
 
   c.attemptsUsed += 1;
   const contributed = success ? (1 + r.icons) : 0;
@@ -1547,12 +1547,12 @@ function _doInlineRoll(successDice, fav, tn, label, opts) {
   // An Eye counts as 0 on the Feat die; it is an automatic failure only for a Miserable hero —
   // exactly as on the Dice tab. Every other roll (Play, Journey, Council, Endeavour, attacks)
   // used to fail outright on any Eye, however many Success dice came up.
-  else if (!foe && chosen.special === 'eye' && char.miserable) outcome = 'FAIL (Eye)';
+  else if (!foe && chosen.special === 'eye' && heroIsMiserable()) outcome = 'FAIL (Eye)';
   else if (total >= tn) outcome = 'SUCCESS';
   else outcome = 'FAIL';
   const res = { featValue: chosen.value, featSpecial: chosen.special, featLabel: chosen.label, total, icons, outcome, weary };
   botRoll({ kind: foe ? 'foe' : 'hero', label: label || '', fav, feats: featRolls.map(botFace), face: botFace(chosen),
-    dice: successRolls.map(x => x.value), weary, miserable: !!char.miserable, despair: !foe && shadowDespairActive(), tn, total, icons, outcome });
+    dice: successRolls.map(x => x.value), weary, miserable: !foe && heroIsMiserable(), despair: !foe && shadowDespairActive(), tn, total, icons, outcome });
   if (!foe) _soloEyeFromRoll(res);
   // One record of every roll: rolls made on Play, the Journey, the Council and the Endeavour
   // go into the Dice tab's history too (they used to leave no trace there).
@@ -1576,15 +1576,19 @@ async function storyHope(what) {
   if (window._storyHopeOff) return 0;                                 // the harness (GOTCHA 47)
   if (typeof tableActive === 'function' && tableActive()) return 0;   // a table sheet has its own rolls
   const hope = parseInt(char.hopeCur) || 0; if (hope <= 0) return 0;
-  const insp = !!(typeof diceState !== 'undefined' && diceState.inspired), n = insp ? 2 : 1;
+  // Strider Mode's own feature: "Inspired on all Skill rolls while journeying" — every story roll on
+  // the road is a skill roll, so a Hope spend there is worth two dice (the Dice tab already did this).
+  const roadInsp = !!(char.striderMode && char.journey && char.journey.active);
+  const spent = !!(typeof diceState !== 'undefined' && diceState.inspired);
+  const insp = spent || roadInsp, n = insp ? 2 : 1;
   const v = await showModal({
     title: `Roll ${what}`,
-    message: `Spend 1 Hope for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
+    message: `Spend 1 Hope for +${n} ${n === 1 ? 'die' : 'dice'}${roadInsp && !spent ? ' (a Strider is Inspired on the road)' : insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
     buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no' }]
   });
   if (v !== 'hope') return 0;
   adj('hopeCur', -1);
-  if (insp) { diceState.inspired = false; diceState.inspiredSource = ''; }
+  if (spent && !roadInsp) { diceState.inspired = false; diceState.inspiredSource = ''; }
   window._storyHopeDice = n;
   return n;
 }
@@ -1908,7 +1912,7 @@ async function rollJourneyEvent() {
   const dice = Math.max(0, sk.rating - (pend.hard ? 1 : 0));
   const r = _doInlineRoll(dice, sk.favoured ? 'fav' : 'normal', sk.tn, `${pend.skill} · ${pend.eventName || 'Journey event'}`);
   let ok = String(r.outcome).startsWith('SUCCESS');
-  if (char.miserable && r.featSpecial === 'eye') ok = false;
+  if (heroIsMiserable() && r.featSpecial === 'eye') ok = false;
   const effect = JOURNEY_EVENT_ROLL_EFFECT[pend.eventKey];
   let applied = '';
   if (effect) applied = (ok ? effect.apply(j) : (effect.onFail ? effect.onFail(j) : '')) || '';
@@ -1989,14 +1993,11 @@ async function rollMarchingTest() {
   const s = char.skills['Travel'] || { rating: 0, favoured: false };
   const tn = parseInt(char.hrtTN) || 14;
   let fav = s.favoured ? 'fav' : 'normal';
-  if (char.miserable) {
-    // Miserable doesn't ill-fav, but does cause Eye = auto-fail (handled in _doInlineRoll? no — let me handle it here)
-  }
   const r = _doInlineRoll(_heroSkill('Travel').rating, fav, tn, 'Travel · Marching Test');
   // Miserable: an Eye result becomes auto-fail (matches main dice roller)
   let success = r.outcome.startsWith('SUCCESS');
-  if (char.miserable && r.featSpecial === 'eye') success = false;
-  applyMarchingTestResult(success, r.icons, `Feat ${r.featLabel}, total ${r.total ?? '★'}, ${r.icons} ✦, vs Heart TN ${tn}${char.miserable ? ' (Miserable)' : ''}`);
+  if (heroIsMiserable() && r.featSpecial === 'eye') success = false;
+  applyMarchingTestResult(success, r.icons, `Feat ${r.featLabel}, total ${r.total ?? '★'}, ${r.icons} ✦, vs Heart TN ${tn}${heroIsMiserable() ? ' (Miserable)' : ''}`);
 }
 
 /** The Marching Test's arithmetic, shared by the hero's own journey and the table journey
@@ -2074,6 +2075,13 @@ function _skillBonusDice(name) {
 }
 /** Weary is a state the rules impose, not a choice: Endurance at or below Load (Fatigue counts
     as Load) makes a hero Weary whether or not the toggle is set. */
+// Miserable, the same way: the toggle, or Shadow (+ Scars) at or above current Hope — the rule the
+// portrait and the glossary state. Every roll reads this, never char.miserable alone.
+function heroIsMiserable() {
+  if (char.miserable) return true;
+  const shadowT = (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0);
+  return char.hopeMax > 0 && shadowT >= (parseInt(char.hopeCur) || 0);
+}
 function heroIsWeary() {
   if (char.weary) return true;
   const end = parseInt(char.endCur) || 0, load = (parseInt(char.load) || 0) + (parseInt(char.fatigue) || 0);
@@ -2652,7 +2660,7 @@ function bandRoll(successDice, fav, tn, opts) {
   let feat = _rollFeatBand(fav);
   if (opts.kinglyWard && feat.special === 'eye') feat = _rollFeatBand(fav);  // Kingly Gift ward: re-roll one 👁
   const weary = (opts.weary !== undefined) ? opts.weary : bandWeary();
-  const miserable = (opts.miserable !== undefined) ? opts.miserable : !!char.miserable;
+  const miserable = (opts.miserable !== undefined) ? opts.miserable : heroIsMiserable();
   const dice = [];
   for (let i = 0; i < successDice; i++) {
     const v = Math.floor(Math.random() * 6) + 1;
@@ -3528,7 +3536,7 @@ async function arriveAtDestination() {
   const fav = s.favoured ? 'fav' : 'normal';
   const r = _doInlineRoll(_heroSkill('Travel').rating, fav, tn, 'Travel · Arrival');
   let success = r.outcome.startsWith('SUCCESS');
-  if (char.miserable && r.featSpecial === 'eye') success = false;
+  if (heroIsMiserable() && r.featSpecial === 'eye') success = false;
   if (success) {
     const reduce = 1 + r.icons;
     const applied = Math.min(totalFat, reduce);
@@ -4040,7 +4048,7 @@ async function confirmAddMagicalItem() {
     const wisdomTN = parseInt(char.witTN) || 14;
     if (await confirmStyled(`⚠ TAINTED HOARD\n\nGreed Shadow gain for ${type}: +${greedAmt} Shadow.\n\nMake a WISDOM Shadow Test now to reduce? Success reduces by 1+icons.`, undefined, {yes:'Take the Greed test'})) {
       const r = _doInlineRoll(wisdomRating, 'normal', wisdomTN, 'Wisdom · Greed (Shadow Test)');
-      const success = r.outcome.startsWith('SUCCESS') && !(char.miserable && r.featSpecial === 'eye');
+      const success = r.outcome.startsWith('SUCCESS') && !(heroIsMiserable() && r.featSpecial === 'eye');
       const reduction = success ? Math.min(greedAmt, 1 + r.icons) : 0;
       const netGain = greedAmt - reduction;
       const before = parseInt(char.shadow) || 0;
@@ -5213,7 +5221,7 @@ async function playTravel() {
   await storyHope('Travel');
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Travel · Marching Test');
   let ok = String(r.outcome).startsWith('SUCCESS');
-  if (char.miserable && r.featSpecial === 'eye') ok = false;
+  if (heroIsMiserable() && r.featSpecial === 'eye') ok = false;
   // Advance through the Journey tab's own Marching Test rule rather than a second,
   // incompatible one. Play used to move 2 hexes a press while a Marching Test moved
   // 3 + icons, so the same journey was two different lengths depending which tab you
@@ -6112,10 +6120,8 @@ function _hudConditions() {
   if (end <= 0 && char.culture) t.push({ k: 'dying', label: char.dying ? 'Dying' : 'Unconscious', set: true });
   if (char.wounded) t.push({ k: 'wounded', label: 'Wounded', set: true });
   const autoWeary = end <= (parseInt(char.load) || 0) + (parseInt(char.fatigue) || 0);
-  const shadowT = (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0);
-  const autoMiser = char.hopeMax > 0 && shadowT >= (parseInt(char.hopeCur) || 0);
   if (char.weary || autoWeary) t.push({ k: 'weary', label: 'Weary', set: !!char.weary });
-  if (char.miserable || autoMiser) t.push({ k: 'miserable', label: 'Miserable', set: !!char.miserable });
+  if (heroIsMiserable()) t.push({ k: 'miserable', label: 'Miserable', set: !!char.miserable });
   return t;
 }
 /** Round 5: a change slides the bar from where it was and floats the difference up off it. */
@@ -6310,8 +6316,8 @@ function _playConditionBanner() {
   if (dying) notes.push('<strong>You are Dying.</strong> Unconscious at 0 Endurance and Wounded twice. Only a successful HEALING roll within the hour saves you — then you come round an hour later with 1 Endurance. No rest helps.');
   else if (down) notes.push('<strong>You are unconscious.</strong> Endurance has hit 0: you cannot act, fight or flee. Unless something finishes you, you come round an hour later with 1 Endurance.');
   if (char.wounded && !dying) notes.push('<strong>You are Wounded.</strong> A Wound does not heal with an ordinary rest — it needs treatment and time. A second Wound leaves you Dying.');
-  if (!down && char.miserable) notes.push('<strong>You are Miserable.</strong> Shadow has caught up with you: an 👁 on the Feat die now fails the roll automatically.');
-  if (!down && !char.miserable && char.weary) notes.push('<strong>You are Weary.</strong> Success dice showing 1–3 count as nothing until you rest.');
+  if (!down && heroIsMiserable()) notes.push('<strong>You are Miserable.</strong> Shadow has caught up with you: an 👁 on the Feat die now fails the roll automatically.');
+  if (!down && !heroIsMiserable() && heroIsWeary()) notes.push('<strong>You are Weary.</strong> Success dice showing 1–3 count as nothing until you rest.');
   if (!notes.length) return '';
   return `<div class="card callout danger">
     <h3 class="card-title"${dying ? ' data-hint="Dying"' : down ? ' data-hint="Unconscious"' : ''}>${dying ? 'You are Dying' : down ? 'You are unconscious' : 'Take care'}</h3>

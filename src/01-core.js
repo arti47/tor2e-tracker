@@ -1915,7 +1915,7 @@ function botVitals() {
   const n = v => parseInt(v) || 0;
   return { end: n(char.endCur), endMax: n(char.endMax), hope: n(char.hopeCur), hopeMax: n(char.hopeMax),
     shadow: n(char.shadow), scars: n(char.scars), fatigue: n(char.fatigue), load: n(char.load),
-    wearyFlag: !!char.weary, miserable: !!char.miserable, wounded: !!char.wounded };
+    wearyFlag: !!char.weary, miserable: typeof heroIsMiserable === 'function' ? heroIsMiserable() : !!char.miserable, wounded: !!char.wounded };
 }
 function botRoll(rec) {
   try {
