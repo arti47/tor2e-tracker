@@ -1461,6 +1461,73 @@ module.exports = {
     checks.push({ ok: !p5l.err && !p5l.err2 && p5l.stairs && p5l.lmName && p5l.songs && p5l.ent, msg: `playtest 5 low: "austere stairs", the Loremaster's name, songs in the share link, no &#39; in the combat log (${JSON.stringify(p5l)})` });
     checks.push({ ok: !p5l.err && !p5l.err2 && p5l.orcDice && p5l.fpAsk, msg: `playtest 5 low: an orc-band is rolled for the dwarves on the mission; a Fellowship Phase mid-adventure asks first (${JSON.stringify(p5l)})` });
 
+    // ---- Rulebook answers, round 3 (2026-11-30) ----
+    const r3 = await safe(`
+      ${reset}
+      const out = {};
+      const oa = window.alert, oas = window.alertStyled, om = window.showModal, ocs = window.confirmStyled, ost = window.showToast;
+      window.alert = () => {}; window.alertStyled = async () => {}; window.showToast = () => {};
+      try {
+      // Core Rules p.113: −1d only when the event is IN a hard-terrain hex.
+      const P = n => { const h = mapFindPlace(n)[0]; return [h[1], h[2]]; };
+      const R = HexMap.route([P('Bree'), P('Rivendell')]);
+      const soft = R.path.findIndex((rc, i) => i > 0 && !HexMap.terr(rc[0], rc[1]).hard);
+      const hard = R.path.findIndex((rc, i) => i > 0 && HexMap.terr(rc[0], rc[1]).hard);
+      const j0 = { totalHexes: R.hexes, hardTerrainHexes: R.hard, route: R.path };
+      out.routeHard = R.hard > 0 && soft > 0 && hard > 0 && journeyHexHard(j0, soft) === false && journeyHexHard(j0, hard) === true;
+      out.noRoute = journeyHexHard({ totalHexes: 9, hardTerrainHexes: 0 }, 3) === false && journeyHexHard({ totalHexes: 9, hardTerrainHexes: 9 }, 3) === true && journeyHexHard({ totalHexes: 9, hardTerrainHexes: 2 }, 3) === null;
+      char.journey = { active: true, origin: 'Bree', destination: 'Rivendell', totalHexes: R.hexes, hardTerrainHexes: R.hard, route: R.path, currentHex: soft, nextEventHex: soft, season: 'Spring', region: 'Wild', events: [], roles: {}, travelFatigue: 0, daysElapsed: 0 };
+      let tries = 0; do { char.journey.pendingEventRoll = null; char.journey.pendingScene = null; char.journey.nextEventHex = soft; resolveJourneyEvent(false); tries++; } while (!char.journey.pendingEventRoll && tries < 40);
+      out.eventSoft = !!char.journey.pendingEventRoll && char.journey.pendingEventRoll.hard === false;
+      char.journey = { active: false };
+      // A Bout of Madness always leaves a Flaw: no "skip", and an unanswered bout stays owed.
+      let btns = []; window.showModal = async o => { btns = (o.buttons || []).map(b => b.label); return null; };
+      char.shadowPath = 'Lure of Secrets'; char.flaws = ''; char.retired = false; char._boutPrompted = false; char.boutDue = false;
+      char.hopeCur = 2; char.scars = 0; char.shadow = parseInt(char.hopeMax) || 10; saveCharacter();
+      await checkAutoTriggers(); await new Promise(r => setTimeout(r, 250));
+      out.boutNoSkip = btns.length > 0 && !btns.some(b => /skip/i.test(b));
+      out.boutOwed = (parseInt(char.shadow) || 0) === (parseInt(char.hopeMax) || 10) && char.boutDue === true && !char.flaws;
+      char.shadow = 0; char.boutDue = false; char._boutPrompted = false; char.hopeCur = char.hopeMax; window.showModal = om;
+      // Core Rules pp.96–97: a bow shoots only from Rearward once the lines have met.
+      char.weapons = [{ name: 'Bow', prof: 'Bows', dmg: 3, inj: 14, load: 2 }]; char.profs = Object.assign({}, char.profs, { Bows: 2 });
+      char.encounter = { active: true, round: 1, foes: [], weaponIdx: 0, adv: {} };
+      _pushFoe(allBestiary().find(b => b.name === 'Orc Soldier')); const fid = enc().foes[0].id;
+      let rolled = 0; const odr = window._doInlineRoll; window._doInlineRoll = (...a) => { rolled++; return odr(...a); };
+      window.confirmStyled = async () => false;
+      char.stance = 'forward'; await heroAttackFoe(fid); const fwd = rolled;
+      char.stance = 'rearward'; char.flyPending = false; await heroAttackFoe(fid); const rear = rolled;
+      window._doInlineRoll = odr;
+      out.bow = fwd === 0 && rear === 1;
+      // Core Rules p.97: up to three human-sized foes engage one hero; a troll takes a large slot.
+      char.stance = 'open';
+      char.encounter = { active: true, round: 1, foes: [], weaponIdx: 0, adv: {} };
+      for (let i = 0; i < 5; i++) _pushFoe(allBestiary().find(b => b.name === 'Orc Soldier'));
+      encDeriveEngaged();
+      const eng = () => enc().foes.filter(f => f.engaged && !f.slain).length, wait = () => enc().foes.filter(f => f.waiting).length;
+      out.cap = eng() === 3 && wait() === 2 && _encFoesToAct().length === 3;
+      enc().foes[0].endCur = 0; enc().foes[0].slain = true; enc().foes[0].engaged = false; encDeriveEngaged();
+      out.stepIn = eng() === 3 && wait() === 1;
+      const troll = allBestiary().find(b => /troll/i.test(b.name));
+      char.encounter = { active: true, round: 1, foes: [], weaponIdx: 0, adv: {} };
+      _pushFoe(troll); for (let i = 0; i < 3; i++) _pushFoe(allBestiary().find(b => b.name === 'Orc Soldier'));
+      encDeriveEngaged(); out.troll = eng() === 2 && wait() === 2;
+      char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} }; char.engagedFoes = 0;
+      // Moria solo: Fellowship 3 + Balin's +1, restored on the way out.
+      char.moriaMode = false; char._moriaPrev = null; char.fellowshipRating = 1; char.virtuesList = [];
+      window.confirmStyled = async () => true;
+      await toggleMoriaMode(); out.moriaFr = char.fellowshipRating;
+      await toggleMoriaMode(); out.moriaFrBack = char.fellowshipRating;
+      } catch (e) { out.err2 = String(e && e.stack || e); }
+      window.alert = oa; window.alertStyled = oas; window.showModal = om; window.confirmStyled = ocs; window.showToast = ost;
+      char.moriaMode = false; saveCharacter(); render();
+      return out;`);
+    const r3ok = k => !r3.err && !r3.err2 && r3[k];
+    checks.push({ ok: r3ok('routeHard') && r3ok('noRoute') && r3ok('eventSoft'), msg: `rulebook round 3: an event loses a die only in a hard-terrain hex (Core Rules p.113) (${JSON.stringify(r3)})` });
+    checks.push({ ok: r3ok('boutNoSkip') && r3ok('boutOwed'), msg: `rulebook round 3: a Bout of Madness always leaves a Flaw — no skip; unanswered, it stays owed (${JSON.stringify(r3)})` });
+    checks.push({ ok: r3ok('bow'), msg: `rulebook round 3: a bow shoots only from Rearward (Core Rules pp.96–97) (${JSON.stringify(r3)})` });
+    checks.push({ ok: r3ok('cap') && r3ok('stepIn') && r3ok('troll'), msg: `rulebook round 3: three foes (two large) engage one hero; the rest wait and step in (Core Rules p.97) (${JSON.stringify(r3)})` });
+    checks.push({ ok: !r3.err && !r3.err2 && r3.moriaFr === 4 && r3.moriaFrBack === 1, msg: `rulebook round 3: Moria solo Fellowship is 3 + Balin's bonus, restored on the way out (${JSON.stringify(r3)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

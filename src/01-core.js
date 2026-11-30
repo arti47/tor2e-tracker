@@ -433,11 +433,17 @@ async function toggleMoriaMode() {
       char.hopeMax = (parseInt(char.hopeMax) || 0) + 5;
       char.hopeCur = (parseInt(char.hopeCur) || 0) + 5;
     }
-    if ((parseInt(char.fellowshipRating) || 0) < 3) char.fellowshipRating = 3;
+    // Moria solo: "you have a Fellowship score equal to 3 plus any additional bonuses from Virtues,
+    // Cultural Blessings, and your Patron" — 3 + Balin's +1 (+1 more with Three is Company). It
+    // used to stop at 3, though the dialog promised "+1 from Balin". Restored on the way out.
+    const frBefore = parseInt(char.fellowshipRating) || 0;
+    const balinFp = ((typeof PATRONS !== 'undefined' && PATRONS['Balin, son of Fundin']) || {}).fpBonus || 0;
+    const virtueFp = (typeof hasVirtue === 'function' && hasVirtue('Three is Company')) ? 1 : 0;
+    char.fellowshipRating = 3 + virtueFp + balinFp;
     // The dialog promises Balin as Patron and the First Hall as Safe Haven. Deliver both —
     // stashing whatever was there so disabling the mode puts the hero back as they were.
     if (char._moriaPrev === undefined || char._moriaPrev === null) {
-      char._moriaPrev = { patron: char.patron || '', safeHaven: char.safeHaven || '', huntRegion: char.huntRegion || '' };
+      char._moriaPrev = { patron: char.patron || '', safeHaven: char.safeHaven || '', huntRegion: char.huntRegion || '', fr: frBefore };
     }
     char.patron = 'Balin, son of Fundin';   // the table's own key — 'Balin' matched nothing
     char.safeHaven = 'Moria — First Hall';
@@ -458,6 +464,7 @@ async function toggleMoriaMode() {
       if (char.patron === 'Balin, son of Fundin' || char.patron === 'Balin') char.patron = prev.patron || '';
       if (char.safeHaven === 'Moria — First Hall') char.safeHaven = prev.safeHaven || '';
       if (char.huntRegion === 'dark') char.huntRegion = prev.huntRegion || 'wild';
+      if (prev.fr !== undefined) char.fellowshipRating = prev.fr;
       char._moriaPrev = null;
     } else if (char.huntRegion === 'dark') {
       char.huntRegion = 'wild';

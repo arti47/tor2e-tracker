@@ -248,11 +248,14 @@ async function checkAutoTriggers() {
           message: escapeHtml(msg).replace(/\n/g, '<br>') +
             `<br>Shadow Path: <strong>${escapeHtml(path)}</strong> (${ownedFlaws.length}/4 Flaws acquired).` +
             '<br><br>Which Flaw does this bout leave you with?',
+          // Every bout leaves a Flaw (the owner's rulebook answer, 2026-11-30: a bout of madness
+          // acquires a Flaw and clears the Shadow). There used to be a "Skip — just clear the
+          // Shadow" button: the strictly better outcome, as a plain choice.
           buttons: available.map(f => ({ label: f, value: f }))
-            .concat([{ label: 'Skip — just clear the Shadow', value: null,
-                       style: 'background:var(--btn-secondary-bg);color:white;border:none;border-radius:var(--r-sm);padding:10px;font-size:var(--fs-md);cursor:pointer' }])
         });
-        if (picked && !flawsField.includes(picked)) {
+        // Not answered (the dialog went away): the bout is still owed, Shadow untouched.
+        if (!picked) return;
+        if (!flawsField.includes(picked)) {
           taken = picked;
           char.flaws = char.flaws ? (char.flaws + '\n' + picked) : picked;
         }
@@ -1865,7 +1868,7 @@ function renderJourneyEventRoll() {
     `<div style="font-size:var(--fs-xs);font-weight:600;color:var(--red-dark);margin-bottom:4px">▶ ${escapeHtml(pend.eventName)} — roll ${escapeHtml(pend.skill)}</div>` +
     `<p class="hint" style="text-align:left;margin:0 0 6px;font-size:var(--fs-xs);line-height:1.4">` +
     `${escapeHtml(pend.skill)} ${'◆'.repeat(sk.rating)}${'◇'.repeat(Math.max(0, 6 - sk.rating))} vs TN ${sk.tn}` +
-    `${sk.favoured ? ' · ★ Favoured' : ''}${pend.hard ? ' · hard terrain −1d' : ''}` +
+    `${sk.favoured ? ' · ★ Favoured' : ''}${pend.hard ? ' · hard terrain −1d' : pend.hard === null ? ' · −1d if the ground is rough here' : ''}` +
     `${effect ? `<br>On a success: <strong>${escapeHtml(effect.label)}</strong>` : ''}` +
     `${effect && effect.onFail ? `<br>On a failure, the app applies the event's cost for you.` : ''}</p>` +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">` +
@@ -1933,11 +1936,35 @@ const JOURNEY_EVENT_ROLL_EFFECT = {
                      } }
 };
 
+/** Is the hex an event strikes in rough ground? Core Rules p.113: "If the event takes place in a
+    hex suggesting a hard terrain, the Player-hero making the roll loses (1d)" — the event's own hex,
+    not the whole journey (every event used to lose a die if any hex of the road was rough). With a
+    map route the hex is known; with only a count of rough hexes it is known only when none or all
+    are rough, otherwise null (the player is asked at the roll). */
+function journeyHexHard(j, hex) {
+  if (!j || (parseInt(j.hardTerrainHexes) || 0) <= 0) return false;
+  if (Array.isArray(j.route) && j.route.length > 1 && typeof HexMap !== 'undefined') {
+    const i = Math.max(1, Math.min(j.route.length - 1, parseInt(hex) || 1));
+    const rc = j.route[i];
+    try { return !!HexMap.terr(rc[0], rc[1]).hard; } catch (e) { /* fall through */ }
+  }
+  if ((parseInt(j.hardTerrainHexes) || 0) >= (parseInt(j.totalHexes) || 0)) return true;
+  return null;
+}
+
 async function rollJourneyEvent() {
   const j = char.journey;
   const pend = j && j.pendingEventRoll;
   if (!pend || !pend.skill) return;
   const sk = _heroSkill(pend.skill);
+  // Rough ground with no map route behind it: only the player knows whether this stretch is it.
+  if (pend.hard === null) {
+    pend.hard = window._storyHopeOff ? false : (await showModal({
+      title: `Roll ${pend.skill}`,
+      message: 'Is the ground rough where this happens — hard terrain? There the roll loses a die (Core Rules: only an event in a hard-terrain hex).',
+      buttons: [{ label: 'Rough ground (−1d)', value: 'hard' }, { label: 'Not rough here', value: 'no' }]
+    })) === 'hard';
+  }
   const dice = Math.max(0, sk.rating - (pend.hard ? 1 : 0));
   const r = _doInlineRoll(dice, sk.favoured ? 'fav' : 'normal', sk.tn, `${pend.skill} · ${pend.eventName || 'Journey event'}`);
   let ok = String(r.outcome).startsWith('SUCCESS');
@@ -3395,7 +3422,7 @@ function journeyEventCard(e) {
   if (!v) return `<div class="jev-legacy">${e && e.text || ''}</div>`;
   const chips = [];
   if (v.noteworthy) chips.push('<span class="jev-chip warn">Noteworthy encounter — play it out as a scene</span>');
-  else if (v.skill) chips.push(`<span class="jev-chip">Roll ${escapeHtml(v.skill)}${v.hard ? ' (−1d, rough ground)' : ''}</span>`);
+  else if (v.skill) chips.push(`<span class="jev-chip">Roll ${escapeHtml(v.skill)}${v.hard ? ' (−1d, rough ground)' : v.hard === null ? ' (−1d if rough ground)' : ''}</span>`);
   if (v.fatigue) chips.push(`<span class="jev-chip">+${v.fatigue} Travel Fatigue</span>`);
   const st = v.stakes || {};
   return `<div class="jev${v.peril ? ' peril' : ''}">
@@ -3550,7 +3577,9 @@ function resolveJourneyEvent(isPeril) {
 
   j.travelFatigue += event.fatigue;
 
-  const terrainHint = j.hardTerrainHexes > 0 ? ' (hard terrain hex: −1d)' : '';
+  const evHex = isPeril ? j.currentHex : j.nextEventHex;
+  const evHard = journeyHexHard(j, evHex);
+  const terrainHint = evHard ? ' (hard terrain hex: −1d)' : '';
   let playerHint, rollClause;
   if (solo) {
     // Strider Mode: the skill comes from the Event Detail table. No roles.
@@ -3579,7 +3608,7 @@ function resolveJourneyEvent(isPeril) {
     day: j.daysElapsed,
     hex: isPeril ? j.currentHex : j.nextEventHex,
     ev: { name: String(event.name).replace(/\s*[👁ᚱ]\s*$/u, ''), key: event.key, peril: !!isPeril, fatigue: event.fatigue,
-          skill: noteworthy ? null : (targetSkill || null), hard: j.hardTerrainHexes > 0, noteworthy,
+          skill: noteworthy ? null : (targetSkill || null), hard: evHard, noteworthy,
           detail: detailRec ? (noteworthy ? detailRec.event : `${detailRec.event} — ${detailRec.outcome}`) : '',
           chamber: chamberRec ? { appr: chamberRec.appr, type: chamberRec.type, cond: chamberRec.cond, chal: chamberRec.chal } : null,
           stakes: _eventStakes(event.effect, solo), feat: featSym, land: region },
@@ -3595,7 +3624,7 @@ function resolveJourneyEvent(isPeril) {
   // skill in place, and the journey log was the one place that asked and then offered nothing.
   const mine = solo || !!(j.roles && j.roles[roleKey]);
   j.pendingEventRoll = (targetSkill && mine && !noteworthy)
-    ? { skill: targetSkill, eventKey: event.key, eventName: event.name, hard: j.hardTerrainHexes > 0 }
+    ? { skill: targetSkill, eventKey: event.key, eventName: event.name, hard: evHard }
     : null;
   // A Noteworthy Encounter is played out as a scene — fight, council or endeavour. It used to arm
   // nothing and print the parent event's "If it fails", with no roll anywhere to fail.

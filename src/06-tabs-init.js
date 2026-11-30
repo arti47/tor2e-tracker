@@ -827,7 +827,10 @@ function quickRoll(item, s) {
 
   // Auto-apply stance modifier ONLY when rolling a Combat Proficiency (attack roll)
   if (item.isProf && char.stance) {
-    if (char.stance === 'forward') {
+    if (item.name === 'Bows' && ['forward', 'open', 'defensive'].includes(char.stance)) {
+      // Core Rules pp.96–97: only Rearward allows ranged attacks once close combat has begun.
+      stanceNote = ' [Bows shoot only from Rearward — this roll is outside the rules]';
+    } else if (char.stance === 'forward') {
       rating += 1;
       stanceNote = ' [Fwd +1d]';
     } else if (char.stance === 'defensive') {

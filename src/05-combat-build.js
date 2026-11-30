@@ -1140,7 +1140,26 @@ function enc() {
 function getFoe(id) { return enc().foes.find(f => f.id === id); }
 function encEngagedFoes() { return enc().foes.filter(f => f.engaged && !f.slain); }
 function ensureEncounterActive() { const e = enc(); if (!e.active) { e.active = true; e.round = 1; if (typeof tableIsGm === 'function' && tableIsGm()) tableNewFight(); } }
-function encDeriveEngaged() { const e = enc(); if (e.active) char.engagedFoes = encEngagedFoes().length; }
+function encDeriveEngaged() { const e = enc(); if (e.active) { encEngageCap(); char.engagedFoes = encEngagedFoes().length; } }
+/** Core Rules p.97: "player heroes can be engaged in close combat by up to three human sized
+    creatures or two large creatures (such as trolls)". In a local fight (one hero) foes beyond
+    that wait (`waiting`: not engaged, not attacking) and step in as engaged foes fall; ten orcs
+    used to strike one hero in the same round. A troll takes a large slot (1.5 of 3). A foe that
+    was disengaged by an escape (engaged false, not waiting) is never pulled back in. */
+const ENGAGE_SLOTS = 3;
+function _foeSlots(f) { return ((typeof foeKind === 'function' && foeKind(f) === 'troll') || /troll/i.test(String(f && f.name || ''))) ? 1.5 : 1; }
+function encEngageCap() {
+  const e = enc();
+  if (!e || !e.active || typeof encTurnsOn !== 'function' || !encTurnsOn()) return;
+  let left = ENGAGE_SLOTS;
+  (e.foes || []).forEach(f => {
+    if (f.slain) { f.waiting = false; return; }
+    if (!f.engaged && !f.waiting) return;
+    const s = _foeSlots(f);
+    if (s <= left + 1e-9) { if (!f.engaged) f.acted = true; f.engaged = true; f.waiting = false; left -= s; }
+    else { f.engaged = false; f.waiting = true; }
+  });
+}
 function _newFoeId() { return 'f' + Date.now() + Math.floor(Math.random() * 1000); }
 function _equippedWeapons() { return (char.weapons || []).map((w, i) => ({ ...w, idx: i, prof: _weaponProf(w) })).filter(w => (parseInt(w.dmg) || 0) > 0); }
 // Equipped weapons don't always store `prof` (picked weapons historically didn't). Derive it from
@@ -1180,6 +1199,7 @@ async function _encNewRound() {
   if (await _encHeroFell()) return;
   const e = enc();
   e.round = (parseInt(e.round) || 1) + 1;
+  encEngageCap();   // a foe that was waiting steps in where one fell
   e.turn = heroDown() ? 'foes' : 'hero'; (e.foes || []).forEach(f => { f.acted = false; });
   saveCharacter(); render(); renderEncounter();
   if (typeof showToast === 'function') showToast(heroDown() ? `Round ${e.round} — you lie senseless; the foes act` : `Round ${e.round} — your turn`);
@@ -1612,6 +1632,17 @@ async function heroAttackFoe(foeId, opts) {
   const a = e.adv;
   let dice = profRating, note = [];
   const isRanged = prof === 'Bows' || /bow/i.test(w.name);
+  // Core Rules pp.96–97: Forward, Open and Defensive are close-combat stances; "the Rearward stance
+  // is the only one which allows a Player-hero to make Ranged attacks after the opening volleys"
+  // (Strider Mode's Skirmish is its solo ranged stance). The board used to let a bow shoot from any.
+  if (isRanged && char.stance !== 'rearward' && char.stance !== 'skirmish') {
+    const stName = (char.stance || 'open').replace(/^./, m => m.toUpperCase());
+    const ok = await confirmStyled(
+      `<strong>${escapeHtml(w.name)}</strong> is a ranged weapon. Once the lines have met, only the <strong>Rearward</strong> stance lets a hero shoot — <strong>${escapeHtml(stName)}</strong> is a close-combat stance.<br><br>Fall back to <strong>Rearward</strong> stance, or attack with a close-combat weapon instead.`,
+      '⚠️ No shooting from here', { yes: 'Switch to Rearward stance', no: 'Stay here' });
+    if (ok) { char.stance = 'rearward'; saveCharacter(); render(); if (typeof renderEncounter === 'function') renderEncounter(); }
+    return;
+  }
   if (char.stance === 'forward') { dice += 1; note.push('Fwd +1d'); }
   else if (char.stance === 'defensive') { const foes = encEngagedFoes().length; dice = Math.max(0, dice - foes); if (foes) note.push(`Def −${foes}d`); }
   // RAW: from Rearward (and Strider's Skirmish) a melee weapon cannot attack at all. This used to
@@ -1935,7 +1966,7 @@ function _renderFoeCard(f, canGm = true, lead = true, turn = null) {
     <div class="foe-head">
       ${typeof foeSilhouette === 'function' ? `<span class="foe-medal" aria-hidden="true">${foeSilhouette(f, 'foe-medal-sil')}</span>` : ''}
       <div class="foe-title"><strong>${escapeHtml(f.name)}</strong>
-        ${slain ? '<span class="result-tag tag-fail">SLAIN</span>' : (f.wounded ? '<span class="result-tag" style="background:var(--btn-warn-bg);color:white">WOUNDED</span>' : '')}
+        ${slain ? '<span class="result-tag tag-fail">SLAIN</span>' : f.waiting ? '<span class="result-tag">Waiting — no room to close in</span>' : (f.wounded ? '<span class="result-tag" style="background:var(--btn-warn-bg);color:white">WOUNDED</span>' : '')}
         <small>${escapeHtml(f.source || '')}</small></div>
       ${canGm ? `<button class="foe-tool" onclick="toggleFoeEdit('${f.id}')" title="Edit stats" aria-label="Edit ${escapeHtml(f.name)}">✎</button>
       <button class="foe-tool" onclick="removeFoe('${f.id}')" title="Remove" aria-label="Remove ${escapeHtml(f.name)}">×</button>` : ''}
@@ -4223,12 +4254,13 @@ function renderBattleBoard() {
   const foes = (e.foes || []).map(f => {
     const said = String(_encShows[f.id] || _encResults[f.id] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const word = (said.match(/\b(Slain!|Hit|Miss|It hits you|It misses you|Wounded)\b/) || [])[0] || '';
-    const acting = turn === 'foes' && !f.slain && !f.acted;
-    return `<button type="button" class="bb-foe${f.slain ? ' slain' : ''}${acting ? ' acting' : ''}${f.wounded ? ' wounded' : ''}" data-bot="board-foe" data-bot-id="${f.id}" data-bot-name="${escapeHtml(f.name)}" data-bot-end="${parseInt(f.endCur) || 0}" data-bot-endmax="${parseInt(f.endMax) || 0}" data-bot-slain="${!!f.slain}" ${mine && !f.slain ? `onclick="boardAttack('${f.id}')"` : 'disabled'}
+    const acting = turn === 'foes' && !f.slain && !f.acted && f.engaged !== false;
+    return `<button type="button" class="bb-foe${f.slain ? ' slain' : ''}${f.waiting ? ' waiting' : ''}${acting ? ' acting' : ''}${f.wounded ? ' wounded' : ''}" data-bot="board-foe" data-bot-id="${f.id}" data-bot-name="${escapeHtml(f.name)}" data-bot-end="${parseInt(f.endCur) || 0}" data-bot-endmax="${parseInt(f.endMax) || 0}" data-bot-slain="${!!f.slain}" ${mine && !f.slain ? `onclick="boardAttack('${f.id}')"` : 'disabled'}
         aria-label="${f.slain ? escapeHtml(f.name) + ' — slain' : (mine ? 'Attack ' : '') + escapeHtml(f.name) + ` — Endurance ${f.endCur} of ${f.endMax}`}">
         <span class="bb-sil">${typeof foeSilhouette === 'function' ? foeSilhouette(f, 'bb-fs') : ''}</span>
         <strong>${escapeHtml(f.name)}</strong>
         ${typeof notchBar === 'function' ? notchBar(f.endCur, f.endMax, 'nb-end', 'Endurance') : ''}
+        ${f.waiting && !f.slain ? '<span class="bb-word">Waits its turn to close in</span>' : ''}
         ${word ? `<span class="bb-word ${/Hit|Slain|Wounded/.test(word) && !/you/.test(word) ? 'good' : /you/.test(word) && /hits/.test(word) ? 'bad' : ''}">${word}</span>` : ''}
       </button>`;
   }).join('');
