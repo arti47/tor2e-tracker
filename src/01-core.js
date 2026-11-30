@@ -1523,7 +1523,9 @@ function rollChamber() {
 /** The Moria Random Orc-Band table, rolled: a leader on the Feat die, then one member result
     per Success die. `n` defaults to the heroes in play (your living allies, at least 1). */
 function rollOrcBandData(n) {
-  const livingBand = (char.band && Array.isArray(char.band.allies)) ? char.band.allies.filter(a => !a.outOfAction).length : 0;
+  // The dwarves on this mission, not the whole Band at home (one Success die per hero in play).
+  const pool = (typeof missionAllies === 'function' && char.band && Array.isArray(char.band.allies)) ? missionAllies() : ((char.band && char.band.allies) || []);
+  const livingBand = pool.filter(a => !a.outOfAction).length;
   n = (n && n > 0) ? n : Math.max(1, livingBand);
   const leader = ORC_BAND_LEADER[_chamberKey()];
   const tally = {};

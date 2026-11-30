@@ -1437,6 +1437,30 @@ module.exports = {
       return { opened, saga };`);
     checks.push({ ok: !p5t.err && p5t.opened && !p5t.saga, msg: `playtest 5 M16: choosing "At a table" at first run opens joining a table, not a solo saga prompt (${JSON.stringify(p5t)})` });
 
+    const p5l = await safe(`
+      ${reset}
+      const out = {};
+      const oc = window.confirmStyled, oas = window.alertStyled;
+      try {
+      out.stairs = !/\\ban austere stairs\\b|\\ba austere stairs/i.test(chamberLine({ appr: 'Austere', type: 'Stairs', cond: 'Blocked', chal: 'Lore' })) && /^You come to austere stairs/.test(chamberLine({ appr: 'Austere', type: 'Stairs', cond: 'Blocked', chal: 'Lore' }));
+      const oil = Sync.isLoremaster, nm = char.name; Sync.isLoremaster = () => true; char.name = '';
+      out.lmName = _tblMyName() === 'The Loremaster'; Sync.isLoremaster = oil; char.name = nm;
+      char.songs = [{ type: 'Lay', title: 'The Lay of the Greyflood Ford', lyrics: 'long words', used: true }];
+      const d = characterDelta(char); out.songs = Array.isArray(d.songs) && d.songs[0].title === 'The Lay of the Greyflood Ford' && !d.songs[0].lyrics;
+      char.songs = [];
+      encLogRoll('Balin&#39;s Axe at <strong>Orc</strong>'); out.ent = !/&#39;/.test(history[0].outcome) && /Balin's Axe/.test(history[0].outcome);
+      const band0 = char.band; char.band = Object.assign({}, band0, { allies: [1,2,3,4,5,6].map(i => ({ id: 'a' + i, name: 'D' + i })) }); char.mission = { active: true, roster: ['a1', 'a2'] };
+      out.orcDice = rollOrcBandData().n === 2;
+      char.mission = { active: false }; char.band = band0;
+      let asked = false; window.confirmStyled = async () => { asked = true; return false; };
+      sagaState().step = 'location'; await vitalsFellowship(); out.fpAsk = asked;
+      } catch (e) { out.err2 = String(e && e.stack || e); }
+      window.confirmStyled = oc; window.alertStyled = oas;
+      saveCharacter(); render();
+      return out;`);
+    checks.push({ ok: !p5l.err && !p5l.err2 && p5l.stairs && p5l.lmName && p5l.songs && p5l.ent, msg: `playtest 5 low: "austere stairs", the Loremaster's name, songs in the share link, no &#39; in the combat log (${JSON.stringify(p5l)})` });
+    checks.push({ ok: !p5l.err && !p5l.err2 && p5l.orcDice && p5l.fpAsk, msg: `playtest 5 low: an orc-band is rolled for the dwarves on the mission; a Fellowship Phase mid-adventure asks first (${JSON.stringify(p5l)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

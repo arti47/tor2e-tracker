@@ -7,6 +7,8 @@ async function device(browser, baseUrl, db, uid, errors, viewport) {
   if (db) await db.attach(context, uid);
   else await context.route(/firebasejs/, r => r.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
   await context.addInitScript(() => { try { localStorage.setItem('tor2e-tutorial', JSON.stringify({ offered: true })); sessionStorage.setItem('tor2e-splashed', '1'); } catch (e) {} });
+  // A roll from the sheet asks about Hope first (playtest 5 M14); specs never wait on it (GOTCHA 47).
+  await context.addInitScript(() => { window._storyHopeOff = true; });
   await context.route('**/sw.js', r => r.abort());
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(uid + ': ' + e));

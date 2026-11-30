@@ -81,7 +81,8 @@ const Table = {
   }
 };
 const _TS = () => (typeof firebase !== 'undefined' && firebase.database && firebase.database.ServerValue) ? firebase.database.ServerValue.TIMESTAMP : Date.now();
-function _tblMyName() { return heroLabel(char); }
+// The Loremaster plays no hero: their name on every phone is their role, never "Unnamed hero".
+function _tblMyName() { return (typeof Sync !== 'undefined' && Sync.isLoremaster && Sync.isLoremaster() && !String(char.name || '').trim()) ? 'The Loremaster' : heroLabel(char); }
 
 // Re-render whatever table surface is on screen.
 function tableRefresh() {

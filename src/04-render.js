@@ -572,7 +572,7 @@ function fpRenderStep2() {
       : (hr.halved
           ? `+½ HEART (${Math.ceil(heart / 2)} of ${heart}) — <em>Kings of Men weakness: Rangers recover only half Heart in an ordinary Fellowship Phase</em>`
           : `+HEART (${heart}) — capped at Max Hope`)}<br>
-    Current: ${curHope} / ${maxHope} → will become <strong>${Math.min(maxHope, curHope + hopeAmt)}</strong> (+${hopeAmt})
+    ${fpState.recoveryApplied ? 'Already applied this phase.' : `Current: ${curHope} / ${maxHope} → will become <strong>${Math.min(maxHope, curHope + hopeAmt)}</strong> (+${hopeAmt})`}
   `;
 
   const yuleDiv = document.getElementById('fp-yule-extras');
@@ -1074,7 +1074,7 @@ function renderSkillEndeavour() {
       const opts = document.getElementById('se-end-options');
       const won = e.successesScored >= e.resistance;
       if (won) {
-        msg.innerHTML = `🎉 <strong>SUCCESS</strong> — accumulated ${e.successesScored} successes (Resistance ${e.resistance}). Task completed.`;
+        msg.innerHTML = `🎉 <strong>Done</strong> — ${e.successesScored} successes against a Resistance of ${e.resistance}. The task is complete.`;
         opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="success" onclick="finalizeSkillEndeavour('success')" style="width:100%;background:var(--success-text)">Close Endeavour (Success)</button>`;
       } else {
         if (e.riskLevel === 'foolish') {
@@ -1355,7 +1355,7 @@ function renderCouncil() {
       const msg = document.getElementById('c-end-message');
       const opts = document.getElementById('c-end-options');
       if (won) {
-        msg.innerHTML = `🎉 <strong>SUCCESS</strong> — Company accumulated ${c.successesScored} successes (Resistance ${c.resistance}). Goal achieved.`;
+        msg.innerHTML = `🎉 <strong>Won over</strong> — ${c.successesScored} successes against a Resistance of ${c.resistance}. You get what you asked for.`;
         opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeCouncil" data-bot-outcome="success" onclick="finalizeCouncil('success')" style="width:100%;background:var(--success-text)">Close Council (Success)</button>`;
       } else {
         msg.innerHTML = `⏳ Time limit reached. ${c.successesScored} / ${c.resistance} successes. Choose outcome:`;
@@ -1504,7 +1504,8 @@ function finalizeCouncil(outcome) {
   char.council.outcome = outcome;
   char.council.active = false;  // mark inactive but keep state visible until reset
   if (typeof logTimeline === 'function') logTimeline('council', `Council — ${char.council.topic || 'a matter of some weight'}: ${outcome}.`);
-  if (typeof playNote === 'function') playNote(`<strong>The council ends</strong> — ${escapeHtml(char.council.topic || 'a matter of some weight')}: ${escapeHtml(String(outcome))}.`);
+  const _said = { success: 'you won them over', failure: 'they refused', woe: 'you got your way, at a price' }[outcome] || String(outcome);
+  if (typeof playNote === 'function') playNote(`<strong>The council ends</strong> — ${escapeHtml(char.council.topic || 'a matter of some weight')}: ${escapeHtml(_said)}.`);
   // Persist a summary to the council history.
   if (!Array.isArray(char.councilHistory)) char.councilHistory = [];
   char.councilHistory.push({
@@ -2208,10 +2209,10 @@ async function beginBattle() {
   const r = bandRoll(hs.rating, hs.favoured ? 'fav' : 'normal', hs.tn, { weary: !!char.weary });
   if (r.outcome.startsWith('SUCCESS')) {
     b.advantages.push({ name: 'Upper Hand', persistent: r.feat.special === 'rune' });
-    battleLog(`Get-in-Position BATTLE — <span class="result-tag tag-success">${r.outcome}</span> → ${r.feat.special === 'rune' ? 'persistent' : 'temporary'} Advantage <em>Upper Hand</em>`);
+    battleLog(`Get-in-Position BATTLE — <span class="result-tag tag-success">${outcomeWords(r.outcome)}</span> → ${r.feat.special === 'rune' ? 'persistent' : 'temporary'} Advantage <em>Upper Hand</em>`);
   } else {
     b.complications.push({ name: 'Caught Off Guard', persistent: r.feat.special === 'eye' });
-    battleLog(`Get-in-Position BATTLE — <span class="result-tag tag-fail">${r.outcome}</span> → ${r.feat.special === 'eye' ? 'persistent' : 'temporary'} Complication <em>Caught Off Guard</em>`);
+    battleLog(`Get-in-Position BATTLE — <span class="result-tag tag-fail">${outcomeWords(r.outcome)}</span> → ${r.feat.special === 'eye' ? 'persistent' : 'temporary'} Complication <em>Caught Off Guard</em>`);
   }
   document.getElementById('b-clash-result').style.display = 'none';
   saveCharacter(); render();
@@ -2784,7 +2785,7 @@ function _applyInjuryFromFail(r) {
   } else {
     const res = _worsenInjury(a);
     if (res === 'dead') { extra = `<br><strong style="color:var(--red)">${escapeHtml(a.name)} is slain! (out of action)</strong>`; shadowGain = 2; shadowReason = `${escapeHtml(a.name)} lost`; }
-    else { extra = `<br><strong style="color:var(--red-dark)">${escapeHtml(a.name)} suffers a ${res.toUpperCase()} injury</strong>`; if (res === 'severe' || res === 'grievous') { shadowGain = 1; shadowReason = `${escapeHtml(a.name)} ${res}`; } }
+    else { extra = `<br><strong style="color:var(--red-dark)">${escapeHtml(a.name)} suffers a ${res} injury</strong>`; if (res === 'severe' || res === 'grievous') { shadowGain = 1; shadowReason = `${escapeHtml(a.name)} ${res}`; } }
   }
   if (shadowGain > 0) extra += gainBandShadow(shadowGain, shadowReason); else saveCharacter();
   return extra;
@@ -3410,14 +3411,15 @@ function journeyEventCard(e) {
 function chamberLine(c) {
   const lc = w => String(w || '').replace(/^\w/, m => m.toLowerCase());
   const appr = /^Elven$/.test(c.appr) ? c.appr : lc(c.appr);
-  const art = /^[aeiou]/i.test(appr) ? 'an' : 'a';
+  const plural = /[^s]s$/i.test(String(c.type || ''));   // "Stairs": no article ("an austere stairs")
+  const art = plural ? '' : /^[aeiou]/i.test(appr) ? 'an' : 'a';
   const chal = String(c.chal || '');
   const test = /^None/i.test(chal) ? `Nothing here tests you${/\((.*)\)/.test(chal) ? ' — ' + lc(chal.match(/\((.*)\)/)[1]) : ''}.`
     : /^Combat$/i.test(chal) ? 'It means a fight.'
     : /hope/i.test(chal) ? 'Something here lifts your heart — a token of hope.'
     : `It will test your ${chal}.`;
   // The whole room type in lower case: "guard Post or Armoury" read like a typo.
-  return `You come to ${art} ${appr} ${String(c.type || '').toLowerCase()}, ${lc(c.cond)}. ${test}`;
+  return `You come to ${art ? art + ' ' : ''}${appr} ${String(c.type || '').toLowerCase()}, ${lc(c.cond)}. ${test}`;
 }
 /** The same event as one plain line, for the Chronicle. */
 function journeyEventPlain(e) {
@@ -4292,7 +4294,7 @@ async function flyYouFools() {
     if (typeof encTurnsOn === 'function' && encTurnsOn() && enc().active && encTurn() === 'hero') _encHeroDone();
     saveCharacter();
     render(); renderEncounter();
-    alert('Stance set to Rearward.\n\nYou fall back this round. On your next action you leave the fight without a roll — tap 🏃 <strong>Slip away now</strong> when your turn comes. From Rearward you cannot attack or take a Combat Task.'.replace(/<\/?strong>/g, ''));
+    alert('Stance set to Rearward.\n\nYou fall back this round. On your next action you leave the fight without a roll — tap 🏃 <strong>Slip away now</strong> when your turn comes. Falling back is your whole action this round.'.replace(/<\/?strong>/g, ''));
     return;
   }
   if (choice === 'slip') {
@@ -4590,7 +4592,7 @@ async function sagaEnd() {
   await alertStyled(
     `<strong>${escapeHtml(possessive(char.name || 'Your hero'))} tale is finished.</strong><br><em>${escapeHtml(s.endedHow)}</em><br><br>` +
     'Save a copy of the Chronicle from the Journal (Search, save a copy, clear) to keep it. Your hero stays in the roster — nothing is deleted — ' +
-    'and ☰ Menu → ➕ New Character begins the next one whenever you are ready.',
+    'and Menu → Your heroes → New begins the next one whenever you are ready.',
     '🏁 The tale is told');
 }
 
@@ -4867,7 +4869,7 @@ function _playSituation() {
         text: 'Safe, for now. ' +
               (typeof isMoria === 'function' && isMoria()
                 ? (moriaBandReady()
-                    ? `Your Band: <strong>${(char.band.allies || []).filter(a => !a.outOfAction).length}</strong> dwarves ready${char.mission && char.mission.active ? ', the mission planned' : ' — the mission is not planned yet'}. `
+                    ? `Your Band: <strong>${missionAllies().filter(a => !a.outOfAction).length}</strong> dwarves ready${char.mission && char.mission.active ? ', the mission planned' : ' — the mission is not planned yet'}. `
                     : 'You have no Band yet. In Moria nobody goes into the dark alone. ')
                 : '') +
               (typeof isMoria === 'function' && isMoria()
@@ -5501,7 +5503,8 @@ async function playSetOut() {
       { label: 'Close by — a stretch of road', value: 4 },
       { label: 'A fair way — several days', value: 9 },
       { label: 'Far — a long road', value: 18 },
-      { label: '🗺 Plan it in full — map, mount, lands, peril', value: 'plan' }
+      // Moria's journeys are measured in the dark, not on the map of Middle-earth.
+      ...((typeof isMoria === 'function' && isMoria()) ? [] : [{ label: '🗺 Plan it in full — map, mount, lands, peril', value: 'plan' }])
     ]
   });
   if (!far) return;
@@ -6372,6 +6375,13 @@ function _vitalsConditions() {
       ${heroDying() ? '' : '<button class="btn btn-quiet" onclick="closeVitals();clearWound()">The wound has passed</button>'}</div>` : '';
   return `<div class="v-h">Conditions</div><div class="v-conds">${c('weary', 'Weary', '1–3 on success dice count 0')}${c('miserable', 'Miserable', 'an Eye fails the roll')}${c('wounded', 'Wounded', 'needs healing')}</div>${wound}`;
 }
+/** The vitals sheet's Fellowship Phase: it comes between adventures, so in the middle of one it asks. */
+async function vitalsFellowship() {
+  const s = char.saga || {};
+  if (s.started && !['home', 'fellowship'].includes(s.step || '') && !await confirmStyled('A Fellowship Phase comes between adventures, once you are home. You are in the middle of one.', 'Fellowship Phase', { yes: 'Take it anyway', no: 'Not now' })) return;
+  if (char.moriaMode) { openNavGroup('adventure'); document.querySelector('.tab[data-tab=band]')?.click(); }
+  else openFPWizard();
+}
 function vitalsCondition(k) {
   const b = document.querySelector(`#panel-character .cond-btn[data-cond="${k}"]`);
   if (b) b.click();                      // the real toggle: severity roll, snapshot, journal, undo
@@ -6389,7 +6399,7 @@ function _vitalsActions() {
     (sagaState().started
       ? A('End the session', 'sagaEndSession()', (char.experienceMode === 'milestone' || isSolo()) ? 'Close for today — a recap waits next time' : '+3 Skill & Adventure points')
       : (char.experienceMode === 'milestone' ? '' : A('End the session', 'awardSessionXP()', '+3 Skill & Adventure points'))) +
-    A('Fellowship Phase', "(char.moriaMode ? (openNavGroup('adventure'), document.querySelector('.tab[data-tab=band]').click()) : openFPWizard())", 'Rest between adventures') +
+    A('Fellowship Phase', 'vitalsFellowship()', 'Rest between adventures') +
     `</div>`;
 }
 function openVitals() {

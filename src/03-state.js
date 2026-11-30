@@ -1077,7 +1077,7 @@ const SHARE_OMIT = ['timeline', 'councilHistory', 'encounter', 'rollStats',
   // journey, an open council or endeavour, a battle, the saga's prose — and they kept the link
   // five times over the 1,200-character gate the QR needs, so a played hero could not be shared
   // by code at all. The receiving player starts their own session with this hero.
-  'journey', 'council', 'skillEndeavour', 'battle', 'mission', 'saga', 'fpWizardState', 'songs',
+  'journey', 'council', 'skillEndeavour', 'battle', 'mission', 'saga', 'fpWizardState',
   // …and the play record the redesigns added since: the last few rolls, a fall-back in progress,
   // what this Fellowship Phase has spent. None of it is the hero.
   'recentRolls', 'flyPending', 'flyRound', 'fpSpend', 'fpModeActive', 'milestonesDue', 'moriaFpRest', 'moriaFpUndertakings'];
@@ -1092,6 +1092,8 @@ function characterDelta(c) {
   // Skill notes are the player's own marginalia and can run long; keep them, but not the
   // Chronicle-sized ones (the journal already travels separately, in the full JSON export).
   if (d.skillNotes && JSON.stringify(d.skillNotes).length > 600) delete d.skillNotes;
+  // A song the hero wrote is the hero's (it is sung in play); its words stay home, its name travels.
+  if (Array.isArray(d.songs)) { d.songs = d.songs.map(x => ({ type: x.type, title: x.title })); if (!d.songs.length) delete d.songs; }
   // Skills are 18 objects of {rating, favoured} — around 700 characters of JSON on a played
   // hero, which alone put the link over the QR gate. Ship them as one ordered string instead:
   // "3F,2,0,…" in SKILL_ORDER, decoded by migrateCharacter.
@@ -1938,7 +1940,7 @@ async function foeAttacks(id) {
   if (hit) {
     const dmg = parseInt(f.atkDmg) || 0;
     char.endCur = Math.max(0, (parseInt(char.endCur) || 0) - dmg);
-    line += `HIT · −${dmg} End → ${char.endCur}/${char.endMax}`;
+    line += `it hits you · −${dmg} End → ${char.endCur}/${char.endMax}`;
     if (char.endCur === 0) line += ' · ⚠ you are Dying';
     saveCharacter();
   } else {
@@ -1956,12 +1958,12 @@ async function foeAttacks(id) {
       if (P.outcome.startsWith('SUCCESS')) {
         line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → resisted`;
       } else {
-        line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → WOUNDED`;
+        line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → Wounded`;
         const wr = await _applyWoundFromFail();
         line += ` (${wr.label})`;
       }
     } else {
-      line += ` · Piercing Blow — taken without a Protection roll → WOUNDED`;
+      line += ` · Piercing Blow — taken without a Protection roll → Wounded`;
       const wr = await _applyWoundFromFail();
       line += ` (${wr.label})`;
     }

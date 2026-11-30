@@ -1558,7 +1558,8 @@ async function renameCombatGroup(id) {
 
 // ----- logging -----
 function encLogRoll(plain) {
-  const clean = String(plain).replace(/<[^>]+>/g, '');
+  // Plain text, entities decoded: "Balin&#39;s Axe" used to be stored in the history, the Journal and the feed.
+  const clean = typeof _playPlainText === 'function' ? _playPlainText(plain) : String(plain).replace(/<[^>]+>/g, '');
   history.unshift({ label: '⚔️ Combat', total: '', outcome: clean, tn: '', icons: 0, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
   if (history.length > 30) history.length = 30;
   saveHistory(); renderHistory();
@@ -1764,7 +1765,7 @@ async function foeAttackHero(foeId, attackIdx) {
       const held = P.outcome.startsWith('SUCCESS');
       pill = rollPillHtml('Protection', P.isAutoSuccess ? 'Rune' : P.total, injTN, held);
       if (held) { line += ` · Protection ${P.total ?? '★'} vs ${injTN} → resisted`; said.push('Your armour holds — no Wound.'); }
-      else { const wr = await _applyWoundFromFail(); line += ` · Protection ${P.total ?? '✗'} vs ${injTN} → WOUNDED (${wr.label})`; said.push(`<strong>You are Wounded</strong> (${escapeHtml(wr.label)}).`); if (heroDying()) said.push('<strong>You are Dying.</strong>'); }
+      else { const wr = await _applyWoundFromFail(); line += ` · Protection ${P.total ?? '✗'} vs ${injTN} → Wounded (${wr.label})`; said.push(`<strong>You are Wounded</strong> (${escapeHtml(wr.label)}).`); if (heroDying()) said.push('<strong>You are Dying.</strong>'); }
     }
     _encStash(foeId, line, [], _fightSaid(pill, 'It strikes you as you lie there', said, '', false));
     saveCharacter(); encLogRoll(line); render(); renderEncounter();
@@ -1786,7 +1787,7 @@ async function foeAttackHero(foeId, attackIdx) {
   if (hit) {
     const dmg = parseInt(atk.dmg) || 0;
     char.endCur = Math.max(0, (parseInt(char.endCur) || 0) - dmg);
-    line += `HIT · −${dmg} End → ${char.endCur}/${char.endMax}`;
+    line += `it hits you · −${dmg} End → ${char.endCur}/${char.endMax}`;
     said = [`You lose ${dmg} Endurance — ${char.endCur} left.`];
     if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> The fight ends with you.'); }
     saveCharacter();
@@ -1800,10 +1801,10 @@ async function foeAttackHero(foeId, attackIdx) {
       const P = _protectionRoll(injTN, protDice);
       const pScore = P.isAutoSuccess ? '★' : (P.isAutoFail ? '✗' : P.total);
       if (P.outcome.startsWith('SUCCESS')) { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → resisted`; said.push('Piercing Blow — your armour holds.'); }
-      else { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → WOUNDED`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`; said.push(`Piercing Blow — <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`); }
+      else { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → Wounded`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`; said.push(`Piercing Blow — <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`); }
     } else {
       // "Take the blow" is accepting the Wound without rolling for it (it used to apply nothing).
-      line += ` · Piercing Blow — taken without a Protection roll → WOUNDED`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`;
+      line += ` · Piercing Blow — taken without a Protection roll → Wounded`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`;
       said.push(`Piercing Blow — you take it: <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`);
     }
   }
@@ -3128,6 +3129,8 @@ function openSpendXP(mode) {
 }
 function closeSpendXP() {
   document.getElementById('spend-xp-overlay').classList.remove('show');
+  // Back on the Fellowship wizard's step 3: show the points that are left, not the ones you had.
+  if (typeof fpState !== 'undefined' && fpState && fpState.step === 3 && typeof fpRenderStep3 === 'function') fpRenderStep3();
 }
 
 function fpSpendBlocker(group, label) {

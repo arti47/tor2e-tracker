@@ -229,20 +229,25 @@ module.exports = {
       window.showModal = async (o) => { asked = o.title || ''; return 'solo'; };
       document.querySelector('#play-body .fr-hero').click(); await new Promise(r => setTimeout(r, 200));
       const solo = !!char.striderMode, soloTN = parseInt(char.strTN) === 18 - (parseInt(char.strRating) || 0) + ((char.tnAdjust || {}).str || 0);
+      const started = !!(char.saga && char.saga.started), scene = !!document.querySelector('#play-body .story-scene .pscene');
       // …and a hero for a table keeps the core rules.
       char = JSON.parse(JSON.stringify(DEFAULT_CHARACTER)); saveCharacter(); render(); renderPlay();
       window.showModal = async () => 'table';
       document.querySelector('#play-body .fr-hero').click(); await new Promise(r => setTimeout(r, 200));
       const tableCore = !char.striderMode;
+      // …and a table player is taken to joining the table, not asked for a solo saga (playtest 5 M16).
+      const joining = document.getElementById('campaign-overlay')?.classList.contains('show') && !(char.saga && char.saga.started);
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
       window.showModal = sm; window.promptStyled = ps;
-      const started = !!(char.saga && char.saga.started), scene = !!document.querySelector('#play-body .story-scene .pscene');
-      return { cards, started, scene, name: char.name, asked, solo, soloTN, tableCore };`);
+      return { cards, started, scene, name: char.name, asked, solo, soloTN, tableCore, joining };`);
     checks.push({ ok: !fr.err && fr.cards >= 5 && fr.started && fr.scene, msg: `first run is a row of ready-made heroes; one tap loads the hero and the story begins (${JSON.stringify(fr)})` });
-    checks.push({ ok: !fr.err && /How will you play/.test(fr.asked) && fr.solo && fr.soloTN && fr.tableCore,
+    checks.push({ ok: !fr.err && /How will you play/.test(fr.asked) && fr.solo && fr.soloTN && fr.tableCore && fr.joining,
       msg: `first run asks how you play: alone turns on the solo rules (TN 18 − rating), a table keeps the core rules (${JSON.stringify(fr)})` });
 
     // ---- one-time teaching cards: shown once, at the moment they matter ----
     const tc = await safe(`
+      // The last hero picked went to a table and has no saga: teaching cards belong to a story under way.
+      char.saga = Object.assign(char.saga || {}, { started: true, premise: 'A summons', step: 'haven' }); saveCharacter();
       localStorage.removeItem('tor2e-explained'); playClearFeed(); renderPlay();
       const first = (document.querySelector('#play-body .teach-card') || {}).dataset;
       const k1 = first && first.teach;
