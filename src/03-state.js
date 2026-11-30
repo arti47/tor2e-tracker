@@ -1080,7 +1080,7 @@ const SHARE_OMIT = ['timeline', 'councilHistory', 'encounter', 'rollStats',
   'journey', 'council', 'skillEndeavour', 'battle', 'mission', 'saga', 'fpWizardState', 'songs',
   // …and the play record the redesigns added since: the last few rolls, a fall-back in progress,
   // what this Fellowship Phase has spent. None of it is the hero.
-  'recentRolls', 'flyPending', 'flyRound', 'fpSpend', 'fpModeActive', 'milestonesDue', 'moriaFpRest'];
+  'recentRolls', 'flyPending', 'flyRound', 'fpSpend', 'fpModeActive', 'milestonesDue', 'moriaFpRest', 'moriaFpUndertakings'];
 
 function characterDelta(c) {
   const d = {};

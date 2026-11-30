@@ -160,9 +160,15 @@ function applyPierce() {
    then only a HEALING roll within the hour saves them. */
 function heroDown() { return !!(char && char.culture) && (parseInt(char.endCur) || 0) <= 0; }
 function heroDying() { return heroDown() && !!char.dying; }
+/** What can still save a Dying hero — or that nothing can, once the save has failed. */
+function dyingLine() {
+  return char.dyingSaveFailed
+    ? 'The Healing roll to save you has failed, and it cannot be tried again in time.'
+    : 'Only a HEALING roll within the hour can save you.';
+}
 function heroComeRound() {
   if (!heroDown()) return;
-  if (heroDying()) { alert('You are Dying, not merely knocked out. Only a HEALING roll within the hour saves you — tend the wound.'); return; }
+  if (heroDying()) { alert('You are Dying, not merely knocked out. ' + dyingLine()); return; }
   char.endCur = 1; saveCharacter();
   if (typeof logTimeline === 'function') logTimeline('status', 'Came round after being knocked out');
   if (typeof playNote === 'function') playNote('An hour later you come round, with <strong>1 Endurance</strong>.');
@@ -171,7 +177,7 @@ function heroComeRound() {
 function _downRefusal(what) {
   alert(`You are unconscious (Endurance 0) and cannot ${what}.
 
-The fight goes on around you. ${heroDying() ? 'You are Dying: only a HEALING roll within the hour can save you.' : 'You come round an hour later with 1 Endurance.'}`);
+The fight goes on around you. ${heroDying() ? 'You are Dying. ' + dyingLine() : 'You come round an hour later with 1 Endurance.'}`);
 }
 function mendWound() {
   char.dying = false;
@@ -216,19 +222,21 @@ function applyFirstAidResult(ok, icons) {
 function rollFirstAid() {
   if (!char.wounded) return requireStep('First Aid treats a <strong>Wound</strong>, and your hero doesn\'t have one.<br><br>Wounds are set by the <strong>Wounded</strong> toggle in the Conditions card (a failed Protection roll sets it for you).', 'character', null, '⚠️ Not Wounded');
   const days = parseInt(char.injuryDays) || 0;
-  if (days <= 0) {
+  if (heroDying() && char.dyingSaveFailed) {
+    alert('The Healing roll to save your hero has already failed.\n\nA failed Healing roll cannot be repeated until a day has passed, and a Dying hero must be saved within about an hour.');
+    return;
+  }
+  // A Dying hero's Healing roll is the save itself, whatever the wound's day-count (a Grievous
+  // Injury has none, and the advice used to send the player to a rest that "saves no Dying hero").
+  if (days <= 0 && !heroDying()) {
     // This used to be a flat refusal, forever, on the control ▶ Play promotes to the top of the
     // list while you are Wounded — with nothing anywhere naming the way out.
     const kind = char.injuryKind || '';
     alert(kind === 'grievous'
-      ? 'A Grievous Injury has no day-count to shorten — it is the worst result on the table, and your hero is Unconscious and Dying.\n\nWhat ends it: a Prolonged Rest under care. Take one from the Endurance card, then tap "The wound has passed" below to clear the Wounded condition.'
+      ? 'A Grievous Injury has no day-count to shorten, and First Aid has done what it can: you were saved.\n\nIt mends with time. When it has passed in your story, tap "The wound has passed" to clear the Wounded condition.'
       : kind === 'moderate'
       ? 'A Moderate Injury has no day-count — it closes on its own after a few hours.\n\nTake a Prolonged Rest from the Endurance card and the Wound clears itself.'
       : 'This injury has no day-count to reduce — First Aid shortens a Severe Injury\'s mending time only.\n\nIf the Wound has passed in the fiction, tap "The wound has passed" below to clear it.');
-    return;
-  }
-  if (heroDying() && char.dyingSaveFailed) {
-    alert('The Healing roll to save your hero has already failed.\n\nA failed Healing roll cannot be repeated until a day has passed, and a Dying hero must be saved within about an hour.');
     return;
   }
   if (char.firstAidDone && !heroDying()) {
@@ -253,6 +261,7 @@ function rollFirstAid() {
     in the Injury text and then gave no control for. */
 async function clearWound() {
   if (!char.wounded) return;
+  if (heroDying()) return alertStyled('You are Dying. The Wound cannot pass while you lie dying. ' + dyingLine(), '🩹 Not yet');
   const kind = char.injuryKind || '';
   const ok = await confirmStyled(
     kind === 'grievous'
@@ -1399,7 +1408,7 @@ function renderFoeSuggest(opt) {
       <small>${sg.band ? 'a Moria Orc-Band' : escapeHtml(FOE_POOLS[sg.pool].label)} · ${TIER_NAME[sg.tier]}${b ? ` · Endurance ${b.end}, Parry ${b.parry}` : ''}</small></div></div>
     ${sg.why.length ? `<p class="foe-sug-why">${sg.why.map(escapeHtml).join(' ')}</p>` : ''}
     <button type="button" class="btn btn-block" data-bot="foe-fight" data-bot-tier="${sg.tier}" onclick="fightSuggested()">Fight ${sg.minions.length ? 'them' : 'it'}</button>
-    ${sg.battle ? `<button type="button" class="btn btn-secondary btn-block" onclick="document.getElementById('bestiary-overlay').classList.remove('show');openTool('battle')">Fight it as a Battle, with your Band</button>` : ''}
+    ${sg.battle ? `<button type="button" class="btn btn-secondary btn-block" onclick="document.getElementById('bestiary-overlay').classList.remove('show');prepBandBattle(window._foeSug.band, 'suggest')">Fight it as a Battle, with your Band</button>` : ''}
     <div class="foe-sug-row">
       <button type="button" class="btn btn-secondary" onclick="renderFoeSuggest({not:window._foeSug.pool})">Something else</button>
       <button type="button" class="btn btn-secondary" data-bot="foe-easier" onclick="renderFoeSuggest({pool:window._foeSug.pool,tier:window._foeSug.tier-1})"${sg.tier === 0 ? ' hidden' : ''}>Easier</button>
@@ -1980,7 +1989,7 @@ function _renderHeroCard(e, myTurn, gearHtml) {
       <div class="foe-bar"><span>Hope <strong>${hope}/${hopeMax}</strong></span>${bar(hope, hopeMax, 'nb-hope', 'Hope')}</div>
     </div>`;
   if (heroDown()) {
-    h += `<div class="hero-down"><strong>${heroDying() ? 'You are Dying' : 'You are unconscious'}</strong> — Endurance 0. You cannot attack, change stance or flee; the fight goes on around you. A foe that strikes you hits at once, and only your armour (a Protection test) stands between you and a Wound.${heroDying() ? ' Only a HEALING roll within the hour can save you.' : ' You come round an hour later with 1 Endurance.'}</div>`;
+    h += `<div class="hero-down"><strong>${heroDying() ? 'You are Dying' : 'You are unconscious'}</strong> — Endurance 0. You cannot attack, change stance or flee; the fight goes on around you. A foe that strikes you hits at once, and only your armour (a Protection test) stands between you and a Wound.${heroDying() ? ' ' + dyingLine() : ' You come round an hour later with 1 Endurance.'}</div>`;
     if (myTurn) h += `<button onclick="encHeroPass()" class="btn btn-block">Let the foes act</button>`;
     return h + `</div>`;
   }
@@ -2199,6 +2208,12 @@ function toggleAdjustMode(force) {
   if (adjustMode && b) b.scrollIntoView({ block: 'nearest' });
 }
 function adj(field, delta) {
+  // A Dying hero is not brought back by a + on the Endurance meter: only the Healing roll saves them
+  // (or, once it has failed, nothing does). The meter used to revive them in one tap, silently.
+  if (field === 'endCur' && delta > 0 && heroDying()) {
+    alertStyled('You are Dying. Endurance cannot be added back until you are saved. ' + dyingLine(), 'Dying');
+    return;
+  }
   snapshot();   // undo support
   let v = Math.max(0, (parseInt(char[field]) || 0) + delta);
 

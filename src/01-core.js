@@ -391,6 +391,12 @@ function setStriderMode(on) {
     if (prev.fr < 3) char.fellowshipRating = 3;
     const features = String(char.features || '');
     if (!features.includes('Strider')) { char.features = features ? features + '\n' + STRIDER_FEATURE : STRIDER_FEATURE; prev.feature = true; }
+    // The Eye starts where the hero's nature puts it (Strider Mode: Elves and Dúnedain 2, Dwarves 1,
+    // +1 at Valour 4, +1 per Famous Weapon or Armour) — it used to start every hero at 0.
+    if (!char.moriaMode && typeof calcStartingEyeAwareness === 'function') {
+      prev.eye = parseInt(char.eyeAwareness) || 0;
+      char.eyeAwareness = Math.max(prev.eye, calcStartingEyeAwareness());
+    }
     char._striderPrev = prev;
   } else {
     const p = char._striderPrev;

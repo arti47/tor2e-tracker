@@ -546,6 +546,17 @@ function fpHopeRecovery(phaseType) {
   return { amount: Math.max(0, Math.min(base, maxHope - curHope)), halved, heart, isYule, curHope, maxHope };
 }
 
+/** How much Shadow this hero may shed in a Fellowship Phase. Two cultures print a limit on their
+    sheet, as the Rangers print their Hope weakness: the Elves of Lindon shed at most 1 Shadow per
+    phase, the High Elves of Rivendell shed Shadow only at Yule. Everyone else: no limit (null). */
+function fpShadowLimit(phaseType) {
+  const c = String(char.culture || '');
+  const isYule = (phaseType || (fpState && fpState.phaseType)) === 'yule';
+  if (/^Elves of Lindon$/i.test(c)) return { cap: 1, note: 'Elves of Lindon shed at most 1 Shadow in a Fellowship Phase (your culture’s weakness).' };
+  if (/High Elves/i.test(c) && !isYule) return { cap: 0, note: 'High Elves of Rivendell shed Shadow only at Yule (Beset by Woe).' };
+  return { cap: null, note: '' };
+}
+
 function fpRenderStep2() {
   const heart = parseInt(char.hrtRating) || 1;
   const isYule = fpState.phaseType === 'yule';
@@ -590,6 +601,20 @@ function fpRenderStep2() {
       taintEl.style.display = 'none';
     }
   }
+  // A culture's own limit on the Shadow shed: grey out what it cannot take, and say why.
+  const lim = fpShadowLimit();
+  document.querySelectorAll('input[name="fp-shadow-rm"]').forEach(r => {
+    const over = lim.cap !== null && (parseInt(r.value) || 0) > lim.cap;
+    r.disabled = over; if (r.parentElement) r.parentElement.style.opacity = over ? '.45' : '';
+    if (over && r.checked) { const ok = document.querySelector(`input[name="fp-shadow-rm"][value="${lim.cap}"]`); if (ok) ok.checked = true; }
+  });
+  let limEl = document.getElementById('fp-shadow-limit');
+  const rmBox = document.querySelector('input[name="fp-shadow-rm"]');
+  if (!limEl && rmBox && rmBox.parentElement && rmBox.parentElement.parentElement) {
+    limEl = document.createElement('div'); limEl.id = 'fp-shadow-limit'; limEl.className = 'hint';
+    rmBox.parentElement.parentElement.insertBefore(limEl, rmBox.parentElement);
+  }
+  if (limEl) { limEl.textContent = lim.note; limEl.style.display = lim.note ? '' : 'none'; }
 
   document.getElementById('fp-recovery-status').textContent = fpState.recoveryApplied ? '✅ Recovery applied — proceed to next step' : '';
 }
@@ -615,7 +640,9 @@ function fpApplyRecovery() {
   const hopeAmt = hr.amount;
   char.hopeCur = Math.min(maxHope, curHope + hopeAmt);
 
-  const shadowRm = parseInt(document.querySelector('input[name="fp-shadow-rm"]:checked')?.value) || 0;
+  const lim = fpShadowLimit();
+  const shadowAsked = parseInt(document.querySelector('input[name="fp-shadow-rm"]:checked')?.value) || 0;
+  const shadowRm = lim.cap === null ? shadowAsked : Math.min(shadowAsked, lim.cap);
   const shadowBefore = parseInt(char.shadow) || 0;
   char.shadow = Math.max(0, shadowBefore - shadowRm);
 
@@ -629,6 +656,7 @@ function fpApplyRecovery() {
 
   let summary = `+${hopeAmt} Hope (${curHope} → ${char.hopeCur})${hr.halved ? ' — halved by the Kings of Men weakness' : ''}`;
   if (shadowRm > 0) summary += ` · −${shadowRm} Shadow`;
+  if (shadowRm < shadowAsked) summary += ` (${lim.note})`;
   if (taintGain > 0) summary += ` · +${taintGain} Shadow (Cursed Taint: ${taintedItems.map(i=>i.name).join(', ')})`;
   summary += ` (Shadow: ${shadowBefore} → ${char.shadow})`;
 
@@ -2122,6 +2150,43 @@ function rollBattlefield() {
   const key = r.special === 'eye' ? 'eye' : (r.special === 'rune' ? 'rune' : r.value);
   document.getElementById('b-battlefield').innerHTML = `<strong>Battlefield:</strong> ${BATTLEFIELD_ASPECTS[key]}`;
 }
+/** An Orc-band met in the story, fought as a Battle with your Band. The Battle tool used to open on
+    whatever the last battle left behind (its scale, its log); now it opens clean and names this
+    band, and winning (or ending) the Battle settles the chamber the band was in. */
+function _bandBattleOk(band) {
+  return !!band && orcBandNames(band).length > 4 && typeof missionAllies === 'function' && missionAllies().length > 0;
+}
+function prepBandBattle(band, from) {
+  if (!band) return;
+  const b = char.battle = char.battle || {};
+  if (!b.active) {
+    Object.assign(b, { scale: '', objective: '', advantages: [], complications: [], log: [], round: 1, harried: 0 });
+    b.fromBand = { summary: _orcBandSummary(band), from: from || '' };
+  }
+  saveCharacter();
+  if (typeof openTool === 'function') openTool('battle');
+  ['b-scale', 'b-might', 'b-resistance'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  const obj = document.getElementById('b-objective');
+  if (obj && !b.active) obj.value = 'Break the orc-band: ' + b.fromBand.summary;
+  if (typeof renderBattle === 'function') renderBattle();
+  showToast('Roll the War Party for this band, then Begin Battle.');
+}
+function playChamberBattle() {
+  if (_playDownGuard()) return;
+  const ch = _playChamberHere(); if (!ch || !ch.band) return;
+  playSay(`<strong>You bring your Band against the orc-band.</strong> ${escapeHtml(_orcBandSummary(ch.band))}: it is fought as a Battle.`);
+  prepBandBattle(ch.band, 'chamber');
+}
+function _bandBattleSettled(how) {
+  const b = char.battle || {};
+  if (!b.fromBand) return;
+  if (b.fromBand.from === 'chamber' && typeof _playChamberHere === 'function') {
+    const ch = _playChamberHere(); if (ch && ch.band) ch.met = true;
+  }
+  if (typeof playNote === 'function') playNote(how === 'won' ? 'The orc-band is broken. The way on is open.' : 'The Battle with the orc-band is over.');
+  b.fromBand = null;
+}
+
 async function beginBattle() {
   const b = char.battle;
   if (!(char.band.allies || []).length) return requireStep('A Battle is fought by your <strong>Band</strong>, and yours is still empty — there is no one to send into the Clash.<br><br>Roll up a Band first (Band tab, card <strong>1 · Allies</strong>).', 'band', 'band-allies-card', '⚠️ No Band yet');
@@ -2386,6 +2451,7 @@ function checkBattleEnd() {
     b.active = false;
     battleLog('🏆 <strong>VICTORY</strong> — the foe\'s Resistance is broken!');
     offerMilestone(null, 'Survive a dangerous battle');
+    _bandBattleSettled('won');
     saveCharacter(); render();
     setTimeout(() => alert('🏆 VICTORY! The War Party is defeated. Survivors are slain or flee (ask the Telling table if unsure). Claim the milestone "Survive a dangerous battle" on ▶ Play.'), 60);
   }
@@ -2394,6 +2460,7 @@ async function endBattle() {
   if (!await confirmStyled('End this battle? (Use for a successful flight, a surrender, or to abandon the tracker.)', undefined, {yes:'End the battle', no:'Keep fighting'})) return;
   char.battle.active = false;
   battleLog('Battle ended.');
+  _bandBattleSettled('ended');
   saveCharacter(); render();
 }
 
@@ -2469,8 +2536,10 @@ async function moriaFP(duration) {
     if (duration === 'extended' || (duration === 'brief' && !dying)) { char.wounded = false; char.injury = ''; char.injuryDays = 0; lines.push('Wound healed'); }
   }
   // Shadow removal (Brief/Extended) — player decides by impact (1-3)
-  if (duration !== 'hurried' && (parseInt(char.shadow) || 0) > 0) {
-    const n = await showModal({
+  const mLim = fpShadowLimit('ordinary');   // a Moria phase is never Yule
+  if (duration !== 'hurried' && (parseInt(char.shadow) || 0) > 0 && mLim.cap === 0) lines.push(mLim.note);
+  else if (duration !== 'hurried' && (parseInt(char.shadow) || 0) > 0) {
+    const n0 = await showModal({
       title: 'Spiritual Recovery',
       message: 'How much did your adventure hurt the Enemy? That is how much Shadow you shed.',
       buttons: [
@@ -2480,7 +2549,8 @@ async function moriaFP(duration) {
         { label: 'None', value: 0, cancel: true }
       ]
     });
-    if (n >= 1 && n <= 3) { const rem = Math.min(n, parseInt(char.shadow) || 0); adj('shadow', -rem); lines.push(`−${rem} Shadow`); }
+    const n = (mLim.cap !== null && n0 > mLim.cap) ? mLim.cap : n0;
+    if (n >= 1 && n <= 3) { const rem = Math.min(n, parseInt(char.shadow) || 0); adj('shadow', -rem); lines.push(`−${rem} Shadow` + (n < n0 ? ` (${mLim.note})` : '')); }
   }
   // Band conditions
   let cleared = 0, giftsRecovered = 0;
@@ -2506,7 +2576,7 @@ async function moriaFP(duration) {
     if ((parseInt(char.fatigue) || 0) > 0) { lines.push(`All ${char.fatigue} Fatigue lifted`); char.fatigue = 0; }
   } catch (e) {}
   if (typeof logTimeline === 'function') logTimeline('fp', `Moria Fellowship Phase (${duration}) completed.`);
-  char.moriaFpRest = duration;
+  char.moriaFpRest = duration; char.moriaFpUndertakings = 0;
   try { const sg = sagaState(); sg.lastFpSession = parseInt(sg.sessions) || 0; } catch (e) {}
   saveCharacter(); render();
   await alertStyled(`🌿 <strong>${duration.charAt(0).toUpperCase() + duration.slice(1)} Fellowship Phase</strong><br><br>${lines.join('<br>')}<br><br>Undertakings available: <strong>${undertakings}</strong>.<br><br>Now roll for a Fellowship Interruption, then perform undertakings.`, 'Fellowship Phase');
@@ -2542,23 +2612,45 @@ function refreshFellowship() {
   alert(`🤝 Fellowship Points refreshed to ${char.fellowship} (a Fellowship Milestone — a meaningful moment shared with others).`);
 }
 
+/** A Moria phase's undertakings are limited by its length (the card: "Brief allows 1 undertaking,
+    Extended allows 2. Hurried allows none"), and Reclaim needs an Extended phase, once a year.
+    Both used to apply on every press. Returns a refusal message, or '' when allowed. */
+const MORIA_FP_UNDERTAKINGS = { hurried: 0, brief: 1, extended: 2 };
+function moriaUndertakingRefusal(kind) {
+  const rest = char.moriaFpRest;
+  if (!rest) return 'Choose how long you rest first (step 1) — the length of the phase decides how many undertakings it has room for.';
+  const allowed = MORIA_FP_UNDERTAKINGS[rest] || 0, used = parseInt(char.moriaFpUndertakings) || 0;
+  if (used >= allowed) return allowed === 0 ? 'A Hurried phase has no time for undertakings.' : `A ${rest} phase allows ${allowed} undertaking${allowed === 1 ? '' : 's'}, and you have taken ${used}.`;
+  if (kind === 'reclaim') {
+    if (rest !== 'extended') return 'Reclaiming a Safe Haven needs an Extended phase.';
+    const yr = (typeof journal !== 'undefined' && journal.clock) ? journal.clock.year : null;
+    if (yr != null && char.moriaReclaimYear === yr) return 'A Safe Haven can be reclaimed once a year, and you have done so this year.';
+  }
+  return '';
+}
+
 async function recruitAllies() {
   if (!isMoria()) return;
+  const no = moriaUndertakingRefusal('recruit'); if (no) return alertStyled(no, 'Recruit Allies');
   const cur = char.band.allies.length;
   let n;
   if (cur < 4) n = 4 - cur; else n = Math.max(1, parseInt(char.valour) || 1);
   if (!await confirmStyled(`Recruit Allies undertaking:<br><br>${cur < 4 ? `Your Band is below 4 — gain ${n} to reach 4.` : `Gain ${n} ally(ies) — one per Valour rank (Valour ${char.valour || 1}).`}<br><br>Proceed?`, undefined, {yes:'Recruit', no:'Not now'})) return;
   for (let i = 0; i < n; i++) char.band.allies.push(_rollUniqueAlly());
+  char.moriaFpUndertakings = (parseInt(char.moriaFpUndertakings) || 0) + 1;
   saveCharacter(); render();
   alert(`Recruited ${n} new all${n === 1 ? 'y' : 'ies'}. Your Band now numbers ${char.band.allies.length}.`);
 }
 
 async function reclaimSafeHavenUndertaking() {
   if (!isMoria()) return;
+  const no = moriaUndertakingRefusal('reclaim'); if (no) return alertStyled(no, 'Reclaim a Safe Haven');
   if (!await confirmStyled('Reclaim a Safe Haven (Extended phase, once/year, requires a secured strategic location):<br><br>The points between the existing haven and the new one become a <strong>Wild Land</strong>. You gain <strong>+3 SP and +3 AP</strong> (a milestone).<br><br>Establish the new Safe Haven?', undefined, {yes:'Reclaim it', no:'Not now'})) return;
   char.skillPts = (parseInt(char.skillPts) || 0) + 3;
   char.advPts = (parseInt(char.advPts) || 0) + 3;
   char.huntRegion = 'wild';  // the secured stretch is now a Wild Land (Hunt 16)
+  char.moriaFpUndertakings = (parseInt(char.moriaFpUndertakings) || 0) + 1;
+  if (typeof journal !== 'undefined' && journal.clock) char.moriaReclaimYear = journal.clock.year;
   saveCharacter(); render();
   alert('🏛️ New Safe Haven reclaimed! +3 SP, +3 AP. The secured region is now a Wild Land (Hunt Threshold 16). Update your Safe Haven name on the Character tab.');
 }
@@ -3099,7 +3191,7 @@ function applyMissionSetup(quiet) {
   char.huntRegion = 'dark';
   char.huntMod = p.huntMod;
   char.mission.active = true;
-  char.moriaFpRest = '';   // a new mission is a new Adventuring phase: the next rest is owed again
+  char.moriaFpRest = ''; char.moriaFpUndertakings = 0;   // a new mission is a new Adventuring phase: the next rest is owed again
   char.eyesInDark = false;   // a new expedition
   saveCharacter(); render();
   if (quiet) return p;
@@ -3629,7 +3721,7 @@ async function takeShortRest() {
 
 async function takeProlongedRest(opts) {
   opts = opts || {};
-  if (typeof heroDying === 'function' && heroDying()) { alert('No rest saves a Dying hero. Only a HEALING roll within the hour can — tend the wound.'); return; }
+  if (typeof heroDying === 'function' && heroDying()) { alert('No rest saves a Dying hero. ' + dyingLine()); return; }
   const str = parseInt(char.strRating) || 1;
   const cur = parseInt(char.endCur) || 0;
   const max = parseInt(char.endMax) || 0;
@@ -4345,7 +4437,7 @@ function sagaEndSignals() {
 function _moriaMissionSeed() {
   if (typeof isMoria !== 'function' || !isMoria() || typeof MISSION_OBJECTIVES === 'undefined') return '';
   const m = char.mission || {};
-  if (m.objective && !m.active) return m.objective;          // already rolled or written, not yet carried out
+  if (m.objective) return m.objective;          // already rolled or written (or still under way)
   const fk = _featKey();
   return MISSION_OBJECTIVES[fk][(Math.floor(Math.random() * 6) + 1) <= 3 ? 0 : 1];
 }
@@ -4353,7 +4445,7 @@ function _moriaMissionSeed() {
 function _setMoriaObjective(text) {
   if (typeof isMoria !== 'function' || !isMoria() || !text) return;
   char.mission = char.mission || {};
-  if (!char.mission.active) char.mission.objective = text;
+  char.mission.objective = text;   // one errand: the reason to go and the mission are the same words
 }
 function _patronQuestSeed() {
   const pk = (typeof patronKey === 'function') ? patronKey(char.patron) : char.patron;
@@ -4829,7 +4921,7 @@ function _playRetiredSituation() {
 /** At 0 Endurance a hero can do nothing: no story action, roll or road. Says why, returns true. */
 function _playDownGuard() {
   if (typeof heroDown !== 'function' || !heroDown()) return false;
-  showToast(heroDying() ? 'You are Dying — only a HEALING roll within the hour can save you.' : 'You are unconscious — you can do nothing until you come round.');
+  showToast(heroDying() ? 'You are Dying. ' + dyingLine() : 'You are unconscious — you can do nothing until you come round.');
   return true;
 }
 
@@ -5036,25 +5128,27 @@ function _playRoadChoices(C, homeward) {
   const perilC = peril > 0 ? [C(`⚠️ Face the perilous area (${peril} left)`, 'playPeril()', 'A Perilous Area brings extra Journey Events.')] : [];
   const attack = C('⚔️ Something attacks!', 'playFight()', 'Fights can break out on the road too.');
   // At the end of the road there is no "onward": arriving leads.
-  if ((parseInt(jc.currentHex) || 0) >= (parseInt(jc.totalHexes) || 1)) return homeward
-    ? [C('🏠 We are safe again', 'playArriveHome()', 'You are home.'), ...perilC, camp, attack]
-    : [C('🏁 We have arrived', 'playArrive()', 'The place you were making for is in sight.'), ...perilC, camp, attack];
+  // A perilous place's extra events come before you arrive: the map promised them "when you get
+  // there", and pressing "We have arrived" used to drop them unplayed.
+  if ((parseInt(jc.currentHex) || 0) >= (parseInt(jc.totalHexes) || 1)) return peril > 0
+    ? [C(`⚠️ The perilous area (${peril} left)`, 'playPeril()', 'It must be faced before you arrive.'), camp, attack]
+    : homeward
+      ? [C('🏠 We are safe again', 'playArriveHome()', 'You are home.'), camp, attack]
+      : [C('🏁 We have arrived', 'playArrive()', 'The place you were making for is in sight.'), camp, attack];
+  // Mid-road there is no "we have arrived": one tap used to skip the hexes, the days and the next
+  // event (and still award the journey's milestone). The road is walked, or abandoned on the Journey tab.
   return homeward
-    ? [
-      C('🥾 Travel onward', 'playTravel()', 'Cover ground on the way back.'),
-      ...perilC, camp, attack,
-      C('🏠 We are safe again', 'playArriveHome()', 'You are home.')
-    ]
-    : [
-      C('🥾 Travel onward', 'playTravel()', 'Cover ground. The road may interrupt you.'),
-      ...perilC, camp, attack,
-      C('🏁 We have arrived', 'playArrive()', 'End the journey here.')
-    ];
+    ? [C('🥾 Travel onward', 'playTravel()', 'Cover ground on the way back.'), ...perilC, camp, attack]
+    : [C('🥾 Travel onward', 'playTravel()', 'Cover ground. The road may interrupt you.'), ...perilC, camp, attack];
 }
 
 function _playStepChoices() {
   const s = sagaState();
   const C = (label, fn, hint) => ({ label, fn, hint });
+  // In Moria the errand IS the mission: once you are back, say how it ended, here in the story
+  // (it used to be only on the Band tab, so the next adventure rolled a new errand over an open mission).
+  const endMis = (typeof missionActive === 'function' && missionActive())
+    ? [C('⛏️ End the mission', 'endMission()', 'Say how it went; the next plan starts from it.')] : [];
   // A retired hero takes no more actions. Play used to offer "⚔️ Something attacks!" to someone
   // the header was already labelling RETIRED.
   if (char.retired) return [
@@ -5115,10 +5209,11 @@ function _playStepChoices() {
         // Arriving cleared the outbound journey, so "Travel onward" had nothing to travel and
         // answered "You are not travelling yet" every time. Set out for home instead.
         C('🥾 Set out for home', 'playSetOutHome()', 'Begin the road back.'),
-        C('🏠 We are safe again', "playGoStep('fellowship')", 'Skip the return road.')
+        ...endMis
       ];
     case 'fellowship': return [
       C('🌿 Take a Fellowship Phase', 'playFellowship()', 'Rest, recover Hope, spend experience.'),
+      ...endMis,
       C('▶ Begin the next adventure', 'playNextAdventure()', 'Back to the haven, with a new reason to leave.')
     ];
   }
@@ -5180,7 +5275,9 @@ const PLAY_ATTEMPTS = [
   { label: '🗣 Talk them round',         skill: 'Persuade',  ok: 'They come round to your view.',             fail: 'They are not convinced.' },
   { label: '📜 Remember a tale of this', skill: 'Lore',      ok: 'You remember something useful about it.',   fail: 'Nothing useful comes to mind.' },
   { label: '🧭 Find the way',            skill: 'Explore',   ok: 'You find the way.',                          fail: 'You lose your way.' },
-  { label: '🩹 Tend a wound',            skill: 'Healing',   ok: 'Your care helps.',                           fail: 'Your care does not help this time.' }
+  // Someone ELSE's hurts. Your own Wound is First Aid ("Tend the wound"), which has its own rules —
+  // this row used to read "Tend a wound", sit beside it, and change nothing for the hero.
+  { label: '🩹 Tend someone else',       skill: 'Healing',   ok: 'You ease their hurt — they are better for your care.', fail: 'Your care does not help them this time.' }
 ];
 
 async function playAttempt() {
@@ -5348,6 +5445,9 @@ async function moriaReadyToTravel() {
     m.size = missionSizeFor(missionAllies().length);   // sized to the dwarves who actually go
     if (!m.warGear) m.warGear = 'prepared';
     if (m.specialisation == null) m.specialisation = '';
+    // The errand that sent you out is the mission; roll one only when there is none.
+    const prem = (sagaState().premise || '').trim();
+    if (!m.objective && prem && prem !== m.lastObjective) m.objective = prem;
     if (!m.objective) { const fk = _featKey(); m.objective = MISSION_OBJECTIVES[fk][(Math.floor(Math.random() * 6) + 1) <= 3 ? 0 : 1]; }
     const pv = applyMissionSetup(true);
     showToast(`Mission planned: ${m.objective}. Readiness ${pv.readiness} (TN ${20 - pv.readiness}), Eye ${pv.ea}.`);
@@ -5489,13 +5589,19 @@ function _quietHomeOk() {
 function playQuietHome(home, from) {
   const j = char.journey || {};
   const days = journeyDaysFor(parseInt(j.totalHexes) || 0, Object.assign({}, j, { forcedMarch: false }));
+  const woundBefore = !!char.wounded;
   if (days > 0) advanceDays(days);
+  const mended = woundBefore && !char.wounded;
   sagaState().step = 'fellowship';
+  // Home is home, however you got there: the patron's errand is done (the road with rolls offered it).
+  if (char.patron) offerMilestone('Complete a patron\'s mission', null);
   if (typeof logTimeline === 'function') logTimeline('journey', `Went home from ${from} to ${home} by the same road (${days} day${days === 1 ? '' : 's'})`);
   saveCharacter();
   playClearFeed();
   playScene(`Home at ${home}`);
   playSay(`You go back the way you came. The road home passes without trouble: <strong>${days} day${days === 1 ? '' : 's'}</strong>, and you are home at <strong>${escapeHtml(home)}</strong>.`);
+  if (mended) playSay('Your wound mended on the way.');
+  if (typeof renderHud === 'function') renderHud();
   renderPlay();
 }
 
@@ -5630,6 +5736,7 @@ function _playRoadChamberChoices(C) {
   const pass = C('↷ Pass it by', 'playChamberPass()', 'Leave it be and take what comes of that.');
   if (ch.band) return [
     C('⚔️ Fight the orc-band', 'playChamberFight()', _orcBandSummary(ch.band) + ' — in the chamber ahead.'),
+    ...(_bandBattleOk(ch.band) ? [C('🛡️ Fight it as a Battle, with your Band', 'playChamberBattle()', 'A band this size is a lot for one hero.')] : []),
     C('🤫 Try to slip past them', 'playChamberSlip()', 'A Stealth roll. If it fails, they find you.')
   ];
   if (ch.skill) return [C(`🎯 Meet the chamber: ${ch.skill}`, 'playChamberChallenge()', `The ${String(ch.type).toLowerCase()} ahead tests you — the app rolls it.`), pass];
@@ -5648,6 +5755,7 @@ function _playMoriaChamberChoices(C) {
   if (ch && !ch.met) {
     if (ch.band) return [
       C('⚔️ Fight the orc-band', 'playChamberFight()', _orcBandSummary(ch.band) + ' — fought right here.'),
+      ...(_bandBattleOk(ch.band) ? [C('🛡️ Fight it as a Battle, with your Band', 'playChamberBattle()', 'A band this size is a lot for one hero.')] : []),
       C('🤫 Try to slip past them', 'playChamberSlip()', 'A Stealth roll. If it fails, they find you.')
     ];
     if (ch.skill) return [C(`🎯 Meet it: ${ch.skill}`, 'playChamberChallenge()', 'The chamber tests you — the app rolls it.')];
@@ -5788,6 +5896,8 @@ async function playNextAdventure() {
   // Without this the Play tab went on restating the old, already-resolved premise as the
   // hero's motive for the next adventure.
   const moria = typeof isMoria === 'function' && isMoria();
+  // An open mission is ended first (or carried on), so the next errand never lands on top of it.
+  if (moria && typeof missionActive === 'function' && missionActive()) await endMission();
   const seed = moria ? _moriaMissionSeed() : _patronQuestSeed();
   const reason = await promptStyled(
     'What sends your hero out this time?<br><br>One line is enough — an errand, a rumour, a threat to someone they care about. ' +
@@ -5797,7 +5907,7 @@ async function playNextAdventure() {
   const newPremise = String(reason).trim();
   if (newPremise) { s.premise = newPremise; _setMoriaObjective(newPremise); }
   s.adventures = (parseInt(s.adventures) || 0) + 1;
-  char.moriaFpRest = '';   // a new Adventuring phase: the next Fellowship Phase may rest again
+  char.moriaFpRest = ''; char.moriaFpUndertakings = 0;   // a new Adventuring phase: the next Fellowship Phase may rest again
   if (typeof logTimeline === 'function') logTimeline('saga', `Adventure ${s.adventures} begins${newPremise ? ': ' + newPremise : ''}.`);
   if (char.patron) offerMilestone('Accept a mission from a patron', null);
   s.step = 'haven';
@@ -6257,7 +6367,7 @@ function _vitalsConditions() {
   const c = (k, label, help) => `<button class="v-cond${char[k] ? ' on' : ''}" aria-pressed="${!!char[k]}" onclick="vitalsCondition('${k}')"><strong>${label}</strong><small>${help}</small></button>`;
   const wound = char.wounded ? `<div class="v-wound"><span>${escapeHtml(char.injury || 'Wounded')}</span>
       <button class="btn btn-secondary" onclick="closeVitals();rollFirstAid()">Tend the wound</button>
-      <button class="btn btn-quiet" onclick="closeVitals();clearWound()">The wound has passed</button></div>` : '';
+      ${heroDying() ? '' : '<button class="btn btn-quiet" onclick="closeVitals();clearWound()">The wound has passed</button>'}</div>` : '';
   return `<div class="v-h">Conditions</div><div class="v-conds">${c('weary', 'Weary', '1–3 on success dice count 0')}${c('miserable', 'Miserable', 'an Eye fails the roll')}${c('wounded', 'Wounded', 'needs healing')}</div>${wound}`;
 }
 function vitalsCondition(k) {
@@ -6313,7 +6423,7 @@ function renderVitalsBody() {
 function _playConditionBanner() {
   const down = heroDown(), dying = heroDying();
   const notes = [];
-  if (dying) notes.push('<strong>You are Dying.</strong> Unconscious at 0 Endurance and Wounded twice. Only a successful HEALING roll within the hour saves you — then you come round an hour later with 1 Endurance. No rest helps.');
+  if (dying) notes.push(char.dyingSaveFailed ? '<strong>You are Dying.</strong> ' + dyingLine() : '<strong>You are Dying.</strong> Unconscious at 0 Endurance and Wounded twice. Only a successful HEALING roll within the hour saves you — then you come round an hour later with 1 Endurance. No rest helps.');
   else if (down) notes.push('<strong>You are unconscious.</strong> Endurance has hit 0: you cannot act, fight or flee. Unless something finishes you, you come round an hour later with 1 Endurance.');
   if (char.wounded && !dying) notes.push('<strong>You are Wounded.</strong> A Wound does not heal with an ordinary rest — it needs treatment and time. A second Wound leaves you Dying.');
   if (!down && heroIsMiserable()) notes.push('<strong>You are Miserable.</strong> Shadow has caught up with you: an 👁 on the Feat die now fails the roll automatically.');
@@ -6428,7 +6538,7 @@ function playNextBeat() {
    full wording stays in the button for screen readers and on hover; the card says it short. */
 const CHOICE_SHORT = [
   [/^Go back to the haven/, 'Back to haven'], [/^Begin the next adventure/, 'Next adventure'], [/^Back to the fight/, 'Back to the fight'],
-  [/^Fight the orc-band/, 'Fight them'], [/^Something attacks/, 'Attacked!'], [/^Something happens on the road/, 'Something happens'],
+  [/^Fight the orc-band/, 'Fight them'], [/^Fight it as a Battle/, 'A Battle'], [/^Something attacks/, 'Attacked!'], [/^Something happens on the road/, 'Something happens'],
   [/^Go on to the next chamber/, 'Next chamber'], [/^Our business here is done/, 'Head home'], [/^They do not survive/, 'They fall'],
   [/^Face the Bout of Madness/, 'Face madness'], [/^Rest here a while/, 'Rest'], [/^Take a Fellowship Phase/, 'Fellowship'],
   [/^We have arrived/, 'Arrive'], [/^We are safe again/, 'Home safe'], [/^The Eye finds you/, 'The Eye'], [/^Ask around for news/, 'Ask around'],
