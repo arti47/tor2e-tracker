@@ -3760,6 +3760,8 @@ async function takeProlongedRest(opts) {
   // rolls into the next month (it used to read "31 Astron", "32 Astron"…).
   if (typeof advanceChronicleDay === 'function' && journal && journal.clock) advanceChronicleDay(1);
   _syncJourneySeason();
+  // A night in camp is a day of the journey too: the road strip's "Day n" used to fall behind the calendar.
+  if (char.journey && char.journey.active) char.journey.daysElapsed = (parseInt(char.journey.daysElapsed) || 0) + 1;
   let injuryTicked = 0;
   let moderateHealed = false;
   // A Moderate Injury's own printed text is "Uncheck Wounded in a few hours" — a night's sleep
@@ -6620,7 +6622,8 @@ async function playPickHero(i) {
     ]
   });
   if (where === 'solo') { setStriderMode(true); saveCharacter(); render(); if (typeof refreshStriderUI === 'function') refreshStriderUI(); }
-  else if (where === 'table') showToast('Join your table from Menu → Play at a table.');
+  // At a table the Loremaster tells the story: no solo saga prompt, straight to joining the table.
+  if (where === 'table') { render(); if (typeof openCampaign === 'function') openCampaign(); return; }
   if (!(char.saga && char.saga.started)) await sagaBegin();
 }
 
@@ -6687,7 +6690,8 @@ function _renderPlayBody(host, s, pp) {
   if (!s.started) {
     host.innerHTML = '<div class="card play-empty"><div class="eyebrow">Ready</div><h3 class="card-title">Your story hasn\'t started</h3>' +
       '<p>You have a hero. Now they need a reason to leave home — that is all a campaign needs to begin.</p>' +
-      '<button class="btn btn-block" onclick="sagaBegin().then(renderPlay)">Begin — give me a reason to go</button></div>';
+      '<button class="btn btn-block" onclick="sagaBegin().then(renderPlay)">Begin — give me a reason to go</button>' +
+      '<button class="btn btn-secondary btn-block" data-bot="play-join-table" onclick="openCampaign()">Playing at a table? Join it</button></div>';
     return;
   }
   if (s.ended) {

@@ -750,10 +750,37 @@ function tableToggleRole(role) {
 const TC_STANCES = [['forward', 'Forward', 'hit harder, get hit more'], ['open', 'Open', 'balanced'], ['defensive', 'Defensive', 'harder to hit you'], ['rearward', 'Rearward', 'bows only, from behind']];
 function _tcRound() { return parseInt(enc().round) || 1; }
 function _tcStanceOf(m) { return ((m.vitals || {}).stance) || ''; }
+/** Each fight has its own id (table/combat/fight), and a turn is stamped "fight:round", so a new
+    fight never opens with everyone "done" from the last one's round 3. */
+function tableFightId() { return String((Table.state.combat || {}).fight || ''); }
+function _tcTurnVal(r) { const f = tableFightId(); return f ? f + ':' + r : r; }
+function _tcRoundOf(v) {
+  if (v == null || v === '') return 0;
+  const s = String(v), f = tableFightId();
+  if (s.includes(':')) { const i = s.lastIndexOf(':'); return s.slice(0, i) === f ? (parseInt(s.slice(i + 1)) || 0) : 0; }
+  return f ? 0 : (parseInt(s) || 0);
+}
 function _tcActed(m, round) {
   const skip = ((Table.state.combat || {}).skip || {})[m.uid];
-  return (parseInt(m.turnDone) || 0) >= round || (parseInt(skip) || 0) >= round;
+  return _tcRoundOf(m.turnDone) >= round || _tcRoundOf(skip) >= round;
 }
+/** The Loremaster starts a fight: a new id, no one has acted. */
+function tableNewFight() {
+  if (!tableIsGm()) return;
+  const c = { fight: Date.now().toString(36) };
+  Table.state.combat = c;
+  return Table._ref('table/combat').set(c).catch(() => {});
+}
+/** The Loremaster ends the fight on every phone (foes that flee or yield stayed on screen). */
+async function tableEndFight() {
+  if (!tableIsGm()) return;
+  if (!await confirmStyled('End the fight on every phone? The foes leave the table.', 'End the fight', { yes: 'End the fight', no: 'Keep fighting' })) return;
+  await endEncounter({ ended: true });   // asked above
+  Table.state.combat = {};
+  Table._ref('table/combat').set(null).catch(() => {});
+  tableRefresh();
+}
+function tableRemoveFoe(id) { if (tableIsGm()) { removeFoe(id); tableRefresh(); } }
 function tableTurnOrder() {
   const rank = st => { const i = TC_STANCES.findIndex(x => x[0] === st); return i < 0 ? 9 : i; };
   return _tblPlayers().filter(m => !((m.vitals || {}).dying || (m.vitals || {}).down)).sort((a, b) => rank(_tcStanceOf(a)) - rank(_tcStanceOf(b)) || String((a.vitals || {}).name).localeCompare(String((b.vitals || {}).name)));
@@ -772,9 +799,9 @@ function tableSetStance(st) {
 function tableEndTurn() {
   if (!tableActive()) return;
   const r = _tcRound();
-  const me = (Table.party || {})[Sync.uid]; if (me) me.turnDone = r;
+  const me = (Table.party || {})[Sync.uid]; if (me) me.turnDone = _tcTurnVal(r);
   tableRefresh();
-  return Table._ref('members/' + Sync.uid + '/turnDone').set(r).catch(() => {});
+  return Table._ref('members/' + Sync.uid + '/turnDone').set(_tcTurnVal(r)).catch(() => {});
 }
 /** One action a round: an attack ends your turn. */
 async function tableAttack(foeId) {
@@ -783,9 +810,9 @@ async function tableAttack(foeId) {
 }
 function tableSkipTurn(uid) {
   if (!tableIsGm()) return;
-  const c = Table.state.combat || {}; c.skip = Object.assign({}, c.skip, { [uid]: _tcRound() });
+  const c = Table.state.combat || {}; c.skip = Object.assign({}, c.skip, { [uid]: _tcTurnVal(_tcRound()) });
   Table.state.combat = c; tableRefresh();
-  return Table._ref('table/combat/skip/' + uid).set(_tcRound());
+  return Table._ref('table/combat/skip/' + uid).set(_tcTurnVal(_tcRound()));
 }
 function tableNextRound() { if (tableIsGm()) return nextRound(); }
 const _tcTarget = {};
@@ -815,7 +842,8 @@ async function _tcRunFoeAttacks() {
 }
 function _tcFoesHtml() {
   const foes = enc().foes || [];
-  if (!foes.length) return emptyState('No foes yet.', 'skull', { label: 'Add a foe', fn: 'openBestiary()' });
+  // A player does not add foes to the Loremaster's fight (this offered the whole bestiary).
+  if (!foes.length) return emptyState('No foes yet. The Loremaster brings them in.', 'skull');
   return '<ul class="tbl-foes">' + foes.map(f => `<li class="${f.slain ? 'slain' : ''}" data-bot="tfoe" data-bot-id="${f.id}" data-bot-name="${escapeHtml(f.name)}" data-bot-end="${parseInt(f.endCur) || 0}" data-bot-endmax="${parseInt(f.endMax) || 0}" data-bot-slain="${!!f.slain}">${typeof foeSilhouette === 'function' ? `<span class="foe-medal" aria-hidden="true">${foeSilhouette(f, 'foe-medal-sil')}</span>` : ''}<strong>${escapeHtml(f.name)}</strong> <span>End ${parseInt(f.endCur) || 0}/${parseInt(f.endMax) || 0}${f.wounded ? ' · Wounded' : ''}${f.slain ? ' · Slain' : ''}</span>${typeof notchBar === 'function' ? notchBar(f.endCur, f.endMax, 'nb-end', 'Endurance') : ''}</li>`).join('') + '</ul>';
 }
 function _tcOrderHtml(gm) {
@@ -835,10 +863,12 @@ function _tblCombatGmHtml() {
     const opts = players.map(m => `<option value="${m.uid}"${(_tcTarget[f.id] || (players[0] && players[0].uid)) === m.uid ? ' selected' : ''}>${escapeHtml(typeof shortHeroName === 'function' ? shortHeroName((m.vitals || {}).name || 'Hero') : ((m.vitals || {}).name || 'Hero'))}</option>`).join('');
     return `<div class="tbl-foerow" data-bot="gm-foe" data-bot-id="${f.id}" data-bot-name="${escapeHtml(f.name)}" data-bot-end="${parseInt(f.endCur) || 0}"><div class="tf-head">${typeof foeSilhouette === 'function' ? `<span class="foe-medal" aria-hidden="true">${foeSilhouette(f, 'foe-medal-sil')}</span>` : ''}<strong>${escapeHtml(f.name)}</strong> <span>End ${parseInt(f.endCur) || 0}/${parseInt(f.endMax) || 0}</span>${typeof notchBar === 'function' ? notchBar(f.endCur, f.endMax, 'nb-end', 'Endurance') : ''}</div>
       <select data-native data-bot="gm-foe-target" data-bot-id="${f.id}" aria-label="Target for ${escapeHtml(f.name)}" onchange="_tcTarget['${f.id}']=this.value">${opts}</select>
-      <button type="button" class="btn ${now ? 'btn-quiet' : 'btn-secondary'}" data-bot="gm-foe-attack" data-bot-id="${f.id}" onclick="tableFoeAttack('${f.id}')">Attack</button></div>`;
+      <button type="button" class="btn ${now ? 'btn-quiet' : 'btn-secondary'}" data-bot="gm-foe-attack" data-bot-id="${f.id}" onclick="tableFoeAttack('${f.id}')">Attack</button>
+      <button type="button" class="btn btn-quiet" data-bot="gm-foe-remove" data-bot-id="${f.id}" aria-label="Remove ${escapeHtml(f.name)} — it flees or yields" onclick="tableRemoveFoe('${f.id}')">Remove</button></div>`;
   }).join('');
   return `<div class="tbl-round" data-bot="tround" data-bot-round="${r}" data-bot-now="${now ? now.uid : ''}">Round ${r} · ${now ? 'the heroes act' : 'the foes attack'}</div>` + _tcOrderHtml(true) +
-    (foes ? `<div class="eyebrow">${now ? 'Foes (they attack once every hero has acted)' : 'The foes attack'}</div>${foes}` : '<p class="hint">Add a foe to begin.</p>');
+    (foes ? `<div class="eyebrow">${now ? 'Foes (they attack once every hero has acted)' : 'The foes attack'}</div>${foes}` : '<p class="hint">Add a foe to begin.</p>') +
+    ((enc().foes || []).length ? `<button type="button" class="btn btn-secondary btn-block" data-bot="gm-end-fight" onclick="tableEndFight()">End the fight</button>` : '');
 }
 function _tblCombatPlayerHtml() {
   if (_tblPhase() !== 'combat' && !enc().active) return '';

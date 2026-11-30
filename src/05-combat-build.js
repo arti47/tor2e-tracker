@@ -1139,7 +1139,7 @@ function enc() {
 }
 function getFoe(id) { return enc().foes.find(f => f.id === id); }
 function encEngagedFoes() { return enc().foes.filter(f => f.engaged && !f.slain); }
-function ensureEncounterActive() { const e = enc(); if (!e.active) { e.active = true; e.round = 1; } }
+function ensureEncounterActive() { const e = enc(); if (!e.active) { e.active = true; e.round = 1; if (typeof tableIsGm === 'function' && tableIsGm()) tableNewFight(); } }
 function encDeriveEngaged() { const e = enc(); if (e.active) char.engagedFoes = encEngagedFoes().length; }
 function _newFoeId() { return 'f' + Date.now() + Math.floor(Math.random() * 1000); }
 function _equippedWeapons() { return (char.weapons || []).map((w, i) => ({ ...w, idx: i, prof: _weaponProf(w) })).filter(w => (parseInt(w.dmg) || 0) > 0); }
@@ -1234,7 +1234,7 @@ async function _encRoundFellPrompt(round) {
 async function endEncounter(opts) {
   opts = opts || {};
   const e = enc();
-  if (e.foes.length && !opts.fled && !opts.fell && !opts.won && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
+  if (e.foes.length && !opts.fled && !opts.fell && !opts.won && !opts.ended && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
   // A whole fight used to leave no mark on the Campaign Timeline; record it before it is cleared.
   if (typeof logTimeline === 'function' && e.foes.length) {
     const slain = e.foes.filter(f => f.slain).length;
@@ -2035,7 +2035,28 @@ function rollFromSheet(name) {
     const attr = ['str', 'hrt', 'wit'].find(a => SKILLS[a].includes(name)); if (!attr) return;
     item = { name, attr }; s = char.skills[name] || { rating: 0, favoured: false };
   }
+  // At a table a player may spend Hope before a roll too (the rules: Hope is spent before the dice
+  // are cast). The table sheet and the Loremaster's roll calls offered no way to; ask, as ▶ Play does.
+  if (_tableHopeAsk()) {
+    const answering = typeof Table !== 'undefined' ? Table._answering : null;
+    const insp = !!diceState.inspired, n = insp ? 2 : 1;
+    return showModal({
+      title: `Roll ${name}`,
+      message: `Spend 1 Hope for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${parseInt(char.hopeCur) || 0} Hope. It is chosen before the dice are cast.`,
+      buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no' }]
+    }).then(v => {
+      if (v !== 'hope' && v !== 'no') return;          // closed: no roll
+      diceState.hopeSpend = v === 'hope';
+      if (diceState.hopeSpend) diceState.magical = false;
+      if (typeof Table !== 'undefined') Table._answering = answering;
+      try { quickRoll(item, s); } finally { if (typeof Table !== 'undefined') Table._answering = null; }
+    });
+  }
   quickRoll(item, s);
+}
+function _tableHopeAsk() {
+  return !window._storyHopeOff && typeof tableActive === 'function' && tableActive()
+    && typeof Sync !== 'undefined' && !Sync.isLoremaster() && (parseInt(char.hopeCur) || 0) > 0 && !diceState.hopeSpend;
 }
 
 /** Every rollable thing, with its current dice. Shared by the Dice tab and the "Roll any skill" sheet. */

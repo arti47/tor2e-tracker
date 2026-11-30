@@ -1307,6 +1307,136 @@ module.exports = {
     checks.push({ ok: !p5h.err && p5h.h2Inline && p5h.h2Prot && p5h.h2Bot === true, msg: `playtest 5 H2: Shadow at or above Hope makes the hero Miserable on every roll — an Eye fails (${JSON.stringify(p5h)})` });
     checks.push({ ok: !p5h.err && p5h.h3, msg: `playtest 5 H3: a Strider on the road is Inspired, so a Hope spend gives +2d (${JSON.stringify(p5h)})` });
 
+    // ---- Playtest 5 — Medium findings ----
+    const p5m = await safe(`
+      ${reset}
+      const out = {};
+      const oa = window.alert, oas = window.alertStyled, om = window.showModal, ocs = window.confirmStyled, ops = window.promptStyled, ost = window.showToast;
+      window.alert = () => {}; window.alertStyled = async () => {}; window.showToast = () => {};
+      try {
+      // M1: an Elf of Lindon sheds at most 1 Shadow in a Fellowship Phase; a High Elf only at Yule.
+      const cult = char.culture;
+      char.culture = 'Elves of Lindon'; char.shadow = 5; char.hopeCur = 1; char.fpWizardState = null; saveCharacter();
+      _fpLoad(true); fpState.phaseType = 'ordinary'; fpState.recoveryApplied = false; char.fpWizardState = null;
+      document.querySelector('input[name="fp-shadow-rm"][value="3"]').checked = true;
+      fpApplyRecovery(); out.m1Lindon = char.shadow === 4;
+      char.culture = 'High Elves of Rivendell'; char.shadow = 5; char.fpWizardState = null;
+      _fpLoad(true); fpState.phaseType = 'ordinary'; fpState.recoveryApplied = false; char.fpWizardState = null;
+      document.querySelector('input[name="fp-shadow-rm"][value="2"]').checked = true;
+      fpApplyRecovery(); out.m1High = char.shadow === 5;
+      char.shadow = 5; char.fpWizardState = null; _fpLoad(true); fpState.phaseType = 'yule'; fpState.recoveryApplied = false; char.fpWizardState = null;
+      document.querySelector('input[name="fp-shadow-rm"][value="2"]').checked = true;
+      fpApplyRecovery(); out.m1Yule = char.shadow === 3;
+      char.fpWizardState = null; char.shadow = 0;
+      // M2: going solo starts the Eye where the hero's nature puts it (an Elf: 2).
+      char.culture = 'Elves of Lindon'; char.striderMode = false; char.eyeAwareness = 0; delete char._striderPrev;
+      setStriderMode(true); out.m2 = char.eyeAwareness === calcStartingEyeAwareness() && char.eyeAwareness >= 2;
+      char.culture = cult; char.eyeAwareness = 0;
+      // M3: a Brief Moria phase allows one undertaking; Reclaim needs an Extended phase.
+      char.moriaMode = true; char.band = char.band || {}; char.band.allies = [];
+      window.confirmStyled = async () => true;
+      char.moriaFpRest = 'brief'; char.moriaFpUndertakings = 0;
+      await recruitAllies(); const a1 = char.band.allies.length; await recruitAllies();
+      const sp0 = parseInt(char.skillPts) || 0; await reclaimSafeHavenUndertaking();
+      out.m3 = a1 > 0 && char.band.allies.length === a1 && (parseInt(char.skillPts) || 0) === sp0;
+      char.moriaFpRest = 'extended'; char.moriaFpUndertakings = 0; await reclaimSafeHavenUndertaking();
+      out.m3ext = (parseInt(char.skillPts) || 0) === sp0 + 3;
+      // M4: the next adventure ends the open mission first; errand and mission stay one.
+      char.mission = { active: true, objective: 'Secure a cache of tools' }; char.saga.premise = 'Secure a cache of tools';
+      window.showModal = async o => /End the mission/.test(o.title || '') ? 'qualified' : null;
+      window.promptStyled = async (msg, def) => def;
+      await playNextAdventure();
+      out.m4 = !char.mission.active && char.mission.objective === char.saga.premise && char.saga.premise !== 'Secure a cache of tools';
+      char.mission.active = true; sagaState().step = 'fellowship';
+      out.m4Choice = _playStepChoices().some(c => /End the mission/.test(c.label));
+      char.mission = { active: false };
+      // M5: a big orc-band chamber offers a Battle; winning it settles the chamber.
+      char.band.allies = [{ name: 'Dwalin' }, { name: 'Oin' }];
+      const band = { leader: 'Orc Chieftain', members: [], n: 6 };
+      const names = orcBandNames; orcBandNames = () => ['Orc Soldier','Orc Soldier','Orc Soldier','Orc Soldier','Orc Soldier','Orc Archer'];
+      char.journey = { active: false, destination: 'Dwarrowdelf' };
+      sagaState().chamber = { appr: 'A', type: 'Hall', at: 'Dwarrowdelf', band, met: false };
+      out.m5Choice = _playMoriaChamberChoices((l, f, h) => ({ label: l, fn: f })).some(c => /Battle/.test(c.label));
+      char.battle = { active: false, log: [{ round: 3, html: 'old' }], scale: 'Pack' };
+      playChamberBattle();
+      out.m5Clean = !char.battle.log.length && !!char.battle.fromBand;
+      Object.assign(char.battle, { active: true, foeResistance: 0, advantages: [], complications: [] });
+      checkBattleEnd();
+      out.m5Met = !!sagaState().chamber.met;
+      orcBandNames = names; char.battle = { active: false, log: [] }; sagaState().chamber = null; char.moriaMode = false;
+      document.querySelector('.bn-item[data-group="play"]')?.click();
+      // M6: Try something offers no second, inert "Tend a wound".
+      out.m6 = !PLAY_ATTEMPTS.some(a => /^\\S+ Tend a wound/.test(a.label)) && PLAY_ATTEMPTS.some(a => /someone else/.test(a.label));
+      // M7 + M9: mid-road there is no "We have arrived"; at the end a perilous area comes first.
+      const C = (label, fn) => ({ label, fn });
+      char.journey = { active: true, totalHexes: 9, currentHex: 3, events: [], roles: {}, perilEventsRemaining: 0 };
+      out.m9Out = !_playRoadChoices(C, false).some(c => /We have arrived/.test(c.label)) && !_playRoadChoices(C, true).some(c => /safe again/.test(c.label));
+      char.journey.currentHex = 9; char.journey.perilEventsRemaining = 2;
+      const atEnd = _playRoadChoices(C, false);
+      out.m7 = /perilous/.test(atEnd[0].label) && !atEnd.some(c => /We have arrived/.test(c.label));
+      char.journey = { active: false, totalHexes: 9 }; sagaState().step = 'home';
+      out.m9Home = !_playStepChoices().some(c => /safe again/.test(c.label));
+      // M10 + M11: the quiet road home offers the patron's milestone and says the wound mended.
+      char.experienceMode = 'milestone'; char.milestonesDue = []; char.patron = char.patron || 'Bilbo Baggins';
+      char.wounded = true; char.injuryKind = 'severe'; char.injuryDays = 3; char.injury = 'Severe';
+      playClearFeed(); playQuietHome('Bree', 'Tharbad');
+      out.m10 = (char.milestonesDue || []).some(m => /patron/.test(m.name));
+      out.m11 = !char.wounded && _playFeed.some(f => /wound mended/i.test(f.text));
+      char.milestonesDue = [];
+      // M12: a Dying hero is not revived by the Endurance +, and the wound cannot "pass".
+      char.endCur = 0; char.dying = true; char.wounded = true; char.injuryKind = 'grievous'; char.injuryDays = 0; char.dyingSaveFailed = true;
+      adj('endCur', 3); out.m12End = char.endCur === 0;
+      await clearWound(); out.m12Wound = char.wounded === true;
+      out.m12Line = /failed/.test(dyingLine());
+      char.dyingSaveFailed = false; let saveRolled = false; const oq = window.quickRoll; window.quickRoll = () => { saveRolled = true; };
+      rollFirstAid(); window.quickRoll = oq; out.m12Save = saveRolled;
+      char.dying = false; char.wounded = false; char.injuryKind = ''; char.endCur = char.endMax;
+      // M13: a player's fight card offers no bestiary; a new fight id makes old turns not count.
+      enc().foes = []; out.m13Add = !/openBestiary/.test(_tcFoesHtml());
+      const ts = Table.state; Table.state = { combat: { fight: 'abc' } };
+      out.m13Turn = _tcRoundOf(3) === 0 && _tcRoundOf('abc:2') === 2 && _tcRoundOf('old:3') === 0;
+      // M15: the Loremaster's console can end the fight and remove a foe.
+      enc().active = true; enc().foes = [{ id: 'f1', name: 'Orc Soldier', endCur: 5, endMax: 5, attacks: [] }];
+      const gmh = _tblCombatGmHtml(); out.m15 = /tableEndFight\\(\\)/.test(gmh) && /tableRemoveFoe\\('f1'\\)/.test(gmh);
+      Table.state = ts; char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} };
+      // M14: a player at a table is asked about Hope before a roll from the sheet.
+      const ota = window.tableActive, oil = Sync.isLoremaster; window.tableActive = () => true; Sync.isLoremaster = () => false;
+      window._storyHopeOff = false; char.hopeCur = 3; let hopeOn = null; const oq2 = window.quickRoll; window.quickRoll = () => { hopeOn = diceState.hopeSpend; };
+      window.showModal = async () => 'hope';
+      await rollFromSheet('Awareness');
+      window.quickRoll = oq2; window.tableActive = ota; Sync.isLoremaster = oil; window._storyHopeOff = true; diceState.hopeSpend = false;
+      out.m14 = hopeOn === true;
+      // M18: a night in camp counts as a day of the journey too.
+      char.journey = { active: true, totalHexes: 9, currentHex: 3, daysElapsed: 2, events: [], roles: {} };
+      await takeProlongedRest({ safeHaven: false, noConfirm: true });
+      out.m18 = char.journey.daysElapsed === 3;
+      char.journey = { active: false };
+      } catch (e) { out.err2 = String(e && e.stack || e); }
+      window.alert = oa; window.alertStyled = oas; window.showModal = om; window.confirmStyled = ocs; window.promptStyled = ops; window.showToast = ost;
+      saveCharacter(); render();
+      return out;`);
+    const p5mOk = k => !p5m.err && !p5m.err2 && p5m[k];
+    checks.push({ ok: p5mOk('m1Lindon') && p5mOk('m1High') && p5mOk('m1Yule'), msg: `playtest 5 M1: Elves of Lindon shed at most 1 Shadow a phase; High Elves only at Yule (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m2'), msg: `playtest 5 M2: going solo sets the starting Eye Awareness (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m3') && p5mOk('m3ext'), msg: `playtest 5 M3: a Moria phase's undertakings are limited by its length; Reclaim needs Extended (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m4') && p5mOk('m4Choice'), msg: `playtest 5 M4: the next adventure ends the open mission first, and errand and mission stay one (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m5Choice') && p5mOk('m5Clean') && p5mOk('m5Met'), msg: `playtest 5 M5: a big orc-band chamber offers a Battle that starts clean and settles the chamber (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m6'), msg: `playtest 5 M6: "Try something" no longer offers an inert Tend a wound (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m7') && p5mOk('m9Out') && p5mOk('m9Home'), msg: `playtest 5 M7/M9: no arriving mid-road, no skipping the road home; a perilous destination's events come first (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m10') && p5mOk('m11'), msg: `playtest 5 M10/M11: the quiet road home offers the patron's milestone and tells you the wound mended (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m12End') && p5mOk('m12Wound') && p5mOk('m12Line') && p5mOk('m12Save'), msg: `playtest 5 M12: a Dying hero has no back doors, and a Grievous wound's save is rolled (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m13Add') && p5mOk('m13Turn') && p5mOk('m15'), msg: `playtest 5 M13/M15: table fights — players add no foes, a new fight starts fresh, the Loremaster can end it (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m14'), msg: `playtest 5 M14: a player at a table may spend Hope before a roll (${JSON.stringify(p5m)})` });
+    checks.push({ ok: p5mOk('m18'), msg: `playtest 5 M18: a night in camp is a day of the journey (${JSON.stringify(p5m)})` });
+
+    const p5t = await safe(`
+      const om = window.showModal, oc = window.openCampaign, os = window.sagaBegin; let opened = false, saga = false;
+      window.showModal = async () => 'table'; window.openCampaign = () => { opened = true; }; window.sagaBegin = async () => { saga = true; };
+      try { await playPickHero(0); } finally { window.showModal = om; window.openCampaign = oc; window.sagaBegin = os; }
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      return { opened, saga };`);
+    checks.push({ ok: !p5t.err && p5t.opened && !p5t.saga, msg: `playtest 5 M16: choosing "At a table" at first run opens joining a table, not a solo saga prompt (${JSON.stringify(p5t)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
