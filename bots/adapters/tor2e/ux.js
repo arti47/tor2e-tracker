@@ -118,6 +118,8 @@ module.exports = {
         await begin(u);
         await u.tap("Ask around for news", { result: true });
         await walk(u, [
+          // After a reload the story's lines are gone: ask around again for something to write about.
+          { see: "Ask around for news", do: () => u.tap("Ask around for news", { result: true }) },
           { see: "Write about this in your journal", do: () => u.tap("Write about this in your journal", { why: "The feather beside a story line" }) },
           { see: "Save to journal", do: async () => { await u.type("#play-quill-ta", "I keep my sword close."); await u.tap("Save to journal"); } },
         ], async () => (await u.eval(() => !!document.querySelector(".beat-note"))));
