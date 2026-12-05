@@ -61,9 +61,12 @@ module.exports = {
     { id: "first-roll", goal: "Open the app for the first time, get a hero, make a first roll and carry on with the story", budget: { taps: 8, seconds: 45 },
       async run(u) {
         await begin(u);
-        await u.tap("Roll a skill");
-        await u.tap("Roll Athletics");
-        await u.tap("Roll", { result: true, why: "The roll asks about Hope first; Roll keeps it" });
+        await walk(u, [
+          { see: "Roll a skill", do: () => u.tap("Roll a skill") },
+          { see: "Roll Athletics", do: () => u.tap("Roll Athletics") },
+          { see: "Not now", do: () => u.tap("Roll", { result: true, why: "The roll asks about Hope first; Roll keeps it" }) },
+        ], async () => (await u.eval(() => [...document.querySelectorAll("#play-body .roll-pill")].some((e) => /Athletics/.test(e.textContent)))));
+        if (await u.sees("Close")) await u.tap("Close");   // a reload can leave the hero sheet open over the story
         await u.tap("Set out on the road", { why: "After the roll, the story's choices are still there" });
         await u.expect("Where are you going?", "Carrying on leads into the journey");
       } },
