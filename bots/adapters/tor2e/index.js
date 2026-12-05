@@ -310,6 +310,8 @@ module.exports = {
     return out;
   },
 
+  ux: require("./ux"),
+
   drive: {
     route: "() => (document.body.dataset.botTab || 'play')",
     stateLines: "() => { const d = document.body.dataset; return [`${d.botHero || 'no hero'} · End ${d.botEnd}/${d.botEndmax} · Hope ${d.botHope}/${d.botHopemax} · Shadow ${d.botShadow}+${d.botScars} · Fatigue ${d.botFatigue}`, `saga ${d.botSaga} · step ${d.botStep} · journey ${d.botJourney} ${d.botHex}/${d.botHexes} · foes ${d.botFoes}`]; }",
