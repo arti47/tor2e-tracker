@@ -3471,3 +3471,14 @@ body.night .campaign-box > summary span { color: var(--gold); }
    and keep a double-tap from zooming the page. */
 html { touch-action: manipulation; }
 @media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }
+/* UX bots, round 2: every control a finger-sized target; nothing in the header before a hero exists. */
+body.no-hero #char-name, body.no-hero #hero-portrait { display: none !important; }
+body.hdr-slim .header #char-name { display: none !important; }
+.card:not(.ornate) > h3.card-title.collapsible, .card:not(.ornate) > h2.collapsible { padding-block: 6px; margin-top: -6px; margin-bottom: calc(var(--sp-3) - 6px); }
+.card.collapsed:not(.ornate) > h3.card-title.collapsible, .card.collapsed:not(.ornate) > h2.collapsible { margin-bottom: -6px; }
+.beat-quill { width: 36px; height: 36px; min-height: 36px; margin-block: -2px; }
+.pt-details { display: inline-flex; align-items: center; min-height: 32px; padding: 0 8px; margin-block: -8px; vertical-align: middle; }
+.play-sit-wrap > summary.play-sit { min-height: 32px; }
+/* Notes read on a solid parchment (the gradient alone reads as no background to contrast checks). */
+.toast { background-color: #f4e6c4 !important; }
+.menu-gloss { display: block; font-size: var(--fs-xs); color: var(--text-muted); font-weight: 400; }

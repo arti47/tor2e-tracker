@@ -1678,7 +1678,12 @@ function refreshStriderUI() {
   }
   // Mode toggle button labels.
   const btn = document.getElementById('strider-mode-btn');
-  if (btn) setMenuLabel(btn, 'Solo Play: Strider Mode', char.striderMode ? 'On' : 'Off');
+  if (btn) {
+    setMenuLabel(btn, 'Solo Play: Strider Mode', char.striderMode ? 'On' : 'Off');
+    // The words a newcomer meets here, with their plain meaning (UX bots).
+    const g = document.createElement('small'); g.className = 'term-gl menu-gloss'; g.textContent = 'Strider Mode: the rules for playing alone';
+    btn.firstChild.appendChild(g);
+  }
   const mbtn = document.getElementById('moria-mode-btn');
   if (mbtn) setMenuLabel(mbtn, 'Solo Play: Moria campaign', char.moriaMode ? 'On' : 'Off');
   // GM Screen (P6): device-global toggle, independent of char mode. Keep its tab + label in sync.

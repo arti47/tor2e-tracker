@@ -1112,13 +1112,13 @@ module.exports = {
       window._storyHopeOff = false;
       char.hopeCur = 3; saveCharacter();
       let q = '';
-      window.showModal = async (o) => { if (/^Roll /.test(o.title || '')) { q = o.title; return 'hope'; } return PLAY_ATTEMPTS[0].skill; };
+      window.showModal = async (o) => { if (/^Spend Hope on this .+ roll[?]$/.test(o.title || '')) { q = o.title; return 'hope'; } return PLAY_ATTEMPTS[0].skill; };
       const before = (char.hopeCur | 0), dice0 = _heroSkill(PLAY_ATTEMPTS[0].skill).rating;
       ${stubFeat({ label: '5', value: 5 })}
       await playAttempt();
       ${unstub}
       const last = (window._botLedger || []).slice(-1)[0] || {};
-      out.h5Asked = /^Roll /.test(q);
+      out.h5Asked = /^Spend Hope on this .+ roll[?]$/.test(q);
       out.h5Spent = (char.hopeCur | 0) === before - 1 && /Hope/.test(history[0].label || '') && (history[0].dice || []).length === dice0 + 1;
       char.hopeCur = 0; saveCharacter(); q = '';
       ${stubFeat({ label: '5', value: 5 })}

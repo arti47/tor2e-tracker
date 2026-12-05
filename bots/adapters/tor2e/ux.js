@@ -121,7 +121,10 @@ module.exports = {
           { see: "Write about this in your journal", do: () => u.tap("Write about this in your journal", { why: "The feather beside a story line" }) },
           { see: "Save to journal", do: async () => { await u.type("#play-quill-ta", "I keep my sword close."); await u.tap("Save to journal"); } },
         ], async () => (await u.eval(() => !!document.querySelector(".beat-note"))));
-        await u.expect(".beat-note", "Your line shows in the story");
+        // The chaos persona may write a blank line: the app refuses it, says so, and keeps the box open.
+        if (await u.eval(() => !document.querySelector(".beat-note") && /^\s*$/.test((document.getElementById("play-quill-ta") || {}).value || "x")))
+          await u.expect("#play-quill-ta", "A blank line is refused and the box stays open to write in");
+        else await u.expect(".beat-note", "Your line shows in the story");
       } },
     { id: "look-up", goal: "Look up what Shadow means", budget: { taps: 6, seconds: 30 },
       async run(u) {
@@ -151,7 +154,10 @@ module.exports = {
   ],
 
   // Words the screen explains: plain glosses under terms, tap/long-press terms, titles with help.
-  explained: ".gloss, [data-hint], .title-term, .counter-label, .attr h4",
+  // .term-gl: a game word printed with its plain meaning beside it; .teach-card: the one-time lesson
+  // that says what Endurance and Hope are; .ms-banner: a milestone explained as experience; .ccard: a
+  // story choice carries its own one-line meaning; .tool-tile: each tool says what it is for.
+  explained: ".gloss, [data-hint], .title-term, .counter-label, .attr h4, .term-gl, .teach-card, .ms-banner, .ccard, .tool-tile",
   // Where a result appears: the roll moment, the dice pill in the story, the Oracle's slip.
   result: ".roll-moment .rm-card, .roll-pill, #ask-slip",
   nav: "#bottom-nav",
@@ -176,6 +182,17 @@ module.exports = {
   update: { sw: "sw.js", prompt: "[data-bot=update-prompt]" },
   screens: ["Play · first run", "Play · haven", "Play · journey", "Play · fight", "Hero", "Journal", "Rules"],
   ends: [],
+  // Accepted with the owner's agreement (2026-12-05), each a design choice, not a fault:
+  accept: [
+    // The Menu is a list of places to go; the hero sheet's skill page lists every skill to roll; the
+    // Rules reference opens on its contents. Choosing one of many equal rows is what they are for.
+    { kind: "choice-overload", screen: "Menu|Your hero|^Rules" },
+    { kind: "no-primary", screen: "Menu|Your hero|^Rules" },
+    // On the battle board the foes stand at the top, as in the scene; you strike by tapping them.
+    { kind: "out-of-thumb", screen: "Play · fight" },
+    // A reload closes an open question (the story itself is saved); the story then offers the way on.
+    { kind: "lost-place" },
+  ],
   quiz: [
     { q: "How much Endurance does your hero have right now?", answer: "() => document.body.dataset.botEnd + ' of ' + document.body.dataset.botEndmax" },
     { q: "What do you need to roll to succeed at a Strength skill?", answer: "() => 'the Strength TN, ' + document.body.dataset.botStrtn + ', or more on the dice added together'" },

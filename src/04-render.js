@@ -1,5 +1,7 @@
 /* ---------- RENDERING ---------- */
 function render() {
+  // Before a hero is chosen the header's name and portrait show nothing; hide them (UX bots).
+  document.body.classList.toggle('no-hero', !char.culture);
   // Fields
   document.querySelectorAll('[data-field]').forEach(el => {
     const k = el.dataset.field;
@@ -1614,8 +1616,8 @@ async function storyHope(what) {
   const spent = !!(typeof diceState !== 'undefined' && diceState.inspired);
   const insp = spent || roadInsp, n = insp ? 2 : 1;
   const v = await showModal({
-    title: `Roll ${what}`,
-    message: `Spend 1 Hope for +${n} ${n === 1 ? 'die' : 'dice'}${roadInsp && !spent ? ' (a Strider is Inspired on the road)' : insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
+    title: `Spend Hope on this ${what} roll?`,
+    message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${roadInsp && !spent ? ' (a Strider is Inspired on the road)' : insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
     buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no' }]
   });
   if (v !== 'hope') return 0;
@@ -5019,7 +5021,7 @@ function playMilestoneBanner() {
   if (!due.length || char.retired) return '';
   return `<div class="ms-banner" role="note">${due.map((m, i) => {
     const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
-    return `<div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>A milestone:</strong> ${escapeHtml(m.name)} <small>${escapeHtml(award)} — experience, if it mattered to your hero</small></span>` +
+    return `<div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>A milestone:</strong> ${escapeHtml(m.name)} <small>${escapeHtml(award)} — experience to spend on your hero, if it mattered to them</small></span>` +
       `<button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim the milestone: ${escapeHtml(m.name)}">Claim</button></div>`;
   }).join('')}</div>`;
 }
@@ -5288,7 +5290,7 @@ async function playAsk() {
   // to hard-code Middling, so from here you could never ask an unlikely question.
   const chance = await showModal({
     title: '🔮 How likely is that?',
-    message: `<em>${escapeHtml(q)}</em><br><br>Judge it from the story so far. The less likely, the higher the Feat die must roll.`,
+    message: `<em>${escapeHtml(q)}</em><br><br>Judge it from the story so far. The less likely, the higher the ${plainTerm('Feat die', 'the big twelve-sided die')} must roll.`,
     buttons: [
       { label: 'Almost certain', value: 'certain' },
       { label: 'Likely', value: 'likely' },
@@ -6705,7 +6707,7 @@ async function playBeginStory() {
    The rules are taught once each, in the first adventure, at the moment they first matter —
    a quiet card above the choices, never a dialog. Seen cards are remembered per hero. */
 const TEACH = {
-  start:   ['i-feather', 'How to play', 'Tap a card to act. The story comes in beats — tap it to read on. Your hero is in the circle at the top: red ring Endurance, gold ring Hope.'],
+  start:   ['i-feather', 'How to play', 'Tap a card to act. The story comes in beats — tap it to read on. Your hero is in the circle at the top: the red ring is Endurance (your health), the gold ring is Hope (spirit you spend for an extra die).'],
   roll:    ['i-dice', 'A roll', 'One big die and a die for each rank of skill. Reach the Target Number to succeed. An Eye on the big die is bad luck; the Rune is the best there is.'],
   road:    ['i-boot', 'The road', 'Travel a stretch at a time. Each stretch is a Travel roll; things happen on the way. Travel Fatigue lands on you when you arrive.'],
   fight:   ['i-swords', 'A fight', 'Tap a foe to strike it. Then each foe strikes back. Your stance trades safety for force. At 0 Endurance you fall.'],
@@ -6824,7 +6826,7 @@ function _renderPlayBody(host, s, pp) {
        <h3 class="card-title">${escapeHtml(sit.title)}</h3></div>
      </div>
      <div class="story-body">
-       ${sit.text ? `<details class="play-sit-wrap"${_playFeed.length ? '' : ' open'}><summary class="play-sit">${sit.text}</summary></details>` : ''}
+       ${sit.text ? `<details class="play-sit-wrap"${_playFeed.length && s.step !== 'haven' ? '' : ' open'}><summary class="play-sit">${sit.text}</summary></details>` : ''}
        ${missionActive() && char.mission.objective && s.step !== 'haven' ? `<p class="play-mission"><small>Mission</small> ${escapeHtml(char.mission.objective)}</p>` : ''}
        ${road}
        ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Continue">${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
@@ -6932,7 +6934,7 @@ async function playTrayRoll(name) {
   const fav = r.s.favoured || r.blessingFav;
   const opts = [];
   if (hope > 0) opts.push({ id: 'hope', label: `Spend 1 Hope for +${diceState.inspired ? 2 : 1} ${diceState.inspired ? 'dice (Inspired)' : 'die'} <small>(${hope} Hope left)</small>` });
-  const p = await _rollPrompt(`Roll ${name}`, `${parseInt(r.s.rating) || 0} ${parseInt(r.s.rating) === 1 ? 'die' : 'dice'} against TN ${tn}${fav ? ' · Favoured' : ''}`, opts);
+  const p = await _rollPrompt(`Roll ${name}`, `${parseInt(r.s.rating) || 0} ${parseInt(r.s.rating) === 1 ? 'die' : 'dice'} against ${plainTerm('TN ' + tn, 'the number to reach')}${fav ? ' · Favoured' : ''}`, opts);
   if (!p.go) return;
   diceState.hopeSpend = !!p.picks.hope;
   const before = history.length ? history[0] : null;

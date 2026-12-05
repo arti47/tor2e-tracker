@@ -56,7 +56,7 @@ const TOOLS = [
   { tab: 'band',      label: 'The Band', icon: 'i-users',   sub: 'Your dwarves' },
   { tab: 'battle',    label: 'Battle',   icon: 'i-flag',    sub: 'Band against an army' },
   { tab: 'dice',      label: 'Dice',     icon: 'i-dice',    sub: 'Roll anything' },
-  { tab: 'oracle',    label: 'Oracle',   icon: 'i-eye',     sub: 'Ask the tables' },
+  { tab: 'oracle',    label: 'Oracle',   icon: 'i-eye',     sub: 'Dice that answer questions about the world' },
   { tab: 'reference', label: 'Rules',    icon: 'i-book',    sub: 'Every term' },
   { tab: 'gm',        label: 'Loremaster', icon: 'i-crown', sub: 'Run the table' },
 ];
