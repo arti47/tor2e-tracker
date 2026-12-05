@@ -3820,7 +3820,7 @@ async function takeProlongedRest(opts) {
     hope: hopeRecover > 0 ? `+${hopeRecover} → ${char.hopeCur}` : '', healed: moderateHealed,
     injury: injuryTicked > 0 ? `The wound: ${char.injuryDays} day${char.injuryDays === 1 ? '' : 's'} left.` : ''
   };
-  await alertStyled(recap, 'A night\'s rest');
+  alertStyled(recap, 'A night\'s rest');   // not awaited: callers that await the rest must not wait on the dialog (as with alert())
 }
 
 /* ---------- MAGICAL TREASURE ---------- */
