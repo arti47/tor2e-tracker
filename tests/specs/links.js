@@ -1528,6 +1528,100 @@ module.exports = {
     checks.push({ ok: r3ok('cap') && r3ok('stepIn') && r3ok('troll'), msg: `rulebook round 3: three foes (two large) engage one hero; the rest wait and step in (Core Rules p.97) (${JSON.stringify(r3)})` });
     checks.push({ ok: !r3.err && !r3.err2 && r3.moriaFr === 4 && r3.moriaFrBack === 1, msg: `rulebook round 3: Moria solo Fellowship is 3 + Balin's bonus, restored on the way out (${JSON.stringify(r3)})` });
 
+    // ---- UX-bot fixes (play-bots 1.3.1 UX bots, 2026-12-05) ----
+    await safe(reset + ' return 1;');
+    const ux = await safe(`
+      const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+      const shown = () => document.querySelector('.menu-overlay.show');
+      const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      openNavGroup('play');
+      // 1. A hero never asked "How will you play?" (a reload dropped it) is asked by Begin.
+      char.playWhere = ''; char.striderMode = false; char.moriaMode = false; char.saga = { started: false }; saveCharacter(); renderPlay();
+      const beginBtn = [...document.querySelectorAll('#play-body button')].find(b => /Begin — give me a reason/.test(b.textContent));
+      if (beginBtn) beginBtn.click(); await wait(80);
+      out.asked = (document.getElementById('styled-modal-title') || {}).textContent;
+      const solo = [...document.querySelectorAll('#styled-modal-buttons button')].find(b => b.textContent === 'On my own');
+      if (solo) solo.click(); await wait(80);
+      out.strider = !!char.striderMode; out.where = char.playWhere;
+      out.saga = (document.getElementById('styled-modal-title') || {}).textContent;
+      const cancel = [...document.querySelectorAll('#styled-modal-buttons button')].find(b => /Cancel/.test(b.textContent));
+      if (cancel) cancel.click(); await wait(40); closeAll();
+      // 2. Plain words beside the game words on the first questions.
+      askHowYouPlay(); await wait(50);
+      const gtxt = (document.getElementById('styled-modal-body') || {}).textContent || '';
+      out.gloss = /Strider Mode \\(the rules for playing alone\\)/.test(gtxt) && /Loremaster \\(the game master\\)/.test(gtxt); closeAll();
+      // 3. A rest on Play is told in the story — no dialog.
+      char.saga = Object.assign(char.saga || {}, { started: true, step: 'haven', premise: 'x' }); char.endCur = Math.max(1, char.endMax - 5); saveCharacter(); renderPlay();
+      playRest(); await wait(150);
+      out.restDialog = !!shown(); out.restSaid = _playFeed.some(f => /You rest through the night/.test(f.text || f.html || ''));
+      closeAll();
+      // 4. A dialog with no title is still named for screen readers.
+      alertStyled('Hello there, traveller.'); await wait(30);
+      const ov = document.getElementById('styled-modal-overlay'); out.dlgName = ov.getAttribute('aria-label') || '';
+      closeAll();
+      // 5. A milestone is a banner to claim, not the first story card.
+      char.milestonesDue = [{ name: 'Complete a journey', sp: 0, ap: 1 }]; saveCharacter(); renderPlay();
+      const cards = [...document.querySelectorAll('#play-body .ccard[data-bot-act]')].map(c => c.dataset.botAct);
+      out.msCard = cards.includes('claimMilestone'); out.msBanner = !!document.querySelector('#play-body .ms-banner .ms-claim');
+      char.milestonesDue = []; saveCharacter(); renderPlay();
+      // 6. An Undo note does not wait behind a plain one.
+      document.querySelectorAll('#toast-wrap .toast').forEach(t => t.remove());
+      showToast('Your saga has begun.'); showToast('Short rest: +3 Endurance.', { label: 'Undo', fn: () => {} });
+      const live = [...document.querySelectorAll('#toast-wrap .toast:not(.queued)')];
+      out.undoNow = live.length === 1 && !!live[0].querySelector('.toast-action');
+      document.querySelectorAll('#toast-wrap .toast').forEach(t => t.remove());
+      // 7. On the road the situation line is never an empty, nameless control.
+      char.journey = { active: true, origin: 'Dale', destination: 'Bree', totalHexes: 4, currentHex: 0, events: [], roles: {}, daysElapsed: 0 };
+      char.saga.step = 'journey'; saveCharacter(); renderPlay();
+      out.emptySummary = [...document.querySelectorAll('#play-body summary')].some(x => !x.textContent.trim());
+      char.journey = { active: false }; char.saga.step = 'haven'; saveCharacter(); renderPlay();
+      // 8. Quiet buttons read in the Night theme (4.5:1).
+      applyTheme('night');
+      const qb = document.createElement('button'); qb.className = 'btn btn-quiet'; qb.textContent = 'Got it'; document.getElementById('play-body').appendChild(qb);
+      const rgb = c => (c.match(/[\\d.]+/g) || []).slice(0, 3).map(Number);
+      const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const fg = lum(getComputedStyle(qb).color), bg = lum('rgb(17, 20, 27)');
+      out.quiet = +(((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)).toFixed(2)); qb.remove();
+      // 9. The weapon chip is finger-sized.
+      const wc = document.createElement('button'); wc.className = 'bb-weapon'; wc.textContent = 'Sword'; document.getElementById('play-body').appendChild(wc);
+      out.chip = Math.round(wc.getBoundingClientRect().height); wc.remove();
+      // 10. The page can be zoomed, and has a main region and a heading.
+      const vp = document.querySelector('meta[name=viewport]').content; out.zoom = !/user-scalable=no|maximum-scale=1/.test(vp);
+      out.main = !!document.querySelector('main #panel-play') && !!document.querySelector('main h1');
+      // 11. After the app reloads onto a new version, it says so.
+      sessionStorage.setItem('tor2e-updated', '1'); out.updated = noteUpdated() && !!document.querySelector('#toast-wrap [data-bot=update-prompt]');
+      out.notTwice = !noteUpdated(); document.querySelectorAll('#toast-wrap .toast').forEach(t => t.remove());
+      // 12. Saving an empty journal line says so and keeps the box open.
+      const readOn = () => { for (let i = 0; i < 20 && document.querySelector('.story-beat.waiting'); i++) playNextBeat(); };
+      playSay('You look down the road.'); renderPlay(); readOn(); const n = _playFeed[_playFeed.length - 1].n; playQuill(n);
+      const ta = document.getElementById('play-quill-ta'); if (ta) ta.value = '   ';
+      let said = ''; const ost = window.showToast; window.showToast = m => { said = m; };
+      playQuillSave(n); window.showToast = ost;
+      out.blankSaid = /Write something first/.test(said); out.boxOpen = !!document.getElementById('play-quill-ta');
+      playQuillCancel();
+      // 13. The roll moment leaves the story's choices free to tap.
+      const sk = _heroSkill('Athletics'); _doInlineRoll(sk.rating, 'normal', sk.tn, 'Athletics · test'); readOn();
+      const card = document.querySelector('#play-body .ccard'); card.scrollIntoView({ block: 'center' });
+      const r = card.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      out.momentShown = document.getElementById('roll-moment').classList.contains('show');
+      out.cardFree = !!hit && card.contains(hit);
+      closeRollMoment();
+      return out;`);
+    const uxok = k => !ux.err && ux[k];
+    checks.push({ ok: !ux.err && ux.asked === 'How will you play?' && ux.strider && ux.where === 'solo' && /Begin your saga/.test(ux.saga || ''), msg: `UX bots: a hero never asked "How will you play?" (a reload dropped it) is asked by Begin, and On my own turns on Strider Mode (${JSON.stringify(ux).slice(0, 200)})` });
+    checks.push({ ok: uxok('gloss'), msg: `UX bots: the first questions give Strider Mode and the Loremaster their plain meaning` });
+    checks.push({ ok: !ux.err && !ux.restDialog && ux.restSaid, msg: `UX bots: a rest on ▶ Play is told in the story — no "Got it" dialog (${JSON.stringify({ d: ux.restDialog, s: ux.restSaid })})` });
+    checks.push({ ok: !ux.err && /Hello there/.test(ux.dlgName), msg: `UX bots: a dialog with no title is named for screen readers by its first words (${ux.dlgName})` });
+    checks.push({ ok: !ux.err && !ux.msCard && ux.msBanner, msg: `UX bots: a milestone is a banner to claim above the choices, not the first story card (${JSON.stringify({ c: ux.msCard, b: ux.msBanner })})` });
+    checks.push({ ok: uxok('undoNow'), msg: `UX bots: a note with Undo shows at once instead of waiting behind a plain note` });
+    checks.push({ ok: !ux.err && ux.emptySummary === false, msg: `UX bots: on the road there is no empty, nameless "where you are" control` });
+    checks.push({ ok: !ux.err && ux.quiet >= 4.5, msg: `UX bots: quiet buttons read at 4.5:1 or better in the Night theme (got ${ux.quiet}:1)` });
+    checks.push({ ok: !ux.err && ux.chip >= 44, msg: `UX bots: the battle board's weapon chip is 44 px tall (got ${ux.chip})` });
+    checks.push({ ok: uxok('zoom') && uxok('main'), msg: `UX bots: the page can be pinch-zoomed and has a main region with a heading (${JSON.stringify({ z: ux.zoom, m: ux.main })})` });
+    checks.push({ ok: uxok('updated') && uxok('notTwice'), msg: `UX bots: after reloading onto a new version the app says so, once` });
+    checks.push({ ok: uxok('blankSaid') && uxok('boxOpen'), msg: `UX bots: saving an empty journal line says so and keeps the box open` });
+    checks.push({ ok: uxok('momentShown') && uxok('cardFree'), msg: `UX bots: the roll moment leaves the story's choices free to tap (${JSON.stringify({ s: ux.momentShown, f: ux.cardFree })})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

@@ -755,6 +755,9 @@ function showToast(msg, action) {
     // A note is news only while it is current: "Round 3 — your turn" must not surface in round 5.
     // Waiting notes without a button are dropped, and a plain note on screen gives way soon.
     wrap.querySelectorAll('.toast.queued').forEach(q => { if (!q.querySelector('.toast-action')) q.remove(); });
+    // A note with a button (Undo) is the one to act on now: a plain note on screen gives way at
+    // once. It used to wait behind "Your saga has begun." while the mistake it undoes sat there.
+    if (action && !shown.querySelector('.toast-action')) { shown.remove(); wrap.appendChild(t); t._start(); return; }
     if (!shown.querySelector('.toast-action') && shown._end) setTimeout(shown._end, 700);
     t.classList.add('queued');
   }

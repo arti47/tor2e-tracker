@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TOR2E">
@@ -125,6 +125,9 @@
 <!-- print-only character title (hidden on screen, shown by @media print) -->
 <div id="print-title" style="display:none"></div>
 
+<!-- The story, the hero and every tool live in one main region (a landmark for screen readers). -->
+<main id="app-main">
+<h1 class="sr-only">The One Ring — your hero's story</h1>
 <!-- ============ CHRONICLE ============ -->
 <section class="panel" id="panel-chronicle">
   <button type="button" class="ch-quill-fab" onclick="chQuill()" aria-label="Write in the Chronicle"><svg class="ic" aria-hidden="true"><use href="#i-quill"/></svg></button>
@@ -2022,6 +2025,7 @@
   </div>
 
 </section>
+</main>
 
 <!-- ============ WEAPON PICKER OVERLAY ============ -->
 <div class="menu-overlay" id="weapon-picker-overlay">

@@ -3443,3 +3443,31 @@ body.storybook [data-hint] { -webkit-touch-callout: none; }
 .story-sheet #ch-timeline { font-size: var(--fs-sm); line-height: 1.5; margin-bottom: 10px; }
 .tbl-frow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tbl-frow .beat-quill { margin-left: auto; }
+
+/* ---------- UX-bot fixes (play-bots 1.3.1 UX bots, 2026-12-05) ---------- */
+/* Quiet buttons in Night were the accent red on near-black (3.2:1); they read at 4.5:1+ now. */
+body.night .btn-quiet, body.night .menu .btn-quiet, body.night .panel button.add-row-btn.quiet { color: var(--red-light) !important; }
+body.night .campaign-box > summary span { color: var(--gold); }
+/* A game word on a first screen, with its plain meaning beside it. */
+.term-gl small { font-size: .85em; color: var(--text-muted); font-style: italic; }
+/* A milestone to claim: a quiet banner above the choices, not the first card. */
+.ms-banner { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.ms-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--gold); border-radius: var(--r-md); background: var(--gold-paler); }
+.ms-row > .ic { width: 22px; height: 22px; color: var(--gold); flex: 0 0 auto; }
+.ms-row > span { flex: 1 1 auto; line-height: 1.35; }
+.ms-row small { display: block; color: var(--text-muted); }
+.ms-row .ms-claim { flex: 0 0 auto; min-height: 44px; padding: 0 var(--sp-4); }
+/* The roll moment sits over the scene picture and leaves the choices free to tap. */
+.roll-moment { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
+  align-items: flex-start; padding-top: calc(var(--safe-top, 0px) + 72px); }
+.roll-moment .rm-card { pointer-events: auto; cursor: pointer; background: rgba(8, 10, 15, .9); border: 1px solid rgba(243, 212, 138, .35);
+  border-radius: 16px; padding: 18px 22px; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.roll-moment .rm-dice { margin-bottom: 10px; }
+.roll-moment .rm-word { font-size: 32px; }
+.roll-moment .rm-tap { margin-top: 10px; }
+/* The weapon chip on the battle board is a finger-sized control. */
+.bb-weapon { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; vertical-align: middle; }
+/* Pinch-zoom is allowed: keep text boxes at 16px on touch screens so iOS does not zoom on focus,
+   and keep a double-tap from zooming the page. */
+html { touch-action: manipulation; }
+@media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }

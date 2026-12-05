@@ -1654,7 +1654,7 @@ function showRollMoment(h) {
       <div class="rm-dice">${feat}${dice}</div>
       <div class="rm-word">${word}</div>
       <div class="rm-sub">${escapeHtml(String(h.label || '').replace(/\s*·.*$/, ''))} · ${escapeHtml(score)}</div>
-      <div class="rm-tap">Tap to continue</div></div>`;
+      <div class="rm-tap">Tap to close</div></div>`;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   document.body.classList.add('moment-open');
   el.dataset.botShown = '1';
@@ -3816,7 +3816,11 @@ async function takeProlongedRest(opts) {
   if (fatigueRemoved > 0) recap += `\nFatigue: −${fatigueRemoved} (a sheltered rest) → ${char.fatigue}`;
   if (moderateHealed) recap += `\nThe Moderate Injury has closed — you are no longer Wounded.`;
   if (injuryTicked > 0) recap += `\nInjury: ${char.injuryDays + 1} → ${char.injuryDays} day(s) remaining` + (char.injuryDays === 0 ? ' — the wound has run its course; you may clear Wounded.' : '');
-  alert(recap);
+  if (opts.quiet) return {
+    hope: hopeRecover > 0 ? `+${hopeRecover} → ${char.hopeCur}` : '', healed: moderateHealed,
+    injury: injuryTicked > 0 ? `The wound: ${char.injuryDays} day${char.injuryDays === 1 ? '' : 's'} left.` : ''
+  };
+  await alertStyled(recap, 'A night\'s rest');
 }
 
 /* ---------- MAGICAL TREASURE ---------- */
@@ -4499,7 +4503,7 @@ async function sagaBegin() {
   const premise = await promptStyled(
     'What sends your hero out?<br><br>' +
     (moria && seed ? `<strong>Balin</strong> sends you out. The mission he gives you (rolled on the Mission Objective table):<br><em>${escapeHtml(seed)}</em><br><br>Keep it, or write your own.`
-      : seed ? `Your patron <strong>${escapeHtml(char.patron)}</strong> suggests:<br><em>${escapeHtml(seed)}</em><br><br>Keep it, or write your own.`
+      : seed ? `Your ${plainTerm('patron', 'the one who sends you on errands')}, <strong>${escapeHtml(char.patron)}</strong>, suggests:<br><em>${escapeHtml(seed)}</em><br><br>Keep it, or write your own.`
           : 'One sentence is enough — a rumour, a debt, a summons, a threat to somewhere you love.'),
     seed, '🗺️ Begin your saga', 'e.g. Word came that the road east is no longer safe…', 'Begin the saga');
   if (premise === null) return;
@@ -4830,6 +4834,7 @@ function playQuillSave(n) {
   const ta = document.getElementById('play-quill-ta');
   const text = String((ta && ta.value) || window._playQuillDraft || '').trim();
   const f = _playFeed.find(x => x.n === n);
+  if (!text) { showToast('Write something first — the line is empty.'); const t = document.getElementById('play-quill-ta'); if (t) t.focus(); return; }
   if (text && f) {
     journalWriteAfter(f.bid, text);
     (f.notes = f.notes || []).push(text);
@@ -4972,7 +4977,7 @@ function _playChoices() {
   }
   // Things the rules owe the hero lead too: they lived only inside the Character tab's Edit
   // form, so a player who never opened Edit never saw them.
-  lead.unshift(...owedChoices(C));
+  lead.unshift(...owedChoices(C, { noMilestones: true }));
   // Whatever is running on another tab leads here, so Play never forgets a fight, a council or a
   // task you started (it used to carry on as if nothing were happening).
   if (!char.retired) {
@@ -4989,7 +4994,7 @@ function _playChoices() {
 }
 /** What the rules owe the hero right now — a Bout of Madness, a Revelation Episode, a Reward or
     Virtue from a rank already paid for. One list, shown on ▶ Play and on the hero sheet. */
-function owedChoices(C) {
+function owedChoices(C, opts) {
   C = C || ((label, fn, hint) => ({ label, fn, hint }));
   if (char.retired) return [];
   const out = [];
@@ -5001,11 +5006,22 @@ function owedChoices(C) {
   const r = parseInt(char.pendingRewards) || 0, v = parseInt(char.pendingVirtues) || 0;
   if (r) out.push(C(`🎁 Choose your Reward${r > 1 ? ` (${r})` : ''}`, 'openNewReward()', 'A rank of Valour you have already earned.'));
   if (v) out.push(C(`✨ Choose your Virtue${v > 1 ? ` (${v})` : ''}`, 'openNewVirtue()', 'A rank of Wisdom you have already earned.'));
-  (Array.isArray(char.milestonesDue) ? char.milestonesDue : []).forEach((m, i) => {
+  if (!opts || !opts.noMilestones) (Array.isArray(char.milestonesDue) ? char.milestonesDue : []).forEach((m, i) => {
     const award = [m.sp ? `+${m.sp} Skill` : '', m.ap ? `+${m.ap} Adventure` : ''].filter(Boolean).join(', ');
     out.push(C(`🏆 Claim milestone: ${m.name}`, `claimMilestone(${i})`, `${award} points, if it was a meaningful moment for your hero.`));
   });
   return out;
+}
+/* A milestone is a reward to claim, not the story's next step: on ▶ Play it sits in a quiet banner
+   above the choices (it used to be the first, gold card, ahead of "Set out"). */
+function playMilestoneBanner() {
+  const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
+  if (!due.length || char.retired) return '';
+  return `<div class="ms-banner" role="note">${due.map((m, i) => {
+    const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+    return `<div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>A milestone:</strong> ${escapeHtml(m.name)} <small>${escapeHtml(award)} — experience, if it mattered to your hero</small></span>` +
+      `<button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim the milestone: ${escapeHtml(m.name)}">Claim</button></div>`;
+  }).join('')}</div>`;
 }
 function _playFoesStanding() {
   try { const e = typeof enc === 'function' ? enc() : char.encounter; if (!e || e.active === false) return 0; return (e.foes || []).filter(f => !f.slain).length; } catch (e) { return 0; }
@@ -5736,10 +5752,13 @@ async function playRest() {
   }
   const restAt = st === 'location' ? ((char.journey && char.journey.destination) || 'a safe place') : (typeof homePlaceName === 'function' ? homePlaceName() : (char.safeHaven || 'home'));
   playScene(onRoad ? 'Camp on the road' : haven ? `A night's rest at ${restAt}` : 'A night in the wild');
-  await takeProlongedRest({ safeHaven: haven, noConfirm: true });
+  // Told in the story: the rest used to end in a title-less dialog whose only button was "Got it".
+  const r = await takeProlongedRest({ safeHaven: haven, noConfirm: true, quiet: true });
   const fatNow = parseInt(char.fatigue) || 0;
+  const more = r ? [r.hope ? `Hope ${r.hope}.` : '', r.healed ? 'The wound has closed — you are no longer Wounded.' : '', r.injury || ''].filter(Boolean).join(' ') : '';
   playSay(`You rest through the night. Endurance ${before} → ${char.endCur}.` +
-    (fatBefore > fatNow ? ` Fatigue ${fatBefore} → ${fatNow}.` : fatBefore > 0 ? ' <em>Your Fatigue stays — it lifts only for a night somewhere sheltered and safe, off the road.</em>' : ''));
+    (fatBefore > fatNow ? ` Fatigue ${fatBefore} → ${fatNow}.` : fatBefore > 0 ? ' <em>Your Fatigue stays — it lifts only for a night somewhere sheltered and safe, off the road.</em>' : '') +
+    (more ? ' ' + more : ''));
   renderPlay();
 }
 
@@ -6650,20 +6669,36 @@ function firstRunHtml() {
 async function playPickHero(i) {
   loadPregen(i);
   if (typeof sfx === 'function') try { sfx('page'); } catch (e) {}
-  // A hero picked here used to start on table rules though the player was alone. One question:
-  // alone turns on Strider Mode (the solo rules); a table keeps the core rules.
+  if (await askHowYouPlay() === 'table') return;
+  if (!(char.saga && char.saga.started)) await sagaBegin();
+}
+/** A game word with its plain meaning beside it, for the first screens a newcomer reads. */
+function plainTerm(term, plain) { return `<span class="term-gl">${escapeHtml(term)} <small>(${escapeHtml(plain)})</small></span>`; }
+/* A hero picked here used to start on table rules though the player was alone. One question:
+   alone turns on Strider Mode (the solo rules); a table keeps the core rules. The answer is kept
+   on the hero (char.playWhere), because a reload between picking the hero and beginning the saga
+   used to drop the question, and the hero then began solo on table rules. Returns 'solo' / 'table'. */
+async function askHowYouPlay() {
   const where = await showModal({
     title: 'How will you play?',
-    message: 'On your own, the app plays the world for you with the solo rules (Strider Mode). At a table, a Loremaster tells the story and the others play their own heroes.',
+    message: `On your own, the app plays the world for you with the solo rules — ${plainTerm('Strider Mode', 'the rules for playing alone')}. At a table, a ${plainTerm('Loremaster', 'the game master')} tells the story and the others play their own heroes.`,
     buttons: [
       { label: 'On my own', value: 'solo' },
       { label: 'At a table, with a Loremaster', value: 'table' }
     ]
   });
+  if (!where) return null;
+  char.playWhere = where;
   if (where === 'solo') { setStriderMode(true); saveCharacter(); render(); if (typeof refreshStriderUI === 'function') refreshStriderUI(); }
   // At a table the Loremaster tells the story: no solo saga prompt, straight to joining the table.
-  if (where === 'table') { render(); if (typeof openCampaign === 'function') openCampaign(); return; }
-  if (!(char.saga && char.saga.started)) await sagaBegin();
+  if (where === 'table') { saveCharacter(); render(); if (typeof openCampaign === 'function') openCampaign(); }
+  return where;
+}
+/** The story's "Begin" button: asks how you play first, if this hero was never asked. */
+async function playBeginStory() {
+  const asked = char.playWhere || char.striderMode || char.moriaMode || (typeof tableActive === 'function' && tableActive());
+  if (!asked && await askHowYouPlay() !== 'solo') return renderPlay();
+  await sagaBegin(); renderPlay();
 }
 
 /* ---------- TEACHING CARDS (storybook stage 5) ----------
@@ -6729,7 +6764,7 @@ function _renderPlayBody(host, s, pp) {
   if (!s.started) {
     host.innerHTML = '<div class="card play-empty"><div class="eyebrow">Ready</div><h3 class="card-title">Your story hasn\'t started</h3>' +
       '<p>You have a hero. Now they need a reason to leave home — that is all a campaign needs to begin.</p>' +
-      '<button class="btn btn-block" onclick="sagaBegin().then(renderPlay)">Begin — give me a reason to go</button>' +
+      '<button class="btn btn-block" onclick="playBeginStory()">Begin — give me a reason to go</button>' +
       '<button class="btn btn-secondary btn-block" data-bot="play-join-table" onclick="openCampaign()">Playing at a table? Join it</button></div>';
     return;
   }
@@ -6789,12 +6824,12 @@ function _renderPlayBody(host, s, pp) {
        <h3 class="card-title">${escapeHtml(sit.title)}</h3></div>
      </div>
      <div class="story-body">
-       <details class="play-sit-wrap"${_playFeed.length ? '' : ' open'}><summary class="play-sit">${sit.text}</summary></details>
+       ${sit.text ? `<details class="play-sit-wrap"${_playFeed.length ? '' : ' open'}><summary class="play-sit">${sit.text}</summary></details>` : ''}
        ${missionActive() && char.mission.objective && s.step !== 'haven' ? `<p class="play-mission"><small>Mission</small> ${escapeHtml(char.mission.objective)}</p>` : ''}
        ${road}
        ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Continue">${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
-     ${playChoiceCards(choices)}${teachCardHtml(false)}
+     ${playMilestoneBanner()}${playChoiceCards(choices)}${teachCardHtml(false)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;
   // Round 8: when the story moves (home → road → place), the scene cross-fades and its heading writes in
   const key = (s.step || '') + '|' + terrain + '|' + (jr.active ? 1 : 0);

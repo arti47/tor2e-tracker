@@ -2283,6 +2283,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof playWelcomeBack === 'function' && !window._tutSandbox) playWelcomeBack();   // storybook: straight back into the scene
   initQuietHelp();          // storybook: explanations by long-press, hover and the ? key
   maybeBackupNudge();       // U14: gentle export reminder (14-day threshold, 3-day throttle)
+  setTimeout(noteUpdated, 600);   // the app reloaded itself onto a new version: say so
 
   // Prevent iOS double-tap zoom
   let lastTouch = 0;
@@ -2293,6 +2294,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }, {passive: false});
 });
 
+/* After the app reloads itself onto a new version, say so once: the player otherwise saw the
+   screen blink back to where they were with no idea why (the UX bots' "no update prompt"). */
+function noteUpdated() {
+  let was = false; try { was = sessionStorage.getItem('tor2e-updated') === '1'; sessionStorage.removeItem('tor2e-updated'); } catch (e) {}
+  if (!was || typeof showToast !== 'function') return false;
+  showToast('Updated to the newest version — your hero and story are just as you left them.');
+  const t = document.querySelector('#toast-wrap .toast:last-child'); if (t) t.dataset.bot = 'update-prompt';
+  return true;
+}
 // PWA service worker — enables offline & Android Add-to-Home-Screen install.
 // Only runs when the page is served over http(s) (skipped for file:// previews).
 if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
@@ -2302,8 +2312,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.p
   // clients from getting marooned on a stale build. (localStorage persists across the reload,
   // and the app saves on every change, so the reload is safe.)
   let reloading = false;
+  // A first visit gains a controller too (clients.claim): that is not an update, so only a page that
+  // already had one says "updated" after the reload.
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!reloading) { reloading = true; window.location.reload(); }
+    if (reloading) return;
+    reloading = true;
+    if (hadController) { try { sessionStorage.setItem('tor2e-updated', '1'); } catch (e) {} }
+    window.location.reload();
   });
 
   window.addEventListener('load', () => {

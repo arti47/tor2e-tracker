@@ -158,6 +158,10 @@ function showModal(opts) {
     // Dialog titles are words, not emoji soup: strip a leading emoji the caller may have added.
     titleEl.textContent = String(opts.title || '').replace(/^(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{231A}-\u{23FF}]\uFE0F?\u200D?)+\s*/u, '');
     bodyEl.innerHTML = opts.message || '';  // intentionally HTML — caller controls
+    // A dialog always has a name for screen readers: its title, else its first words.
+    const dlg = titleEl.closest('[role=dialog]') || ov;
+    if (titleEl.textContent.trim()) { dlg.removeAttribute('aria-label'); dlg.setAttribute('aria-labelledby', 'styled-modal-title'); }
+    else { dlg.removeAttribute('aria-labelledby'); dlg.setAttribute('aria-label', (bodyEl.textContent || 'Message').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Message'); }
     if (opts.input) {
       inputEl.style.display = 'block';
       inputEl.placeholder = opts.inputPlaceholder || '';
