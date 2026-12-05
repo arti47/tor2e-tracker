@@ -82,12 +82,14 @@ module.exports = {
       async run(u) {
         await begin(u);
         await setOut(u);
+        // Into the fight: the foe sheet, then the battle board (a reload can close either).
         await walk(u, [
           { see: "More choices", do: () => choice(u, "Something attacks") },
           { see: "Something attacks", do: () => choice(u, "Something attacks") },
-          { see: "Fight", do: () => u.tap("Fight", { why: "The foe sheet suggests a foe for you" }) },
-          { see: "Attack", do: () => u.tap("Attack", { result: true, why: "Tap a foe to strike it" }) },
-        ], async () => (await u.eval(() => !!document.querySelector("[data-bot=board-foe][disabled]") || /Round 2|The fight is won/.test(document.body.innerText))));
+          { see: "Fight it", do: () => u.tap("Fight it", { why: "The foe sheet suggests a foe for you" }) },
+          { see: "Fight them", do: () => u.tap("Fight them", { why: "The foe sheet suggests foes for you" }) },
+        ], async () => (await u.eval(() => !!document.querySelector("[data-bot=board-foe]:not([disabled])"))));
+        await u.tap("Attack", { result: true, why: "Tap a foe to strike it" });
         await u.wait(2500);   // the foes answer on their own, one blow at a time
         await u.expect("[data-bot=board-round], [data-bot=choice]", "The fight goes on (or is won) and says what's next");
       } },
@@ -97,7 +99,7 @@ module.exports = {
         await walk(u, [
           { see: "More choices", do: () => choice(u, "Rest here a while", { result: true }) },
           { see: "Rest here a while", do: () => choice(u, "Rest here a while", { result: true }) },
-        ], async () => (await u.eval(() => /Prolonged Rest applied/.test(document.body.innerText))));
+        ], async () => (await u.eval(() => /You rest through the night/.test(document.body.innerText))));
         await u.expect("Endurance", "The rest says what it gave back");
       } },
     { id: "oracle", goal: "Ask the Oracle a yes-or-no question about the world", budget: { taps: 8, seconds: 40 },
