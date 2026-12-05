@@ -5277,7 +5277,7 @@ async function playAskAround() {
   if (_playDownGuard()) return;
   const row = _randomLoreRow();
   const words = `${row.action} · ${row.aspect} · ${row.focus}`;
-  playSay(`You listen at the fire and in the doorways. The Oracle gives three words for the news you hear: <strong>${escapeHtml(words)}</strong>.`);
+  playSay(`You listen at the fire and in the doorways. The ${plainTerm('Oracle', 'dice that answer questions about the world')} gives three words for the news you hear: <strong>${escapeHtml(words)}</strong>.`);
   playSay(`<em>Read those as a rumour. If they mean nothing to you, tap again — that is allowed.</em>`, 'aside');
   renderPlay();
 }
@@ -5309,7 +5309,7 @@ async function playAsk() {
 async function playLookAround() {
   if (_playDownGuard()) return;
   const row = _randomLoreRow();
-  playSay(`You take the place in. The Oracle gives three words for what stands out here: <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong>.`);
+  playSay(`You take the place in. The ${plainTerm('Oracle', 'dice that answer questions about the world')} gives three words for what stands out here: <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong>.`);
   playSay('<em>They are a prompt, not a rule: decide what they describe in this place, then act on it.</em>', 'aside');
   renderPlay();
 }
@@ -6660,7 +6660,7 @@ function firstRunHtml() {
   PREGENS.forEach((p, i) => (p.src === first ? main : more).push(card(p, i)));
   const art = typeof paintedScene === 'function' ? paintedScene('haven', { time: 'dusk' }) : '';
   return `<div class="first-run">
-    <div class="card ornate play-scene story-scene fr-scene">${art}<div class="ss-head"><div class="eyebrow">A tale of Middle-earth</div><h3 class="card-title">Choose your hero</h3></div></div>
+    <div class="card ornate play-scene story-scene fr-scene">${art}<div class="ss-head"><div class="eyebrow">A tale of Middle-earth</div><h3 class="card-title">Who will you play?</h3></div></div>
     <p class="fr-sub">Pick a ready-made hero. The story starts at once.</p>
     <div class="fr-cards">${main.join('')}</div>
     ${more.length ? `<details class="fr-more"><summary data-bot="first-more">More heroes</summary><div class="fr-cards">${more.join('')}</div></details>` : ''}

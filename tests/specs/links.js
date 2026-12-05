@@ -1622,6 +1622,55 @@ module.exports = {
     checks.push({ ok: uxok('blankSaid') && uxok('boxOpen'), msg: `UX bots: saving an empty journal line says so and keeps the box open` });
     checks.push({ ok: uxok('momentShown') && uxok('cardFree'), msg: `UX bots: the roll moment leaves the story's choices free to tap (${JSON.stringify({ s: ux.momentShown, f: ux.cardFree })})` });
 
+    // ---- UX-bot fixes, round 2 (ease to 95) ----
+    await safe(reset + ' return 1;');
+    const u2 = await safe(`
+      const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+      openNavGroup('play');
+      // No hero yet: the header shows no name or portrait.
+      const keep = char.culture; char.culture = ''; render();
+      out.noHeroHidden = getComputedStyle(document.getElementById('char-name')).display === 'none';
+      char.culture = keep; render(); out.heroShown = getComputedStyle(document.getElementById('char-name')).display !== 'none';
+      // A folded header hides the name rather than squeezing it to a sliver.
+      document.body.classList.add('hdr-slim'); out.slimName = getComputedStyle(document.getElementById('char-name')).display === 'none'; document.body.classList.remove('hdr-slim');
+      // Finger-sized: a folding card title, the journal feather, the roll's Details.
+      openTool('reference'); await wait(450);
+      const t = document.querySelector('#panel-reference .card-title.collapsible, #panel-reference h3.card-title');
+      out.titleH = t ? Math.round(t.getBoundingClientRect().height) : 0;
+      out.refH2 = !document.querySelector('#panel-reference > .card > h2');
+      closeTool(); openNavGroup('play'); await wait(450);
+      const mk = (cls, txt) => { const b = document.createElement('button'); b.className = cls; b.textContent = txt; document.getElementById('play-body').appendChild(b); const r = b.getBoundingClientRect(); b.remove(); return [Math.round(r.width), Math.round(r.height)]; };
+      out.quill = mk('beat-quill', ''); out.details = mk('pt-details', 'Details');
+      // A note sits on a solid parchment.
+      showToast('Your saga has begun.'); const tt = document.querySelector('#toast-wrap .toast');
+      out.toastBg = tt ? getComputedStyle(tt).backgroundColor : ''; document.querySelectorAll('#toast-wrap .toast').forEach(x => x.remove());
+      // The errand at home reads in full even after the story has begun.
+      char.saga = Object.assign(char.saga || {}, { started: true, step: 'haven', premise: 'Orcs on the East Road, long and dark and full of fear and things to do.' }); saveCharacter();
+      playSay('You look down the road.'); renderPlay();
+      const d = document.querySelector('#play-body details.play-sit-wrap'); out.errandOpen = !!(d && d.open);
+      // A hidden heading keeps the heading levels in order (h1 → h2 → h3).
+      out.h2 = !!document.querySelector('main > h1 + h2');
+      // Plain words: the Hope question, the Oracle's three words, the menu, the first screen.
+      let ht = '', hm = ''; const om = window.showModal; window._storyHopeOff = false; char.hopeCur = 3;
+      window.showModal = async o => { ht = o.title; hm = o.message; return 'no'; };
+      await storyHope('Awareness'); window.showModal = om; window._storyHopeOff = true;
+      out.hopeQ = /[?]$/.test(ht) && /Hope <small>[(]your spirit/.test(hm);
+      const ps = _playFeed.length; await playAskAround(); await wait(50);
+      out.oracleGloss = _playFeed.slice(ps).some(f => /Oracle <small>[(]dice that answer/.test(f.text || ''));
+      refreshStriderUI(); out.striderGloss = /the rules for playing alone/.test(document.getElementById('strider-mode-btn').textContent);
+      out.oracleTile = (typeof TOOLS !== 'undefined') && TOOLS.some(x => x.tab === 'oracle' && /answer questions/.test(x.sub));
+      const keepC = char.culture; char.culture = ''; renderPlay(); out.firstQ = /[?]$/.test((document.querySelector('#play-body .fr-scene .card-title') || {}).textContent || '');
+      char.culture = keepC; render(); renderPlay();
+      return out;`);
+    const u2ok = k => !u2.err && u2[k];
+    checks.push({ ok: u2ok('noHeroHidden') && u2ok('heroShown'), msg: `UX bots 2: before a hero exists the header shows no name or portrait (${JSON.stringify(u2).slice(0, 160)})` });
+    checks.push({ ok: u2ok('slimName'), msg: `UX bots 2: the folded header hides the name instead of squeezing it` });
+    checks.push({ ok: !u2.err && u2.titleH >= 32 && u2.quill[0] >= 36 && u2.quill[1] >= 32 && u2.details[1] >= 32, msg: `UX bots 2: folding titles, the journal feather and Details are finger-sized (title ${u2.titleH}, feather ${u2.quill}, details ${u2.details})` });
+    checks.push({ ok: !u2.err && /^rgb[(]/.test(u2.toastBg), msg: `UX bots 2: a note has a solid parchment background (${u2.toastBg})` });
+    checks.push({ ok: u2ok('errandOpen'), msg: `UX bots 2: at home the errand reads in full, not cut to two lines` });
+    checks.push({ ok: u2ok('h2') && u2ok('refH2'), msg: `UX bots 2: headings step 1 → 2 → 3, and no heading is a button` });
+    checks.push({ ok: u2ok('hopeQ') && u2ok('oracleGloss') && u2ok('striderGloss') && u2ok('oracleTile') && u2ok('firstQ'), msg: `UX bots 2: the Hope question, the Oracle, Strider Mode and the first screen speak plainly (${JSON.stringify({ h: u2.hopeQ, o: u2.oracleGloss, s: u2.striderGloss, t: u2.oracleTile, f: u2.firstQ })})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

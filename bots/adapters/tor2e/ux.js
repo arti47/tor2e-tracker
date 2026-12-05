@@ -3,7 +3,7 @@
    get stuck. Every task starts as a first launch on a fresh device. Budgets are for a newcomer
    (taps a person makes, not the bot's own waits); personas scale them.
 
-   The first launch the app gives a person: ▶ Play opens on "Choose your hero" (ready-made heroes as
+   The first launch the app gives a person: ▶ Play opens on "Who will you play?" (ready-made heroes as
    cards) → "How will you play?" (On my own / At a table) → "Begin your saga" (the reason to set
    out, pre-filled from the hero's patron) → the story, with choice cards. */
 
@@ -190,6 +190,8 @@ module.exports = {
     { kind: "no-primary", screen: "Menu|Your hero|^Rules" },
     // On the battle board the foes stand at the top, as in the scene; you strike by tapping them.
     { kind: "out-of-thumb", screen: "Play · fight" },
+    // The first screen asks "Who will you play?" with five ready-made heroes: choosing one is the point.
+    { kind: "choice-overload", screen: "^Play · first run$" },
     // A reload closes an open question (the story itself is saved); the story then offers the way on.
     { kind: "lost-place" },
   ],
