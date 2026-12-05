@@ -7,19 +7,46 @@
    cards) → "How will you play?" (On my own / At a table) → "Begin your saga" (the reason to set
    out, pre-filled from the hero's patron) → the story, with choice cards. */
 
+/* Walk a flow the way a person does: each time, do the furthest step whose control is on screen.
+   A reload (the parent-child and chaos personas reload part-way) closes an open question; a person
+   then taps whatever way on the screen offers, so the flow picks up from there. A control missing
+   with no way back still stalls the task (and the persona reports it). */
+async function walk(u, plan, done) {
+  for (let i = 0; i < 12; i++) {
+    if (await done()) return;
+    let step = null;
+    for (let k = plan.length - 1; k >= 0 && !step; k--) if (await u.sees(plan[k].see)) step = plan[k];
+    if (!step) return;
+    // The persona's own reload can land inside a tap: play-bots records it as lost-place (a warn)
+    // and the person looks for the way on, which is what the next turn of this loop does.
+    try { await step.do(); } catch (e) { if (!(e && e.lost)) throw e; }
+  }
+}
+
 // First launch as a newcomer playing solo: pick the first ready-made hero, play on your own, begin.
+// After a reload between those questions the story offers "Begin — give me a reason to go".
 async function begin(u) {
-  await u.tap("Play Geira", { why: "The first screen offers ready-made heroes as cards" });
-  await u.tap("On my own");
-  await u.tap("Begin the saga");
+  await walk(u, [
+    { see: "Play Geira", do: () => u.tap("Play Geira", { why: "The first screen offers ready-made heroes as cards" }) },
+    { see: "Begin — give me a reason to go", do: () => u.tap("Begin — give me a reason to go") },
+    { see: "On my own", do: () => u.tap("On my own") },
+    { see: "Begin the saga", do: () => u.tap("Begin the saga") },
+  ], () => u.sees("Roll a skill"));
 }
 
 // On the road to a near place (the story's own "Set out" questions).
 async function setOut(u, where = "Bree") {
-  await u.tap("Set out on the road");
-  await u.type("#styled-modal-overlay input", where);
-  await u.tap("Continue");
-  await u.tap("Close by");
+  await walk(u, [
+    { see: "Set out on the road", do: () => u.tap("Set out on the road") },
+    { see: "Continue", do: async () => { await u.type("#styled-modal-overlay input", where); await u.tap("Continue"); } },
+    { see: "Close by", do: () => u.tap("Close by") },
+  ], () => u.sees("Travel onward"));
+}
+
+// A story choice that may sit under "More choices" (folded again after a reload).
+async function choice(u, label, opts) {
+  if (!(await u.sees(label)) && (await u.sees("More choices"))) await u.tap("More choices");
+  await u.tap(label, opts);
 }
 
 // The story asks about Hope before a roll; a newcomer keeps their Hope.
@@ -52,44 +79,52 @@ module.exports = {
       async run(u) {
         await begin(u);
         await setOut(u);
-        await u.tap("More choices");
-        await u.tap("Something attacks");
-        await u.tap("Fight", { why: "The foe sheet suggests a foe for you" });
-        await u.tap("Attack", { result: true, why: "Tap a foe to strike it" });
+        await walk(u, [
+          { see: "More choices", do: () => choice(u, "Something attacks") },
+          { see: "Something attacks", do: () => choice(u, "Something attacks") },
+          { see: "Fight", do: () => u.tap("Fight", { why: "The foe sheet suggests a foe for you" }) },
+          { see: "Attack", do: () => u.tap("Attack", { result: true, why: "Tap a foe to strike it" }) },
+        ], async () => (await u.eval(() => !!document.querySelector("[data-bot=board-foe][disabled]") || /Round 2|The fight is won/.test(document.body.innerText))));
         await u.wait(2500);   // the foes answer on their own, one blow at a time
         await u.expect("[data-bot=board-round], [data-bot=choice]", "The fight goes on (or is won) and says what's next");
       } },
     { id: "rest", goal: "Rest at home to get your strength back", budget: { taps: 6, seconds: 30 },
       async run(u) {
         await begin(u);
-        await u.tap("More choices");
-        await u.tap("Rest here a while", { result: true });
+        await walk(u, [
+          { see: "More choices", do: () => choice(u, "Rest here a while", { result: true }) },
+          { see: "Rest here a while", do: () => choice(u, "Rest here a while", { result: true }) },
+        ], async () => (await u.eval(() => /Prolonged Rest applied/.test(document.body.innerText))));
         await u.expect("Endurance", "The rest says what it gave back");
       } },
     { id: "oracle", goal: "Ask the Oracle a yes-or-no question about the world", budget: { taps: 8, seconds: 40 },
       async run(u) {
         await begin(u);
-        await u.tap("More choices");
-        await u.tap("Ask the Oracle");
-        await u.type("#styled-modal-overlay input", "Is the road safe?");
-        await u.tap("Continue");
-        await u.tap("Middling", { result: true, why: "How likely is it? Middling when unsure" });
+        await walk(u, [
+          { see: "Ask the Oracle", do: () => choice(u, "Ask the Oracle") },
+          { see: "More choices", do: () => choice(u, "Ask the Oracle") },
+          { see: "Continue", do: async () => { await u.type("#styled-modal-overlay input", "Is the road safe?"); await u.tap("Continue"); } },
+          { see: "Middling", do: () => u.tap("Middling", { result: true, why: "How likely is it? Middling when unsure" }) },
+        ], async () => (await u.eval(() => /The answer is/.test(document.body.innerText))));
         await u.expect("The answer is", "The answer shows in the story");
       } },
     { id: "journal", goal: "Write a line about what just happened into your journal", budget: { taps: 8, seconds: 40 },
       async run(u) {
         await begin(u);
         await u.tap("Ask around for news", { result: true });
-        await u.tap("Write about this in your journal", { why: "The feather beside a story line" });
-        await u.type("#play-quill-ta", "I keep my sword close.");
-        await u.tap("Save to journal");
+        await walk(u, [
+          { see: "Write about this in your journal", do: () => u.tap("Write about this in your journal", { why: "The feather beside a story line" }) },
+          { see: "Save to journal", do: async () => { await u.type("#play-quill-ta", "I keep my sword close."); await u.tap("Save to journal"); } },
+        ], async () => (await u.eval(() => !!document.querySelector(".beat-note"))));
         await u.expect(".beat-note", "Your line shows in the story");
       } },
     { id: "look-up", goal: "Look up what Shadow means", budget: { taps: 6, seconds: 30 },
       async run(u) {
         await begin(u);
-        await u.tap("Menu");
-        await u.tap("Rules reference");
+        await walk(u, [
+          { see: "Menu", do: () => u.tap("Menu") },
+          { see: "Rules reference", do: () => u.tap("Rules reference") },
+        ], async () => (await u.eval(() => { const e = document.querySelector("#ref-filter"); return !!(e && e.offsetParent); })));
         await u.type("#ref-filter", "Shadow", { odd: false });
         await u.expect("Shadow", "The reference shows what it found");
       } },
