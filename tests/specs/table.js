@@ -295,10 +295,10 @@ module.exports = {
     const closed = await until(gm.page, () => Object.values(Table.calls).some(c => c.kind === 'foe-attack' && c.closed));
     checks.push({ ok: struck && closed, msg: `a foe's attack is rolled against the target's own Parry on their phone and lands on their Endurance (${end1} → ${await pl.page.evaluate(() => char.endCur)}, closed ${closed})` });
 
-    // Next round: everyone acts again.
-    await gmClick('#panel-play button', 'Next round');
+    // Every standing foe has attacked: the round moves on by itself (playtest 6, L13), as a solo
+    // fight does — no "Next round" press — and everyone acts again.
     const round2 = await until(pl.page, () => /round 2/.test((document.querySelector('#panel-play .tbl-fight .card-title') || {}).textContent || '') && /Your turn/.test((document.querySelector('#panel-play .tbl-turn') || {}).textContent || ''));
-    checks.push({ ok: round2, msg: 'the next round starts the turn order again' });
+    checks.push({ ok: round2, msg: 'once every foe has attacked, the next round starts by itself and the turn order begins again' });
 
     // ---- Stage 5: the Fellowship Phase, the Company's pool, and first-time explanations. ----
     await closeModals(pl.page); await closeModals(gm.page);

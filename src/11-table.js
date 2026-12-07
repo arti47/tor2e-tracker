@@ -641,12 +641,13 @@ function tableJourneyEvent() {
   _tjLog(j, `${ev.name} (${land} land) — the ${roleLabel} rolls ${skill}. +${ev.fatigue} Travel Fatigue. ${plain}`);
   const note = `${ev.name}: the ${roleLabel} rolls ${skill}${j.hardTerrainHexes ? ' (hard ground: roll one die fewer)' : ''}. ${plain}`;
   const ref = Table._ref('calls').push();
-  j.pending = { type: 'event', callId: ref.key, eventKey: ev.key, eventName: ev.name };
+  j.pending = { type: 'event', callId: ref.key, eventKey: ev.key, eventName: String(ev.name).replace(/\s*[👁ᚱ]\s*$/u, '') };
   return Promise.all([ref.set({ skill, who, note, kind: 'event', eventKey: ev.key, ts: _TS(), from: _tblMyName() }), _tjSave(j)]);
 }
 /** Read the answers the Loremaster is waiting for and apply them, once. */
 function tableGmProcess() {
   Object.keys(Table.calls).forEach(id => { const c = Table.calls[id]; if (c.kind === 'foe-attack' && !c.closed && !Table._done[id] && Table.feed.some(f => f.callId === id)) { Table._done[id] = true; tableCloseCall(id); } });
+  _tcMaybeNextRound();
   const j = _tj(); const p = j.pending; if (!j.active || !p || Table._done[p.callId]) return;
   const ans = Table.feed.find(f => f.callId === p.callId); if (!ans) return;
   Table._done[p.callId] = true;
@@ -816,6 +817,20 @@ function tableSkipTurn(uid) {
   return Table._ref('table/combat/skip/' + uid).set(_tcTurnVal(_tcRound()));
 }
 function tableNextRound() { if (tableIsGm()) return nextRound(); }
+/** When every standing foe has made its attack this round, the round moves on by itself, as it
+    does in a solo fight. It used to wait on "the foes attack" for the Loremaster's Next round
+    (playtest 6, L13). Runs on the Loremaster's phone only. */
+function _tcMaybeNextRound() {
+  if (!tableIsGm() || !enc().active) return;
+  const foes = _tcFoes(); if (!foes.length || !tableTurnOrder().length || tableTurnNow()) return;
+  const tv = String(_tcTurnVal(_tcRound()));
+  if (Table._done['round:' + tv]) return;
+  const answered = foeId => Object.keys(Table.calls).some(id => { const c = Table.calls[id];
+    return c.kind === 'foe-attack' && c.foeId === foeId && String(c.turn) === tv && Table.feed.some(f => f.callId === id); });
+  if (!foes.every(f => answered(f.id))) return;
+  Table._done['round:' + tv] = true;
+  setTimeout(() => { nextRound(); if (typeof showToast === 'function') showToast(`Round ${_tcRound()} — the heroes act.`); }, 400);
+}
 const _tcTarget = {};
 function tableFoeAttack(foeId) {
   if (!tableIsGm()) return;
@@ -823,7 +838,7 @@ function tableFoeAttack(foeId) {
   const order = tableTurnOrder();
   const who = _tcTarget[foeId] || (order[0] && order[0].uid);
   if (!who) return alertStyled('There is no hero for it to attack.', 'The fight');
-  return Table._ref('calls').push({ skill: f.name, who, kind: 'foe-attack', foeId, attackIdx: 0, note: `${f.name} attacks`, ts: _TS(), from: _tblMyName() })
+  return Table._ref('calls').push({ skill: f.name, who, kind: 'foe-attack', foeId, attackIdx: 0, turn: String(_tcTurnVal(_tcRound())), note: `${f.name} attacks`, ts: _TS(), from: _tblMyName() })
     .then(() => showToast(`${f.name} attacks ${_tblPlayerName(who)}.`));
 }
 /** A foe's attack aimed at this phone's hero: run it here, once. */
@@ -838,7 +853,7 @@ async function _tcRunFoeAttacks() {
     Table._answering = id;
     try { await foeAttackHero(c.foeId, parseInt(c.attackIdx) || 0); }
     finally { Table._answering = null; }
-    if (!Table.feed.some(f => f.callId === id)) { Table._answering = id; tablePostLine(`${c.skill}'s attack is done.`); Table._answering = null; }
+    if (!Table.feed.some(f => f.callId === id)) { Table._answering = id; tablePostLine(`faced ${c.skill}'s attack.`); Table._answering = null; }
   }
 }
 function _tcFoesHtml() {
@@ -881,7 +896,7 @@ function _tblCombatPlayerHtml() {
   let turn;
   if (mine) turn = `<div class="tbl-turn now"><strong>Your turn</strong><p>One action this round. Attack a foe, or do something else and tell the table.</p>
       ${_tcFoes().filter(f => f.engaged !== false).map(f => `<button type="button" class="btn btn-block tbl-call-btn" data-bot="tattack" data-bot-foe="${f.id}" onclick="tableAttack('${f.id}')">Attack ${escapeHtml(f.name)}</button>`).join('')}
-      <button type="button" class="btn btn-secondary btn-block" data-bot="tend-turn" onclick="tableEndTurn()">I did something else — end my turn</button></div>`;
+      <button type="button" class="btn btn-secondary btn-block" data-bot="tend-turn" onclick="tableEndTurn()">Skip my attack this turn</button></div>`;
   else if (acted) turn = `<div class="tbl-turn">You have acted this round.${now ? ` Now: <strong>${escapeHtml((now.vitals || {}).name || 'Hero')}</strong>.` : ' The foes attack next.'}</div>`;
   else turn = `<div class="tbl-turn">${now ? `Waiting for <strong>${escapeHtml((now.vitals || {}).name || 'Hero')}</strong>.` : 'The foes attack.'}</div>`;
   return `<div class="card tbl-fight" data-bot="tfight" data-bot-round="${r}" data-bot-mine="${!!mine}" data-bot-acted="${!!acted}"><h3 class="card-title">The fight · round ${r}</h3>

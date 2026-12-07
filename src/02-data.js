@@ -692,10 +692,16 @@ function loremasterFoeToEncounter(a) {
     fell
   };
 }
-// Unified picker source: the original curated 18 + the ported 44 (adapted), de-duped by name (original wins).
+// Unified picker source: the curated 18 + the ported 44 (adapted), de-duped by name. Where both
+// carry a foe, the ported ADVERSARY_DB entry wins: it came over verbatim from the debugged
+// Loremaster app, while BESTIARY's stats were best-effort. The older order kept the rougher entry,
+// so the Barrow-wight's corrected Dreadful Spells text never reached a player (playtest 6, M3).
+// The six names both lists carry keep their place in the list.
 function allBestiary() {
+  const adv = new Map(ADVERSARY_DB.map(a => [a.name, a]));
+  const out = BESTIARY.map(b => adv.has(b.name) ? loremasterFoeToEncounter(adv.get(b.name)) : b);
   const seen = new Set(BESTIARY.map(b => b.name));
-  return BESTIARY.concat(ADVERSARY_DB.filter(a => !seen.has(a.name)).map(loremasterFoeToEncounter));
+  return out.concat(ADVERSARY_DB.filter(a => !seen.has(a.name)).map(loremasterFoeToEncounter));
 }
 
 

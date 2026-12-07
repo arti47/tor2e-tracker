@@ -1007,7 +1007,10 @@ function renderTableMode() {
     const ph = TABLE_PHASES[_tblPhase()];
     html += `<div class="tv-phase">${typeof phaseArt === 'function' ? phaseArt(_tblPhase()) : ''}<div class="tv-eyebrow">Now</div><div class="tv-phase-name">${escapeHtml(ph.label)}</div>
       ${Table.state.note ? `<div class="tv-note">“${escapeHtml(Table.state.note)}”</div>` : ''}</div>`;
-    const calls = Object.keys(Table.calls).map(id => Object.assign({ id }, Table.calls[id])).filter(c => !c.closed && c.kind !== 'foe-attack');
+    // A roll call everyone has answered is over: the big screen kept the arrival's Travel call up
+    // into the Fellowship Phase (playtest 6, L3).
+    const _answered = c => { const n = new Set(Table.feed.filter(f => f.callId === c.id).map(f => f.uid || f.name)).size; return n >= (c.who === 'all' ? Math.max(1, _tblPlayers().length) : 1); };
+    const calls = Object.keys(Table.calls).map(id => Object.assign({ id }, Table.calls[id])).filter(c => !c.closed && c.kind !== 'foe-attack' && !_answered(c));
     if (calls.length) html += `<div class="tv-calls">${calls.map(c => {
       const who = c.who === 'all' ? 'Everyone' : _tblPlayerName(c.who);
       const done = Table.feed.filter(f => f.callId === c.id).map(f => `${escapeHtml(f.name)} ${/SUCCESS/.test(f.outcome || '') ? '✓' : '✗'}`).join(' · ');
@@ -1848,9 +1851,12 @@ function renderChronicleTimeline() {
   });
   if (!pages.length) { wrap.innerHTML = html + `<div style="text-align:center;color:var(--text-faint);padding:14px;font-size:var(--fs-xs)">No matching entries.</div>`; return; }
   const open = Math.max(0, pages.findIndex(p => p.id === journal.activeSceneId) === -1 ? pages.length - 1 : pages.findIndex(p => p.id === journal.activeSceneId));
-  const keep = wrap.querySelector('.ch-book'); const prevLeft = keep && keep.dataset.n == pages.length ? keep.scrollLeft : null;
+  // Keep the reader's page only while it is the same book: same pages, same scene being written.
+  // A count alone let a different journal of the same length open on a stale page.
+  const bookKey = pages.map(p => p.id).join(',') + '|' + (journal.activeSceneId || '');
+  const keep = wrap.querySelector('.ch-book'); const prevLeft = keep && keep.dataset.key === bookKey ? keep.scrollLeft : null;
   wrap.innerHTML = html + `<div class="ch-pager"><button type="button" class="ch-turn" onclick="chTurn(-1)" aria-label="Previous page">‹</button><span class="ch-folio" aria-live="polite"></span><button type="button" class="ch-turn" onclick="chTurn(1)" aria-label="Next page">›</button></div>
-    <div class="ch-book" data-n="${pages.length}" onscroll="chFolio()">${pages.map((p, i) => `<section class="ch-page" data-i="${i}" aria-label="Page ${i + 1} — ${escapeHtml(p.title)}">${p.html}<div class="ch-pno">${i + 1}</div></section>`).join('')}</div>`;
+    <div class="ch-book" data-n="${pages.length}" data-key="${escapeHtml(bookKey)}" onscroll="chFolio()">${pages.map((p, i) => `<section class="ch-page" data-i="${i}" aria-label="Page ${i + 1} — ${escapeHtml(p.title)}">${p.html}<div class="ch-pno">${i + 1}</div></section>`).join('')}</div>`;
   const book = wrap.querySelector('.ch-book');
   const go = () => { book.scrollLeft = prevLeft !== null ? prevLeft : book.children[open].offsetLeft - book.offsetLeft; chFolio(); };
   go(); requestAnimationFrame(go);
@@ -1963,12 +1969,12 @@ async function foeAttacks(id) {
       } else {
         line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → Wounded`;
         const wr = await _applyWoundFromFail();
-        line += ` (${wr.label})`;
+        line += `: ${woundWords(wr)}`;
       }
     } else {
       line += ` · Piercing Blow — taken without a Protection roll → Wounded`;
       const wr = await _applyWoundFromFail();
-      line += ` (${wr.label})`;
+      line += `: ${woundWords(wr)}`;
     }
   }
 

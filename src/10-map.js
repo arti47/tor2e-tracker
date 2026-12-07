@@ -147,7 +147,10 @@ function openMapPicker(mode) {
   // From = where you are: your last destination, or your Safe Haven, when the map knows it
   if (!MapPick.from) {
     const j = char.journey || {};
-    const guess = [j.active ? null : j.destination, char.safeHaven].filter(Boolean);
+    // What the Journey form already says comes first: it read "Hobbiton" while the map's From sat
+    // empty (playtest 6, L11). Then your last destination, your haven, your people's home town.
+    const formFrom = (document.getElementById('j-origin') || {}).value || '';
+    const guess = [formFrom.trim(), j.active ? null : j.destination, char.safeHaven, CULTURE_HOME[char.culture]].filter(Boolean);
     for (const g of guess) { const hit = mapFindPlace(g)[0]; if (hit) { _mapSet('from', [hit[1], hit[2]], hit[0]); break; } }
   }
   MapPick.setting = MapPick.from ? 'to' : 'from';

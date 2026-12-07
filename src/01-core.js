@@ -1909,7 +1909,7 @@ const ROLL_MEANING = {
   Insight:   ['You read their true mood or purpose.', 'You cannot read them.'],
   Healing:   ['Your care helps.', 'Your care does not help this time.'],
   Courtesy:  ['You give no offence and win some goodwill.', 'You give offence, or make no good impression.'],
-  Battle:    ['You read the fight and see the advantage.', 'You misjudge the fight.'],
+  Battle:    ['Your eye for war shows you the way.', 'You misjudge it.'],
   Persuade:  ['They come round to your view.', 'They are not convinced.'],
   Stealth:   ['You slip by unseen. No one notices you.', 'You are noticed — someone sees or hears you.'],
   Scan:      ['You spot what you were looking for.', 'You do not spot it.'],

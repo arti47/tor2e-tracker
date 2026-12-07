@@ -1130,6 +1130,14 @@ async function rollProtection() {
 }
 
 /* ---------- WOUND SEVERITY ---------- */
+/** A wound in words: "a Severe Injury, 10 days to mend" — not "Severe Injury (10)" (playtest 6, L4). */
+function woundWords(r) {
+  if (!r) return 'a wound';
+  if (r.kind === 'severe') return `a Severe Injury, ${r.detail}`;
+  if (r.kind === 'grievous') return 'a Grievous Injury — unconscious and dying';
+  if (r.kind === 'moderate') return 'a Moderate Injury — it passes in a few hours';
+  return String(r.label || 'a wound');
+}
 function rollWoundSeverity() {
   const r = Math.floor(Math.random() * 12) + 1;
   if (r === 11) return { label: 'Grievous Injury 👁', detail: 'Unconscious & Dying (as if Wounded twice)', days: 0, kind: 'grievous' };
@@ -1346,7 +1354,10 @@ const LAND_NAME = { free: 'the Free Lands', border: 'the Border Lands', wild: 't
 function foeContext() {
   const jr = char.journey || {}, moria = typeof isMoria === 'function' && isMoria();
   const hex = parseInt(jr.currentHex) || 0;
-  const land = String((jr.active && typeof journeyRegionNow === 'function' ? journeyRegionNow(jr, hex) : '') || jr.region || '').toLowerCase();
+  // Arrived, the land is the one you stand in — the last hex of the road. It used to fall back to
+  // the journey's starting region (the Barrow-downs read "the Border Lands", playtest 6, L15).
+  const atHex = jr.active ? hex : (parseInt(jr.totalHexes) || hex);
+  const land = String((typeof journeyRegionNow === 'function' && (jr.active || Array.isArray(jr.route)) ? journeyRegionNow(jr, atHex) : '') || jr.region || '').toLowerCase();
   const terrain = moria ? 'moria' : (typeof sceneTerrain === 'function' ? sceneTerrain() : 'road');
   const last = jr.pendingScene || (jr.active ? ((jr.events || []).filter(e => e.ev).slice(-1)[0] || {}).ev : null);
   const story = last ? [last.detail, last.name].filter(Boolean).join(' — ') : '';
@@ -1673,6 +1684,9 @@ async function heroAttackFoe(foeId, opts) {
   else if (char.stance === 'skirmish') { dice = Math.max(0, dice - 1); note.push('Skirmish −1d'); }
   let hopeSpent = false;
   if (a.hope && (parseInt(char.hopeCur) || 0) > 0) { dice += 1; note.push('Hope +1d'); hopeSpent = true; }
+  // Hope is spent before any roll (Core Rules, Action Resolution), attacks included: the board and
+  // the table rolled at once, so an attack could take Hope only under All the numbers (playtest 6, M4).
+  else { const hn = await attackHope(w.name); if (hn) { dice += hn; note.push(`Hope +${hn}d`); } }
   dice = Math.max(0, dice + (parseInt(a.extra) || 0));
   if (a.fav === 'fav') note.push('Favoured'); else if (a.fav === 'ill') note.push('Ill-Favoured');
   const tn = (parseInt(char.strTN) || 0) + (parseInt(f.parry) || 0);
@@ -1809,7 +1823,7 @@ async function foeAttackHero(foeId, attackIdx) {
       const held = P.outcome.startsWith('SUCCESS');
       pill = rollPillHtml('Protection', P.isAutoSuccess ? 'Rune' : P.total, injTN, held);
       if (held) { line += ` · Protection ${P.total ?? '★'} vs ${injTN} → resisted`; said.push('Your armour holds — no Wound.'); }
-      else { const wr = await _applyWoundFromFail(); line += ` · Protection ${P.total ?? '✗'} vs ${injTN} → Wounded (${wr.label})`; said.push(`<strong>You are Wounded</strong> (${escapeHtml(wr.label)}).`); if (heroDying()) said.push('<strong>You are Dying.</strong>'); }
+      else { const wr = await _applyWoundFromFail(); line += ` · Protection ${P.total ?? '✗'} vs ${injTN} → Wounded: ${woundWords(wr)}`; said.push(`<strong>You are Wounded</strong>: ${escapeHtml(woundWords(wr))}.`); if (heroDying()) said.push('<strong>You are Dying.</strong>'); }
     }
     _encStash(foeId, line, [], _fightSaid(pill, 'It strikes you as you lie there', said, '', false));
     saveCharacter(); encLogRoll(line); render(); renderEncounter();
@@ -1845,10 +1859,10 @@ async function foeAttackHero(foeId, attackIdx) {
       const P = _protectionRoll(injTN, protDice);
       const pScore = P.isAutoSuccess ? '★' : (P.isAutoFail ? '✗' : P.total);
       if (P.outcome.startsWith('SUCCESS')) { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → resisted`; said.push('Piercing Blow — your armour holds.'); }
-      else { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → Wounded`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`; said.push(`Piercing Blow — <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`); }
+      else { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → Wounded`; const wr = await _applyWoundFromFail(); line += `: ${woundWords(wr)}`; said.push(`Piercing Blow — <strong>you are Wounded</strong>: ${escapeHtml(woundWords(wr))}.`); }
     } else {
       // "Take the blow" is accepting the Wound without rolling for it (it used to apply nothing).
-      line += ` · Piercing Blow — taken without a Protection roll → Wounded`; const wr = await _applyWoundFromFail(); line += ` (${wr.label})`;
+      line += ` · Piercing Blow — taken without a Protection roll → Wounded`; const wr = await _applyWoundFromFail(); line += `: ${woundWords(wr)}`;
       said.push(`Piercing Blow — you take it: <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`);
     }
   }
@@ -2086,8 +2100,8 @@ function rollFromSheet(name) {
     const answering = typeof Table !== 'undefined' ? Table._answering : null;
     const insp = !!diceState.inspired, n = insp ? 2 : 1;
     return showModal({
-      title: `Roll ${name}`,
-      message: `Spend 1 Hope for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${parseInt(char.hopeCur) || 0} Hope. It is chosen before the dice are cast.`,
+      title: `Spend Hope on this ${name} roll?`,
+      message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${parseInt(char.hopeCur) || 0} Hope. It is chosen before the dice are cast.`,
       buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no' }]
     }).then(v => {
       if (v !== 'hope' && v !== 'no') return;          // closed: no roll
@@ -2095,9 +2109,28 @@ function rollFromSheet(name) {
       if (diceState.hopeSpend) diceState.magical = false;
       if (typeof Table !== 'undefined') Table._answering = answering;
       try { quickRoll(item, s); } finally { if (typeof Table !== 'undefined') Table._answering = null; }
+      // The portrait is the vitals display: a Hope spent here showed the old number (playtest 6, L2).
+      if (typeof renderHud === 'function') renderHud();
     });
   }
   quickRoll(item, s);
+}
+/** Ask before an attack whether to spend Hope, as every story roll asks. Returns the dice it adds
+    (2 when Inspired), having spent the point. Not asked of a Loremaster, nor in the harness. */
+async function attackHope(what) {
+  if (window._storyHopeOff) return 0;
+  if (typeof tableActive === 'function' && tableActive() && typeof Sync !== 'undefined' && Sync.isLoremaster && Sync.isLoremaster()) return 0;
+  const hope = parseInt(char.hopeCur) || 0; if (hope <= 0) return 0;
+  const insp = !!(typeof diceState !== 'undefined' && diceState.inspired), n = insp ? 2 : 1;
+  const v = await showModal({
+    title: `Spend Hope on this ${what} attack?`,
+    message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
+    buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Attack without it', value: 'no' }]
+  });
+  if (v !== 'hope') return 0;
+  adj('hopeCur', -1);
+  if (insp) { diceState.inspired = false; diceState.inspiredSource = ''; }
+  return n;
 }
 function _tableHopeAsk() {
   return !window._storyHopeOff && typeof tableActive === 'function' && tableActive()
@@ -2418,6 +2451,12 @@ function bindInputs() {
   document.querySelectorAll('[data-cond]').forEach(btn => {
     btn.onclick = async () => {
       const c = btn.dataset.cond;
+      // A Dying hero's Wound cannot be wished away: turning it off cleared the failed save and
+      // skipped the save's +10 mending days (playtest 6, M1) — the same door as "The wound has passed".
+      if (c === 'wounded' && char.wounded && heroDying()) {
+        alertStyled('You are Dying. The Wound cannot pass while you lie dying. ' + dyingLine(), 'Not yet');
+        return;
+      }
       snapshot();   // undo support
       const wasOff = !char[c];
       char[c] = !char[c];

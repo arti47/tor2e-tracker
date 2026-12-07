@@ -1684,6 +1684,89 @@ module.exports = {
       return out;`);
     checks.push({ ok: !ds.err && ds.a === 7 && ds.days === 7 && ds.end === 1 && !ds.dying && ds.wounded && /7 days/.test(ds.txt) && ds.b === 13, msg: `A saved Dying hero's wound takes 10 more days to mend, less the Healing roll's days (${JSON.stringify(ds)})` });
 
+    // ---- Playtest 6 (2026-12-07): every finding pinned ----
+    const p6 = await safe(reset + `
+      const out = {};
+      const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      // H1: a finished long task, then "Win someone over" on Play shows the council setup.
+      char.saga.step = 'location';
+      char.skillEndeavour = Object.assign(JSON.parse(JSON.stringify(DEFAULT_CHARACTER.skillEndeavour)), { active: true, task: 'Search the watch-post', resistance: 3, timeLimit: 4 });
+      saveCharacter(); finalizeSkillEndeavour('failure-with-woe');
+      playOpenScene('council');
+      const cs = document.getElementById('council-setup-card');
+      out.h1 = !!(cs && cs.style.display === 'block' && cs.closest('#play-fight'));
+      out.taskWords = _playFeed.some(f => /The task is over<\\/strong>.*it failed, and it cost you/.test(f.text || ''));
+      playEndScene(); closeAll();
+      // M3: the Barrow-wight carries the full Dreadful Spells text; no stale "Wight-spell".
+      const bw = allBestiary().find(b => b.name === 'Barrow-wight') || {};
+      out.m3 = /Dreadful Spells/.test(bw.fell || '') && /SONG/.test(bw.fell || '') && !/Wight-spell/.test(bw.fell || '') && allBestiary().length === 56;
+      // M1: a Dying hero's Wounded seal will not turn off.
+      char.endCur = 0; char.dying = true; char.wounded = true; char.injuryKind = 'severe'; char.injuryDays = 4; char.dyingSaveFailed = true; saveCharacter(); render();
+      const wb = document.querySelector('#panel-character .cond-btn[data-cond="wounded"]'); if (wb) wb.click();
+      await new Promise(r => setTimeout(r, 80)); closeAll();
+      out.m1 = !!wb && char.wounded === true && char.dyingSaveFailed === true;
+      mendWound(); char.endCur = char.endMax; saveCharacter(); render();
+      // M2: a failed Defensive escape is the round's action.
+      char.stance = 'defensive';
+      char.encounter = { active: true, round: 1, turn: 'hero', foes: [{ id: 'p6f', name: 'Orc Soldier', source: 't', endMax: 12, endCur: 12, might: 1, hateMax: 3, hateCur: 3, parry: 1, armour: 2, atkTN: 13, attacks: [{ name: 'Blade', dice: 2, dmg: 3, inj: 14, special: '' }], engaged: true, wounded: false, slain: false }], weaponIdx: 0, adv: {} };
+      saveCharacter();
+      const realIR = _doInlineRoll; _doInlineRoll = () => ({ featValue: 1, featSpecial: null, featLabel: '1', total: 2, icons: 0, outcome: 'FAIL', dice: [1] });
+      try { _flyEscapeRoll(getFoe('p6f')); await new Promise(r => setTimeout(r, 60)); } finally { _doInlineRoll = realIR; }
+      out.m2 = enc().turn === 'foes'; closeAll();
+      // M4: an attack asks about Hope first and the die joins the roll.
+      enc().turn = 'hero'; char.stance = 'open'; char.hopeCur = 3; saveCharacter();
+      window._storyHopeOff = false; let title = ''; const om = window.showModal; window.showModal = async o => { title = o.title; return 'hope'; };
+      let rolled = -1; _doInlineRoll = (d) => { rolled = d; return { featValue: 1, featSpecial: null, featLabel: '1', total: 2, icons: 0, outcome: 'FAIL', dice: [] }; };
+      const w = _equippedWeapons()[0]; const base = (!w.prof || w.prof === 'Brawling') ? getBrawlingRating() : (parseInt(char.profs[w.prof]) || 0);
+      try { await heroAttackFoe('p6f'); } finally { _doInlineRoll = realIR; window.showModal = om; window._storyHopeOff = true; }
+      out.m4 = /attack[?]$/.test(title) && rolled === base + 1 && char.hopeCur === 2;
+      endEncounter({ ended: true }); closeAll();
+      // L1: the arrival Travel roll asks about Hope.
+      char.journey = { active: true, origin: 'Bree', destination: 'Weathertop', totalHexes: 4, currentHex: 4, travelFatigue: 1, events: [], season: 'spring', region: 'wild', roles: {} };
+      char.hopeCur = 3; saveCharacter();
+      const titles = []; window._storyHopeOff = false; window.showModal = async o => { titles.push(o.title); return 'no'; };
+      const oc = window.confirmStyled; window.confirmStyled = async () => true;
+      try { await arriveAtDestination(); } finally { window.showModal = om; window.confirmStyled = oc; window._storyHopeOff = true; }
+      out.l1 = titles.some(t => /Travel roll[?]$/.test(t)); closeAll();
+      // L4: a chapter nothing was written in gives way; wounds read in words.
+      ensureActiveScene(); pushBlock('prose', 'note', 'A line already written.', 'manual'); const n0 = journal.scenes.length; playScene('P6 empty one'); playScene('P6 next one');
+      out.l4 = journal.scenes.length === n0 + 1 && journal.scenes[journal.scenes.length - 1].title === 'P6 next one'
+        && woundWords({ kind: 'severe', detail: '10 days to mend', label: 'Severe Injury (10)' }) === 'a Severe Injury, 10 days to mend';
+      // L9: a Dying hero's ending is asked as a death, not a retirement.
+      char.endCur = 0; char.dying = true; char.wounded = true; saveCharacter();
+      let pt = ''; const op = window.promptStyled; window.promptStyled = async (m, d, t) => { pt = t; return null; };
+      try { await sagaEnd(); } finally { window.promptStyled = op; }
+      out.l9 = /last line/.test(pt); mendWound(); char.endCur = char.endMax; saveCharacter();
+      // L12: the next errand is not the one just done.
+      char.patron = char.patron || 'Gandalf the Grey'; const pk = patronKey(char.patron); const qs = PATRON_QUESTS[pk] || [];
+      char.saga.premise = qs[0]; char.saga.pastPremises = [];
+      let rep = 0; for (let i = 0; i < 40; i++) if (_patronQuestSeed() === qs[0]) rep++;
+      out.l12 = qs.length > 1 && rep === 0;
+      // L14: an undertaking is a checkbox a keyboard can reach.
+      openFPWizard(); fpState.phaseType = 'ordinary'; fpRenderStep4();
+      const row = document.querySelector('#fp-undertaking-list [role="checkbox"]');
+      out.l14 = !!row && row.tabIndex === 0 && row.hasAttribute('aria-checked');
+      fpClose(); closeAll();
+      // L15: arrived, the land is the one at the end of the road.
+      char.journey = { active: false, route: [[1,1],[1,2],[1,3]], routeLands: ['b', 'w', 'd'], totalHexes: 2, currentHex: 2, region: 'Border' };
+      out.l15 = foeContext().land === String(MAP_LAND.d || '').toLowerCase() && foeContext().land !== 'border';
+      char.journey = { active: false }; saveCharacter();
+      // L5: a scene card placed on Play is open.
+      return out;`);
+    const p6ok = k => !p6.err && p6[k];
+    checks.push({ ok: p6ok('h1'), msg: `P6 H1: after a finished long task, "Win someone over" on Play shows the council setup (${JSON.stringify(p6).slice(0, 220)})` });
+    checks.push({ ok: p6ok('taskWords'), msg: `P6 L7: a failed long task is told in words ("The task is over … it failed, and it cost you")` });
+    checks.push({ ok: p6ok('m1'), msg: `P6 M1: a Dying hero's Wounded seal will not turn off (no way round a failed save)` });
+    checks.push({ ok: p6ok('m2'), msg: `P6 M2: a failed Defensive escape ends the hero's turn` });
+    checks.push({ ok: p6ok('m3'), msg: `P6 M3: the Barrow-wight shows the full Dreadful Spells text` });
+    checks.push({ ok: p6ok('m4'), msg: `P6 M4: an attack asks about Hope first, and the die joins the roll` });
+    checks.push({ ok: p6ok('l1'), msg: `P6 L1: the arrival Travel roll asks about Hope` });
+    checks.push({ ok: p6ok('l4'), msg: `P6 L4: an empty chapter gives way to the next; a wound reads in words` });
+    checks.push({ ok: p6ok('l9'), msg: `P6 L9: a Dying hero's ending asks for the last line of a death` });
+    checks.push({ ok: p6ok('l12'), msg: `P6 L12: the next adventure does not offer the errand just done` });
+    checks.push({ ok: p6ok('l14'), msg: `P6 L14: a Fellowship Phase undertaking is a checkbox a keyboard can reach` });
+    checks.push({ ok: p6ok('l15'), msg: `P6 L15: arrived, the foe suggester reads the land at the end of the road` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
