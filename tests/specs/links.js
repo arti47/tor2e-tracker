@@ -1671,6 +1671,19 @@ module.exports = {
     checks.push({ ok: u2ok('h2') && u2ok('refH2'), msg: `UX bots 2: headings step 1 → 2 → 3, and no heading is a button` });
     checks.push({ ok: u2ok('hopeQ') && u2ok('oracleGloss') && u2ok('striderGloss') && u2ok('oracleTile') && u2ok('firstQ'), msg: `UX bots 2: the Hope question, the Oracle, Strider Mode and the first screen speak plainly (${JSON.stringify({ h: u2.hopeQ, o: u2.oracleGloss, s: u2.striderGloss, t: u2.oracleTile, f: u2.firstQ })})` });
 
+    // Core Rules, Dying Heroes: a successful save adds 10 days to the mending time, less the days the
+    // Healing roll removed (its own 1 + icons).
+    const ds = await safe(`
+      char.endCur = 0; char.dying = true; char.wounded = true; char.injuryKind = 'grievous'; char.injuryDays = 0;
+      char.dyingSaveFailed = false; char.firstAidDone = false; char.firstAidUsed = false; saveCharacter();
+      const a = applyFirstAidResult(true, 2);
+      const out = { a: a.after, days: char.injuryDays, end: char.endCur, dying: heroDying(), wounded: char.wounded, txt: char.injury };
+      char.endCur = 0; char.dying = true; char.wounded = true; char.injuryKind = 'severe'; char.injuryDays = 4; char.firstAidDone = false; saveCharacter();
+      out.b = applyFirstAidResult(true, 0).after;
+      mendWound(); char.endCur = char.endMax || 20; saveCharacter(); render();
+      return out;`);
+    checks.push({ ok: !ds.err && ds.a === 7 && ds.days === 7 && ds.end === 1 && !ds.dying && ds.wounded && /7 days/.test(ds.txt) && ds.b === 13, msg: `A saved Dying hero's wound takes 10 more days to mend, less the Healing roll's days (${JSON.stringify(ds)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

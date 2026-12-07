@@ -200,12 +200,25 @@ function applyFirstAidResult(ok, icons) {
   // hero must be saved within about an hour — so a failed save is the hero's last chance gone. A
   // successful one is this wound's First Aid ("each hero may be administered a successful First Aid
   // only once").
+  // Core Rules, Dying Heroes: "If the roll is a success … they come back to their senses in about
+  // 1 hour, at 1 Endurance. If Wounded, heroes must add 10 days to the time required for their
+  // injury to mend (minus the days removed by the HEALING roll)" — the roll's own 1 + ✦.
   if (heroDying()) {
-    if (ok) { char.dying = false; char.endCur = 1; char.firstAidDone = true; if (typeof logTimeline === 'function') logTimeline('status', 'Saved from dying by a Healing roll'); }
+    const d = parseInt(char.injuryDays) || 0;
+    let after = d;
+    if (ok) {
+      char.dying = false; char.endCur = 1; char.firstAidDone = true;
+      if (char.wounded) {
+        after = Math.max(1, d + 10 - Math.max(1, 1 + (icons || 0)));
+        char.injuryDays = after;
+        char.injuryKind = 'severe';
+        char.injury = `Saved from dying — ${after} day${after > 1 ? 's' : ''} to mend`;
+      }
+      if (typeof logTimeline === 'function') logTimeline('status', 'Saved from dying by a Healing roll');
+    }
     else char.dyingSaveFailed = true;
     saveCharacter();
-    const d = parseInt(char.injuryDays) || 0;
-    return { before: d, after: d, mended: false, revived: !!ok, dyingSave: true };
+    return { before: d, after, mended: false, revived: !!ok, dyingSave: true };
   }
   char.firstAidUsed = true;   // success or fail, the attempt is spent (a failure may be tried again tomorrow)
   const before = parseInt(char.injuryDays) || 0;
@@ -3923,7 +3936,7 @@ const REFERENCE = {
   terms: [
     ['Endurance', 'Your stamina/health pool. Reduced by damage and Load; restored by rest. At 0 you drop Unconscious; with a second Wound as well you are Dying.'],
     ['Unconscious', 'Endurance has hit 0: you drop unconscious at once. You cannot attack, change stance or flee. When you fight alone the fight ends with you, and what the foes do then is for the story (ask the Oracle). With companions it goes on around you — a foe that strikes you hits automatically, and only a Protection test keeps the blow from Wounding you. If you are not Dying you come round an hour later with 1 Endurance.'],
-    ['Dying', 'Unconscious (Endurance 0) and Wounded twice — a second Wound, or a Grievous Injury. Only a successful HEALING roll within the hour saves you; then you come round an hour later with 1 Endurance. No rest helps.'],
+    ['Dying', 'Unconscious (Endurance 0) and Wounded twice — a second Wound, or a Grievous Injury. Only a successful HEALING roll within the hour saves you; then you come round an hour later with 1 Endurance, and the Wound takes 10 more days to mend (less the days the Healing roll removed). No rest helps.'],
     ['Hope', 'Spend 1 to add +1d to a roll (doubled to +2d if Inspired). Restored in the Fellowship Phase and from Fellowship points.'],
     ['Shadow / Scars', 'Corruption. Shadow + permanent Scars ≥ Hope → Miserable; reaching that point again can trigger a Bout of Madness.'],
     ['Fatigue', 'Weariness from travel. It adds to your Load: when your Endurance is at or below Load + Fatigue you are Weary. Each night somewhere sheltered and safe off the road clears 1; a Fellowship Phase clears it all.'],

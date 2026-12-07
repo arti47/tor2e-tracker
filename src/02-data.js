@@ -410,7 +410,7 @@ const ADVERSARY_DB = [
       { name: "Deathless", desc: "Spend 1 Hate to cancel a Wound or return to full Endurance at 0." },
       { name: "Heartless", desc: "Not affected by Intimidate Foe unless a Magical success is obtained." },
       { name: "Denizen of the Dark", desc: "All attack rolls Favoured in darkness." },
-      { name: "Dreadful Spells", desc: "Spend 1 Hate to force 3 Shadow (Sorcery) on a hero; fail = fall unconscious." },
+      { name: "Dreadful Spells", desc: "Spend 1 Hate to make one hero gain 3 Shadow (Sorcery). A hero who fails the Shadow test, or is Miserable, falls unconscious and can be roused only with a SONG roll; otherwise they wake after one hour." },
       { name: "Hate Sunlight", desc: "Loses 1 Hate per round in full sun." }
     ]
   },

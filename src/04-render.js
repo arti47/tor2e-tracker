@@ -5705,8 +5705,8 @@ async function playFirstAid() {
     await storyHope('Healing');
     const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Healing · saving a life');
     const ok = String(r.outcome).startsWith('SUCCESS');
-    applyFirstAidResult(ok, r.icons);
-    playSay((ok ? '<strong>You are saved.</strong> An hour later you come round, with 1 Endurance. The Wound is still open.'
+    const fa = applyFirstAidResult(ok, r.icons);
+    playSay((ok ? `<strong>You are saved.</strong> An hour later you come round, with 1 Endurance. The Wound is still open: ${fa.after} day${fa.after === 1 ? '' : 's'} to mend.`
       : '<strong>The care is not enough.</strong> A failed Healing roll cannot be tried again in time: without help within the hour, your hero dies.') + ' ' + _pillText('Healing', r.total, sk.tn, ok));
     // The portrait is the only vitals display: redraw it, or it reads "Dying" until a reload.
     renderHud();
