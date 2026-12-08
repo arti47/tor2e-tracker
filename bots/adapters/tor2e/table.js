@@ -64,6 +64,9 @@ async function buildHero(v, bot) {
   const calling = v.rng.pick(callings);
   if (calling) { await v.screen.choose("calling-pick", calling.value); await F.wait(v, 120); await v.need(bot, "apply-calling", null, "Build:"); await settleOn(v, bot, 500); }
   // a weapon the hero has ranks in
+  // Scrolled down the Build steps, the header folds and its sub-tabs go with it; a person scrolls back
+  // up to reach the Gear tab (a "Got it" dialog used to unfold it on the way — those are gone now).
+  await v.page.evaluate(() => window.scrollTo(0, 0)); await F.wait(v, 300);
   await v.need(bot, "tab", { where: { tab: "gear" } }, "Arm the hero:");
   if (await v.need(bot, "weapon-add", null, "Arm the hero:")) {
     let profs = {}; try { profs = JSON.parse((await F.app(v)).profs || "{}"); } catch (_) {}
