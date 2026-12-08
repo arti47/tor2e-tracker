@@ -55,6 +55,56 @@ async function noHope(u, opts = {}) {
   else if (await u.sees("Not now")) await u.tap("Roll", opts);
 }
 
+// A Hope question, if one is up: a newcomer keeps their Hope.
+async function keepHope(u) {
+  if (await u.sees("Roll without it")) { await u.tap("Roll without it"); return true; }
+  if (await u.sees("Not now") && await u.sees("Spend Hope")) { await u.tap("Roll"); return true; }
+  return false;
+}
+// The label of the first story card that starts with `prefix` ("Roll Awareness", "Roll Craft"…):
+// the roll an event asks for changes with the dice, so read it off the screen as a person does.
+async function cardStarting(u, prefix) {
+  return u.eval((p) => {
+    const b = [...document.querySelectorAll("#play-body .ccard, #play-body button")].find((e) => e.checkVisibility && e.checkVisibility() && (e.innerText || "").trim().startsWith(p));
+    return b ? (b.innerText || "").trim().split("\n")[0].trim() : null;
+  }, prefix);
+}
+// Walk the road to the end and arrive, meeting whatever the road throws up on the way.
+async function travelToArrival(u) {
+  for (let i = 0; i < 30; i++) {
+    if ((await u.sees("Win someone over")) || (await u.sees("A long, hard task"))) return;
+    if (await keepHope(u)) continue;
+    if (await u.sees("Got it")) { await u.tap("Got it"); continue; }
+    if (await u.sees("We have arrived")) { await u.tap("We have arrived", { result: true }); continue; }
+    if (await u.sees("It passes")) { await u.tap("It passes"); continue; }          // a noteworthy encounter, met in a line
+    if (await u.sees("Something happens on the road")) { await u.tap("Something happens on the road", { result: true }); continue; }
+    const roll = await cardStarting(u, "Roll ");
+    if (roll && roll !== "Roll a skill") { await u.tap(roll, { result: true, why: "The road asks for a roll" }); continue; }
+    if (await u.sees("Travel onward")) { await u.tap("Travel onward", { result: true }); continue; }
+    if (await u.sees("More choices")) { await u.tap("More choices"); continue; }
+    return;   // nothing a person would recognise: the persona reports where it stalled
+  }
+}
+// From a first launch to the place the errand leads to.
+async function arrive(u) {
+  await begin(u);
+  await setOut(u);
+  await travelToArrival(u);
+}
+// Turn on the Moria campaign from the Menu, gather the Band and take the standard plan.
+async function moria(u) {
+  await begin(u);
+  await walk(u, [
+    { see: "Menu", do: () => u.tap("Menu") },
+    { see: "Solo Play: Moria campaign", do: () => u.tap("Solo Play: Moria campaign", { why: "The Menu offers the Moria campaign" }) },
+    { see: "Start the Moria campaign", do: () => u.tap("Start the Moria campaign") },
+    { see: "Got it", do: () => u.tap("Got it") },
+    { see: "Gather your Band", do: () => choice(u, "Gather your Band") },
+    { see: "Roll my Band of six", do: () => u.tap("Roll my Band of six", { result: true }) },
+    { see: "Use a standard plan", do: () => u.tap("Use a standard plan") },
+  ], async () => (await u.sees("Where are you going?")) || (await u.sees("Set out on the road")));
+}
+
 module.exports = {
   firstLaunch: true,
   tasks: [
@@ -137,6 +187,111 @@ module.exports = {
         ], async () => (await u.eval(() => { const e = document.querySelector("#ref-filter"); return !!(e && e.offsetParent); })));
         await u.type("#ref-filter", "Shadow", { odd: false });
         await u.expect("Shadow", "The reference shows what it found");
+      } },
+
+    // ---- Deep flows (2026-12-08): what comes after the first hour. ----
+    { id: "build-hero", goal: "Make your own hero instead of a ready-made one, then start the story", budget: { taps: 22, seconds: 120 },
+      async run(u) {
+        await u.tap("I'll make my own", { why: "The first screen offers making your own" });
+        await u.tap("Culture: — Select —");
+        await u.tap("Bardings");
+        await u.tap("Attribute Set: — Pick set");
+        await u.tap("Set 4");
+        await u.tap("Apply Culture Defaults", { result: true });
+        if (await u.sees("Keep my choices")) await u.tap("Apply");
+        if (await u.sees("Got it")) await u.tap("Got it");
+        await u.tap("Calling: — Select —");
+        await u.tap("Warden");
+        await u.tap("Apply Calling Defaults", { result: true });
+        if (await u.sees("Keep my choices")) await u.tap("Apply");
+        if (await u.sees("Got it")) await u.tap("Got it");
+        await u.tap("Story", { why: "Done building: back to the story" });
+        await walk(u, [
+          { see: "Begin — give me a reason to go", do: () => u.tap("Begin — give me a reason to go") },
+          { see: "On my own", do: () => u.tap("On my own") },
+          { see: "Begin the saga", do: () => u.tap("Begin the saga") },
+        ], () => u.sees("Roll a skill"));
+        await u.expect("Set out on the road", "Your own hero is in the story");
+      } },
+    { id: "arrive", goal: "Travel all the way to where the errand leads, whatever happens on the road", budget: { taps: 26, seconds: 150 },
+      async run(u) {
+        await arrive(u);
+        await u.expect("Win someone over", "You have arrived, and the place offers what to do here");
+      } },
+    { id: "council", goal: "Arrive somewhere and try to win someone over in a council: make the first roll", budget: { taps: 32, seconds: 180 },
+      async run(u) {
+        await arrive(u);
+        await choice(u, "Win someone over", { why: "A council is how you win people over" });
+        await u.tap("Begin Council");
+        await u.tap("Roll Courtesy", { result: true, why: "First impressions: introduce yourself" });
+        await keepHope(u);
+        await u.expect(".roll-pill, #c-log-card", "The introduction's result shows");
+      } },
+    { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 32, seconds: 180 },
+      async run(u) {
+        await arrive(u);
+        await choice(u, "A long, hard task");
+        await u.tap("Begin Endeavour");
+        const roll = await u.eval(() => { const b = document.querySelector("#scene-board .sb-skill:not(.sb-other)"); return b ? b.getAttribute("aria-label") : null; });
+        await u.tap(roll || "Roll", { result: true, why: "The task offers your best skills to try it with" });
+        await keepHope(u);
+        await u.expect(".roll-pill, #se-log-card", "The attempt's result shows");
+      } },
+    { id: "fellowship", goal: "Take a Fellowship Phase between adventures and finish it", budget: { taps: 16, seconds: 90 },
+      async run(u) {
+        await begin(u);
+        await u.tap("Endurance", { why: "Your hero's circle opens what you can do in play" });
+        await u.tap("Fellowship Phase");
+        if (await u.sees("Take it anyway")) await u.tap("Take it anyway");
+        await u.tap("Ordinary");
+        await u.tap("Next →");
+        await u.tap("Rest and continue", { result: true });
+        await u.tap("Next →");
+        await u.tap("Gather Rumours", { why: "Choose one thing to do with the time" });
+        await u.tap("Complete Fellowship Phase", { result: true });
+        if (await u.sees("Got it")) await u.tap("Got it");
+        await u.expect("Set out on the road", "The phase is over and the story goes on");
+      } },
+    { id: "moria", goal: "Start the Moria campaign: gather your Band, plan the mission and travel the first stretch", budget: { taps: 18, seconds: 110 },
+      async run(u) {
+        await moria(u);
+        if (!(await u.sees("Where are you going?"))) await choice(u, "Set out on the road");
+        await u.type("#styled-modal-overlay input", "the Dwarrowdelf");
+        await u.tap("Continue");
+        await u.tap("Close by");
+        await u.tap("Travel onward");
+        await keepHope(u);
+        await u.expect("stretches", "The road shows how far the Band has come");
+      } },
+    { id: "battle", goal: "In Moria, fight a Battle with your Band: set it up and make the first Clash roll", budget: { taps: 24, seconds: 130 },
+      async run(u) {
+        await moria(u);
+        if (await u.sees("Cancel")) await u.tap("Cancel");
+        await u.tap("Menu");
+        await u.tap("Battle", { why: "The Menu's tools include the Battle" });
+        await u.tap("Roll War Party", { result: true });
+        if (await u.sees("Got it")) await u.tap("Got it");
+        await u.tap("Begin Battle");
+        if (await u.sees("Got it")) await u.tap("Got it");
+        await u.tap("Command");
+        await u.tap("Resolve Leader Focus", { result: true });
+        if (await u.sees("Got it")) await u.tap("Got it");
+        await u.tap("Balanced");
+        await u.tap("Clash Roll", { result: true });
+        if (await u.sees("Got it")) await u.tap("Got it");
+        await u.expect("#b-log, .battle-log, Battle Log", "The Clash's result is in the log");
+      } },
+    { id: "map-route", goal: "Plan a journey on the map from where you are to Rivendell, and set out", budget: { taps: 12, seconds: 80 },
+      async run(u) {
+        await begin(u);
+        await u.tap("Menu");
+        await u.tap("Plan a road", { why: "The Menu's Journey tool" });
+        await u.tap("Pick on the map");
+        await u.type("#map-to", "Rivend");
+        await u.tap("Rivendell", { why: "The place the search found" });
+        await u.tap("Use this route", { result: true });
+        await u.tap("Set out");
+        await u.expect("Rivendell", "The journey to Rivendell is under way");
       } },
   ],
 
