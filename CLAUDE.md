@@ -18,9 +18,9 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 > current whenever work lands (and prune it — it must stay one screen).
 
 ### Current state
-- **All roadmap phases COMPLETE (incl. the full loremaster port):** P0 adversaries · P1 test harness (`npm test`, **757/757 green**, 15 specs) · P2 module split (`src/01…08` + `styles.css`) · P3 cloud-owned heroes · P4 live campaigns/party · P5 shared GM-driven encounter · P6 Loremaster screen (role-gated GM tab, peek, broadcast) · P7 security rules (**deployed + live-verified 2026-07-02**) · P8 accessibility. Plus the full UX batch (U3, U4, U5/6/7/8, U9–U15 — all shipped; "group rolls" deliberately skipped).
+- **All roadmap phases COMPLETE (incl. the full loremaster port):** P0 adversaries · P1 test harness (`npm test`, **763/763 green**, 15 specs) · P2 module split (`src/01…08` + `styles.css`) · P3 cloud-owned heroes · P4 live campaigns/party · P5 shared GM-driven encounter · P6 Loremaster screen (role-gated GM tab, peek, broadcast) · P7 security rules (**deployed + live-verified 2026-07-02**) · P8 accessibility. Plus the full UX batch (U3, U4, U5/6/7/8, U9–U15 — all shipped; "group rolls" deliberately skipped).
 - **Cloud is LIVE**: real Firebase config committed (`FIREBASE_ENABLED=true`); rules deployed; broadcast / in-campaign push / peek all verified against the real project 2026-07-02.
-- **SW cache `tor2e-v203`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
+- **SW cache `tor2e-v204`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
 - **Dice-tab QoL (2026-07-02):** quick-roll grid moved to sit directly above the 🎲 Roll button (result renders right below → tap-to-result with no hunting) + the result `scrollIntoView`s on every roll (`behavior:'auto'` on purpose — `'smooth'` never completes in some headless/older-Safari engines); roll history gets a per-row **×** delete (`deleteRollAt`, index via `history.indexOf`) and a **🗑 Clear** button (`clearRollHistory`, confirmed). +2 ux-spec checks.
 - **Dice/Oracle QoL 2 (2026-07-02, SW v101, harness 104/104):** the roll-result summary now **leads with the skill/prof name** (quick rolls pass it as `rollDice(skillLabel)`; e.g. "Valour · vs TN 15 — SUCCESS"); **Oracle History** gets per-row **×** (`deleteOracleRollAt` — direct index, newest-first) + **🗑 Clear** (`clearOracleHistory`, confirmed; device-global history). +2 ux-spec checks. *(Preview-verification note: the local `http.server` + SW combo can poison the HTTP cache so even a new SW precaches stale JS — when the preview serves old code, switch the preview port = fresh origin.)*
 
@@ -783,7 +783,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
   - **The Deeps and the Mines** (Moria, *Make Marching Tests*: *"The roll loses (1d) if the Company is in the Deeps or in the Mines of Moria regions"*). Now done: a Moria-only switch on the Journey tab (`j-deeps`), a **Where in Moria?** question when setting out on ▶ Play, and both Marching Test rolls take their dice from `marchingTravelDice(j)`. The app still tracks no other Moria regions (the book gives no list). +2 links checks, 3 revert probes red.
   - **The qualified-success Hunt modifier: the app's 0 stands.** The table again printed `+*`, with `,2`/`,4` for −2/−4. The Fellowship Phase duration table in the same book prints Brief as `+*` too, and Brief was confirmed as **+0** in round 3, so `*` is this font's lost 0. **Confirmed from the printed page by the owner, same day:** Previous Mission Modifiers +4 / **+0** / −2 / −4 and Fellowship Phase Duration Hurried +2 / Brief +0 / Extended −2, exactly as `HUNT_MOD_PREV` / `HUNT_MOD_FP` hold them.
   - **Ending a Battle: the app already matches.** Victory is the foe's Resistance at 0 (only Clash successes reduce it); flight, surrender or being incapacitated end it through *End the battle*.
-  - **Not in the book:** how many days each Moria Fellowship Phase passes (only "hours / days / weeks"), and what the Clash Setback rolls do on success or failure.
+  - **Not in the book:** how many days each Moria Fellowship Phase passes (only "hours / days / weeks") (settled by the owner the same day), and what the Clash Setback rolls do on success or failure (settled from the printed p.216, see below).
   - **Owner's ruling, same day (SW v202, harness 752/752):** a Moria Fellowship Phase passes **Hurried none · Brief 3 days · Extended 2 weeks** (`MORIA_FP_DAYS` in `moriaFP`, through `advanceDays`, so the calendar moves and wound days count down). The rest buttons say *3 days* / *2 weeks*. +1 links check, revert-probed red.
 
 - **When to use the journey rules (2026-12-08, SW v203, harness 757/757):** the owner pasted Strider Mode's *When to use the Journey rules*, which cites Core Rules p.109: *"the rules for journey resolution should be used when travelling to a specific destination across dangerous lands. If there is enough uncertainty or danger to warrant a skill test, but the journey is not worthy of the full journey rules, you can see how you fare with a TRAVEL roll. For mundane travel within safe territory, or when returning home along the same path, the fate of your journey can be resolved without any rolls."*
@@ -791,6 +791,17 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
   - **Home the way you came, without rolls, is no longer Strider-only** (`_quietHomeOk`): the passage cites the core rulebook.
   - The Fellowship Focus passage pasted the same day is already in the app (solo hides the Focus picker; confirmed 2026-08-24).
   - +5 links checks, 4 revert probes red. The UX bots' *Set out* helper answers the new question; bots clean.
+
+- **Moria p.216 — every Clash Setback row played (2026-12-08, SW v204, harness 763/763):** the owner sent a photo of Moria p.216 (*Resolve the Clash*, *Clash Success*, *Clash Setback*). The app rolled the Setback and applied only the rows that change a number.
+  - 🐞 **Row 8, Escape is blocked, never took effect.** Fleeing rolls are now Ill-favoured (`b.fleeIll`); a second Escape Blocked adds *They Are Too Many*.
+  - **The rolls the rows ask for are now made:** row 2 makes an Awareness roll, and a failure Wounds your hero. Row 3 makes a Manoeuvre roll; a failure means an Endurance Test plus *Difficult Ground*. The Rune row makes a Rally roll; a failure adds *Failing Morale*.
+  - **The 👁 row (Baneful Strike):** the Endurance Test is Ill-favoured, and so is its Injury Severity roll (`rollInjurySeverity(fav)`; `_applyInjuryFromFail(r, {sevFav})`).
+  - **Row 1, Ally in Danger:** if the next Clash roll does not save the ally, they are harmed (`_injureAllyBySeverity`, Ill-favoured).
+  - **Row 6, Cut Off:** the next Leader Focus is Ill-favoured (`b.cutOff`); in a Duel, the Clash gains nothing (`b.duelNoClash`).
+  - **Row 10:** an Archfoe appears (`setbackArchfoe`: Lesser or Greater, with Might and Resistance as the table gives). If one is already there, the next Clash loses 2 dice instead of 1 (`b.archfoeRampage`).
+  - **Also:** an unused *Harry the Archfoe* now expires.
+  - +6 links checks, 7 revert probes red; bots clean.
+  - **Caveat:** the app makes an Injury Severity roll only when an Endurance Test fails on an 👁 (a plain failure worsens the injury one step). So the Baneful Strike's Ill-favoured severity applies only when a severity roll is made. Moria p.203 (the Band Endurance Test) has not been checked against this.
 
 ### The dev workflow (every change)
 1. Edit **`src/*.js`** (JS) or **`character-tracker.html`** (markup) or `styles.css`.
@@ -977,8 +988,8 @@ npm install && npm test                     # harness must be green (npm install
 
 As of last verification:
 - **Layout (since P2, 2026-06-29)**: thin `character-tracker.html` shell (mirrored to `index.html`) loading `styles.css` + `src/vendor-qrcode.js` + `src/01-core.js`…`src/08-gm.js` in order — **classic scripts, no build step, still works over `file://`**. `firebase-config.js` (real keys, `FIREBASE_ENABLED=true`) + Firebase compat CDN scripts power the optional-but-live cloud layer (`src/07-sync.js`); the app degrades gracefully to fully-local when offline.
-- **`sw.js` `CACHE_VERSION`**: `tor2e-v203` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
-- **Test harness**: `npm test` → 15 specs / **757 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 50, polish 32, art 30, atmos 22, folio 27, links 168, story 27). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
+- **`sw.js` `CACHE_VERSION`**: `tor2e-v204` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
+- **Test harness**: `npm test` → 15 specs / **763 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 50, polish 32, art 30, atmos 22, folio 27, links 174, story 27). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
 - **Cloud (P3–P7)**: heroes mirror to `characters/{id}` (owner-only, rules-enforced); campaigns at `campaigns/{cid}` (join codes, live vitals party, presence, shared encounter, loremaster broadcast). `database.rules.json` **deployed + live-verified 2026-07-02**.
 - **Solo modes**: Strider + Moria complete (see their sections below).
 - **localStorage keys**: a **multi-character roster** (added 2026-05-31):
@@ -1833,7 +1844,7 @@ The *Moria — Through the Doors of Durin* solo campaign, built as a **self-cont
 
 ### Honest scope / deferrals
 - **Duel** is a pointer to the existing Combat/Dice tabs (3 rounds vs Archfoe), not a re-implemented combat engine.
-- Some **Clash Setback** follow-ups (AWARENESS/MANOEUVRE/RALLY rolls) are described, not auto-resolved; mechanical ones (Resistance +3, +Shadow, complications) auto-apply.
+- **Clash Setbacks** are all played (Moria p.216, 2026-12-08): the AWARENESS/MANOEUVRE/RALLY rolls are made and their failures applied.
 - **Rumours / Water Peril** tables from the Loremaster chapter are not yet in-app (low-priority flavour).
 - Moria **Fortune/Ill-Fortune** reuse the Strider tables (≈identical text + same EA ±1/+2).
 
