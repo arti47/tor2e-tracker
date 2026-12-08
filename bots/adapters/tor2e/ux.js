@@ -267,6 +267,7 @@ module.exports = {
         await u.type("#styled-modal-overlay input", "the Dwarrowdelf");
         await u.tap("Continue");
         await u.tap("Close by");
+        await u.tap("The Deeps or the Mines", { why: "Moria asks where you go; the Deeps cost a die" });
         await u.tap("Travel onward");
         await keepHope(u);
         await u.expect("stretches", "The road shows how far the Band has come");
