@@ -1917,6 +1917,13 @@ module.exports = {
       out.slimTool = document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
       document.body.classList.remove('hdr-slim'); closeTool();
       char.moriaMode = wasMoria; char.band = wasBand; saveCharacter(); render(); refreshStriderUI();
+      // A tap on a hinted label's words opens nothing (it used to click the (?) inside it).
+      const lab = document.createElement('label'); lab.dataset.hint = 'Leader Focus'; lab.textContent = '1 · Leader Focus';
+      document.getElementById('panel-play').appendChild(lab); initHintButtons();
+      let opened = 0; const oh = window.hintFor; window.hintFor = () => { opened++; };
+      try { lab.firstChild.nodeType === 3 ? lab.click() : lab.click(); } finally { window.hintFor = oh; }
+      out.labelTap = !!lab.querySelector('.hint-q') && opened === 0;
+      lab.remove();
       closeAll();
       return out;`);
     const dx4ok = k => !dx4.err && dx4[k];
@@ -1924,6 +1931,7 @@ module.exports = {
     checks.push({ ok: dx4ok('wpNoDialog'), msg: `UXD: rolling the War Party fills the fields without a "Got it" dialog` });
     checks.push({ ok: dx4ok('labels'), msg: `UXD: the Battle setup's Might, Resistance and Objective fields have names` });
     checks.push({ ok: dx4ok('titleQ'), msg: `UXD: a card title's (?) is not a button (no button inside a button)` });
+    checks.push({ ok: dx4ok('labelTap'), msg: `UXD: a tap on a hinted label's words does not open its explanation` });
     checks.push({ ok: dx4ok('slimTool'), msg: `UXD: a tool page with the header folded does not scroll sideways` });
     const dxok = k => !dx.err && dx[k], dx2ok = k => !dx2.err && dx2[k];
     checks.push({ ok: dxok('noConfirm'), msg: `UXD: a blank hero takes its culture without an "Are you sure?" (${JSON.stringify(dx).slice(0, 200)})` });

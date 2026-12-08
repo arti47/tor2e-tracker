@@ -2116,6 +2116,11 @@ function _attachHint(el, term) {
     el.parentNode.insertBefore(w, el); w.appendChild(el); w.appendChild(b);
     return;
   }
+  // A <label> with no `for` hands every tap on its words to the first control inside it — here the
+  // (?) — so a finger landing just above the buttons opened the explanation (UX bots, 2026-12-08:
+  // "Command" on the Battle screen opened Leader Focus). Point it at nothing so only the (?) itself
+  // explains; a label that names an input keeps its `for`.
+  if (el.tagName === 'LABEL' && !el.htmlFor) el.setAttribute('for', 'hint-none');
   // keep the (?) on the same line as the last word, so a narrow label never strands it alone
   const last = [...el.childNodes].reverse().find(n => n.nodeType === 3 && n.nodeValue.trim());
   if (last && last === [...el.childNodes].filter(n => !(n.nodeType === 3 && !n.nodeValue.trim())).pop()) {

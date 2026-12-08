@@ -223,6 +223,7 @@ module.exports = {
     { id: "arrive", goal: "Travel all the way to where the errand leads, whatever happens on the road", budget: { taps: 32, seconds: 160 },
       async run(u) {
         await arrive(u);
+        if (!(await u.sees("Win someone over")) && (await u.sees("More choices"))) await u.tap("More choices");
         await u.expect("Win someone over", "You have arrived, and the place offers what to do here");
       } },
     { id: "council", goal: "Arrive somewhere and try to win someone over in a council: make the first roll", budget: { taps: 38, seconds: 190 },
