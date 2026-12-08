@@ -1910,9 +1910,13 @@ module.exports = {
       const tq = [...document.querySelectorAll('.collapsible .hq-title')];
       out.titleQ = tq.length > 0 && tq.every(q => q.tagName !== 'BUTTON' && q.tabIndex === -1 && q.getAttribute('aria-hidden') === 'true');
       // A tool page with the header folded: the Back bar must not run past the phone's edge.
-      openTool('council'); document.body.classList.add('hdr-slim');
+      const wasMoria = char.moriaMode, wasBand = JSON.parse(JSON.stringify(char.band || {}));
+      char.moriaMode = true; char.band = char.band || {}; char.band.allies = Array.from({ length: 6 }, (_, i) => ({ id: 'a' + i, name: 'Dwarf ' + i, injury: '', fatigue: '', hardened: false, outOfAction: false }));
+      saveCharacter(); render(); refreshStriderUI();
+      openTool('battle'); document.body.classList.add('hdr-slim');
       out.slimTool = document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
       document.body.classList.remove('hdr-slim'); closeTool();
+      char.moriaMode = wasMoria; char.band = wasBand; saveCharacter(); render(); refreshStriderUI();
       closeAll();
       return out;`);
     const dx4ok = k => !dx4.err && dx4[k];
