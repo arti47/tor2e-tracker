@@ -374,7 +374,8 @@ async function toggleStriderMode() {
     : `<strong>Disable Strider Mode?</strong><br><br>Revert to standard play. Target Numbers go back to 20 − Rating and the PE budget to 10. What Strider Mode added is taken away again — the <strong>Strider</strong> feature, the Fellowship Rating it raised and the XP scheme it chose. Everything your hero <strong>earned</strong> stays: points, ranks, gear, wounds, Shadow. The Oracle tool, Skirmish stance and Eye of Mordor hide (your Eye count is kept for next time).`;
   if (!await confirmStyled(msg, turningOn ? '🗡️ Strider Mode' : 'Disable Strider Mode', {yes: turningOn ? 'Play solo (Strider Mode)' : 'Turn Strider Mode off', no: 'Cancel'})) return;
   setStriderMode(turningOn);
-  alert(turningOn ? '🗡️ Strider Mode is on. The Oracle is under Menu → Tools, and the Eye of Mordor is in the top corner.' : 'Strider Mode disabled. Standard rules restored.');
+  // A note, not a "Got it" dialog: it landed a moment late, on the button the player reached for next.
+  showToast(turningOn ? 'Strider Mode is on. The Oracle is under Menu → Tools, and the Eye of Mordor is in the top corner.' : 'Strider Mode is off. Standard rules restored.');
 }
 const STRIDER_FEATURE = 'Strider — Inspired on all Skill rolls while journeying';
 /** Switch Strider Mode on or off for the active hero — a CLEAN switch, so one hero can go from a
@@ -477,9 +478,9 @@ async function toggleMoriaMode() {
   saveCharacter();
   render();
   refreshStriderUI();
-  alert(turningOn
-    ? '⛏️ Moria Solo Mode enabled. +5 max Hope, Balin as Patron, Moria journeys active.'
-    : 'Moria Solo Mode disabled. Band Hope bonus removed.');
+  showToast(turningOn
+    ? 'The Moria campaign is on: +5 max Hope, Balin is your Patron. Gather your Band on ▶ Play.'
+    : 'The Moria campaign is off. The Band\'s Hope bonus is removed.');
 }
 
 // Moria-Madness: a Dwarf-hero in Moria may follow the Moria-Madness Shadow Path instead of
@@ -949,7 +950,10 @@ function offerMilestone(name, moriaName) {
   if (due.some(x => x.name === m.name)) return;
   due.push({ name: m.name, sp: m.sp, ap: m.ap });
   saveCharacter();
-  if (typeof showToast === 'function') showToast(`Milestone reached: ${m.name}. Claim it on ▶ Play.`);
+  // On ▶ Play the milestone banner already says it; the note is for a player who is elsewhere.
+  const onPlay = (() => { const p = document.getElementById('panel-play'); return !!(p && p.classList.contains('active')); })();
+  if (onPlay) { if (typeof renderPlay === 'function') renderPlay(); }
+  else if (typeof showToast === 'function') showToast(`Milestone reached: ${m.name}. Claim it on ▶ Play.`);
 }
 function claimMilestone(i) {
   const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
@@ -1280,11 +1284,15 @@ function calcStartingEyeAwareness() {
   return ea;
 }
 
-function resetEyeAwarenessToStarting() {
+/** Reset the Eye to its starting value. `quiet` when a larger step does it on the way (a Fellowship
+    Phase): the number is on the Eye in the corner, and a "Got it" note on top of the phase's own
+    recap was a dead end (UX bots, 2026-12-08). */
+function resetEyeAwarenessToStarting(quiet) {
   const ea = calcStartingEyeAwareness();
   char.eyeAwareness = ea;
   saveCharacter();
   render();
+  if (quiet) return ea;
   alert(`Eye Awareness reset to starting value: ${ea}.\n\n` + (
     (char.culture && char.culture.startsWith('Dwarves')) ? '+1 culture (Dwarves), ' :
     (char.culture && (char.culture.startsWith('Rangers of the North') || char.culture.startsWith('Elves'))) ? '+2 culture, ' : '+0 culture, '

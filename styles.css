@@ -1676,7 +1676,10 @@ input[type="radio"]:checked::after { content: ''; position: absolute; inset: 3px
   body.hdr-slim .header-row { flex: 0 0 auto; min-height: 34px; gap: 4px; }
   /* The Menu stays in the folded header: a player who had scrolled down could not find it at all
      (UX bots, 2026-12-08 — the Battle task stalled on "Couldn't find Menu"). */
-  body.hdr-slim .header-row .menu-btn { width: 36px; height: 36px; min-width: 36px; padding: 0; flex: 0 0 36px; }
+  /* …and it stays where it was, at the right edge: when it jumped left as the header folded, a tap
+     made during the fold landed on the hero's name instead. */
+  body.hdr-slim .header { padding-right: 64px; }
+  body.hdr-slim .header-row .menu-btn { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; min-width: 40px; padding: 0; }
   body.hdr-slim .header .hn-text, body.hdr-slim .header .hn-chev,
   body.hdr-slim #campaign-pill, body.hdr-slim #retired-pill { display: none !important; }
   body.hdr-slim .header .monogram { width: 28px; height: 28px; flex-basis: 28px; }
@@ -3343,6 +3346,7 @@ body.day .sboard { background: radial-gradient(ellipse 120% 80% at 50% 0%, #5a54
 .hp-vit span { display: flex; flex-direction: column; font-size: var(--fs-sm); color: var(--text-muted); }
 .hp-vit strong { font-family: var(--font-display, serif); font-size: var(--fs-xl, 1.5rem); color: var(--ink); line-height: 1; }
 .hp-vit .e strong { color: var(--red); } .hp-vit .h strong { color: var(--gold); }
+body.night .hp-vit .e strong { color: var(--red-light); }   /* red on the night page was under 4.5:1 (UX bots) */
 .hp-vit small { font-variant: small-caps; letter-spacing: .05em; color: var(--label, var(--text-muted)); }
 .hp-you .sh-edit { align-self: start; min-height: 40px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 4px; }
 .hp-you .sh-edit .ic { width: 18px; height: 18px; }
@@ -3461,12 +3465,18 @@ body.night .campaign-box > summary span { color: var(--gold); }
 .ms-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--gold); border-radius: var(--r-md); background: var(--gold-paler); }
 .ms-row > .ic { width: 22px; height: 22px; color: var(--gold); flex: 0 0 auto; }
 .ms-row > span { flex: 1 1 auto; line-height: 1.35; }
+/* The Fortune banner's two answers sit under the words, side by side, inside the phone's width. */
+.fortune-banner { border: 1px dashed var(--gold); border-radius: var(--r-md); background: var(--gold-paler); padding-bottom: var(--sp-2); }
+.fortune-banner .ms-row { border: 0; background: none; }
+.fortune-banner .fb-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: 0 var(--sp-3); }
+.fortune-banner .fb-acts .btn { min-width: 0; white-space: normal; }
 .ms-row small { display: block; color: var(--text-muted); }
 .ms-row .ms-claim { flex: 0 0 auto; min-height: 44px; padding: 0 var(--sp-4); }
 /* The roll moment sits over the scene picture and leaves the choices free to tap. */
 .roll-moment { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
   align-items: flex-start; padding-top: calc(var(--safe-top, 0px) + 72px); }
-.roll-moment .rm-card { pointer-events: auto; cursor: pointer; background: rgba(8, 10, 15, .9); border: 1px solid rgba(243, 212, 138, .35);
+/* A tap goes through to the story: the card leaves on its own, and it covered the beat a reader taps next (UX bots, 2026-12-08). */
+.roll-moment .rm-card { pointer-events: none; background: rgba(8, 10, 15, .9); border: 1px solid rgba(243, 212, 138, .35);
   border-radius: 16px; padding: 18px 22px; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .roll-moment .rm-dice { margin-bottom: 10px; }
 .roll-moment .rm-word { font-size: 32px; }

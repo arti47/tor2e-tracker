@@ -832,7 +832,7 @@ async function fpComplete() {
   // phase" — which is what completing a Fellowship Phase begins. Was never implemented.
   try {
     if (typeof isSolo === 'function' && isSolo() && typeof resetEyeAwarenessToStarting === 'function') {
-      resetEyeAwarenessToStarting();
+      resetEyeAwarenessToStarting(true);
     }
   } catch (e) {}
   if (fpState.selectedUndertakings.length === 0) {
@@ -1685,7 +1685,7 @@ function showRollMoment(h) {
       <div class="rm-dice">${feat}${dice}</div>
       <div class="rm-word">${word}</div>
       <div class="rm-sub">${escapeHtml(String(h.label || '').replace(/\s*·.*$/, ''))} · ${escapeHtml(score)}</div>
-      <div class="rm-tap">Tap to close</div></div>`;
+</div>`;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   document.body.classList.add('moment-open');
   el.dataset.botShown = '1';
@@ -2673,7 +2673,7 @@ async function moriaFP(duration) {
   // RAW: Eye Awareness resets to its starting value at the beginning of each Adventuring phase.
   // The core wizard got this in run 1; the Moria phases did not.
   try {
-    if (typeof resetEyeAwarenessToStarting === 'function') { resetEyeAwarenessToStarting(); lines.push('Eye Awareness reset'); }
+    if (typeof resetEyeAwarenessToStarting === 'function') { resetEyeAwarenessToStarting(true); lines.push('Eye Awareness reset'); }
   } catch (e) {}
   // The phase is spent in safety at Balin's camp: all the hero's Fatigue lifts.
   try {
@@ -5129,9 +5129,9 @@ function playFortuneBanner() {
   const k = char.saga && char.saga.fortuneOffer; if (!k || char.retired) return '';
   const ill = k === 'eye';
   return `<div class="ms-banner fortune-banner" role="note"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#${ill ? 'i-eye' : 'i-star'}"/></svg>` +
-    `<span><strong>${ill ? 'An Eye on that roll.' : 'A Gandalf Rune on that roll.'}</strong> <small>${ill ? 'The Enemy\'s luck turns: roll for a complication?' : 'Fortune favours you: roll for a turn of luck?'} Optional — for the rolls that matter.</small></span>` +
-    `<button type="button" class="btn btn-secondary ms-claim" onclick="playFortune(true)">${ill ? 'Roll Ill-Fortune' : 'Roll Fortune'}</button>` +
-    `<button type="button" class="btn btn-quiet ms-claim" onclick="playFortune(false)">Not this time</button></div></div>`;
+    `<span><strong>${ill ? 'An Eye on that roll.' : 'A Gandalf Rune on that roll.'}</strong> <small>${ill ? 'The Enemy\'s luck turns: roll for a complication?' : 'Fortune favours you: roll for a turn of luck?'} Optional — for the rolls that matter.</small></span></div>` +
+    `<div class="fb-acts"><button type="button" class="btn btn-secondary" onclick="playFortune(true)">${ill ? 'Roll Ill-Fortune' : 'Roll Fortune'}</button>` +
+    `<button type="button" class="btn btn-quiet" onclick="playFortune(false)">Not this time</button></div></div>`;
 }
 function playFortune(roll) {
   const k = char.saga && char.saga.fortuneOffer; if (!k) return renderPlay();

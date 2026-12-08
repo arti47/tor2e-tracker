@@ -1079,7 +1079,11 @@ async function _applyWoundFromFail() {
   }
   saveCharacter();
   render();
-  alert(`Wound Severity:\n\n${r.label}\n${r.detail}${extra}`);
+  // Every caller tells the wound in its own result line (a fight, a journey event, a hand-out), so on
+  // ▶ Play or at a table a second, "Got it"-only dialog just stood in the way (UX bots, 2026-12-08).
+  const onPlay = (() => { const p = document.getElementById('panel-play'); return !!(p && p.classList.contains('active')); })();
+  if (!onPlay && !(typeof tableActive === 'function' && tableActive()))
+    alertStyled(`<strong>${escapeHtml(r.label)}</strong><br>${escapeHtml(r.detail)}${escapeHtml(extra).replace(/\n/g, '<br>')}`, 'Wounded');
   return r;
 }
 async function rollProtection() {
@@ -1266,6 +1270,14 @@ async function _encRoundFellPrompt(round) {
   // An ability that names "round 1" on a foe who joined later has already missed its moment —
   // say so, rather than quoting a trigger that has silently not fired.
   const late = round > 1 && due.some(f => /\bround 1\b/i.test(String(f.fell)));
+  // On ▶ Play it is told in the story (a dialog over the battle board covered the foe you tap).
+  const pp = document.getElementById('panel-play');
+  if (pp && pp.classList.contains('active') && typeof playSay === 'function') {
+    playSay(`<strong>Round ${round}: fell abilities in play.</strong> ` + due.map(f => `${escapeHtml(f.name)} — ${escapeHtml(f.fell)}`).join(' · ') +
+      ' <em>The app does not apply them for you.</em>', 'aside');
+    if (typeof renderPlay === 'function') renderPlay();
+    return;
+  }
   await alertStyled(
     `<strong>Round ${round}</strong> — these fell abilities are in play. The app does not apply them for you:` +
     due.map(f => `<br><br><strong>${escapeHtml(f.name)}</strong><br>⚜ ${escapeHtml(f.fell)}`).join('') +

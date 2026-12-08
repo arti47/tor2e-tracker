@@ -1858,6 +1858,43 @@ module.exports = {
       // Labels a screen reader needs.
       out.labels = document.getElementById('pick-list').getAttribute('aria-labelledby') === 'pick-title' && !!document.querySelector('label[for=j-hardTerrainHexes]');
       return out;`);
+    // Round 2 of the deep flows: the Fortune banner fits the phone; the Menu holds its place as the
+    // header folds; no "Got it" dialog on the paths the personas walked.
+    const dx3 = await safe(reset + `
+      const out = {}; const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      document.querySelector('.tab[data-tab=play]').click(); renderPlay();
+      sagaState().fortuneOffer = 'eye'; renderPlay();
+      const W = document.documentElement.clientWidth;
+      const bs = [...document.querySelectorAll('#play-body .fortune-banner button')];
+      out.fits = bs.length === 2 && bs.every(b => b.getBoundingClientRect().right <= W + 1) && document.documentElement.scrollWidth <= W + 1;
+      playFortune(false);
+      const at = slim => { document.body.classList.toggle('hdr-slim', slim); const r = document.querySelector('[data-bot=menu-open]').getBoundingClientRect(); return Math.round(r.x + r.width / 2); };
+      const a = at(false), b = at(true); document.body.classList.remove('hdr-slim');
+      const hit = el => !!(el && el.closest('[data-bot=menu-open]'));
+      document.body.classList.add('hdr-slim'); const r1 = document.querySelector('[data-bot=menu-open]').getBoundingClientRect();
+      const hs = hit(document.elementFromPoint(r1.x + r1.width / 2, r1.y + r1.height / 2)); document.body.classList.remove('hdr-slim');
+      out.menuStays = Math.abs(a - b) <= 2 && hs;
+      let dialogs = 0; const oa = window.alertStyled, ol = window.alert; window.alertStyled = () => { dialogs++; }; window.alert = () => { dialogs++; };
+      try {
+        resetEyeAwarenessToStarting(true);
+        await _applyWoundFromFail();
+        mendWound(); char.endCur = char.endMax; char.dying = false; saveCharacter();
+        char.encounter = { active: true, round: 1, foes: [{ id: 'f1', name: 'Wight', endMax: 9, endCur: 9, fell: 'At the start of each round it chills you.', attacks: [] }], weaponIdx: 0, adv: {} };
+        await _encRoundFellPrompt(1);
+        char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} };
+      } finally { window.alertStyled = oa; window.alert = ol; }
+      out.noDialogs = dialogs === 0;
+      const toasts0 = document.querySelectorAll('.toast').length;
+      char.experienceMode = 'milestone'; char.milestonesDue = [];
+      offerMilestone('Complete a meaningful journey', 'Reach a location');
+      out.noToastOnPlay = (char.milestonesDue || []).length === 1 && document.querySelectorAll('.toast').length === toasts0;
+      char.milestonesDue = []; saveCharacter(); closeAll();
+      return out;`);
+    const dx3ok = k => !dx3.err && dx3[k];
+    checks.push({ ok: dx3ok('fits'), msg: `UXD: the Fortune banner's two answers fit the phone (${JSON.stringify(dx3).slice(0, 200)})` });
+    checks.push({ ok: dx3ok('menuStays'), msg: `UXD: the Menu button keeps its place as the header folds, and takes the tap` });
+    checks.push({ ok: dx3ok('noDialogs'), msg: `UXD: on Play, the Eye reset, a wound and a fell ability open no "Got it" dialog` });
+    checks.push({ ok: dx3ok('noToastOnPlay'), msg: `UXD: a milestone on Play is the banner, not a note as well` });
     const dxok = k => !dx.err && dx[k], dx2ok = k => !dx2.err && dx2[k];
     checks.push({ ok: dxok('noConfirm'), msg: `UXD: a blank hero takes its culture without an "Are you sure?" (${JSON.stringify(dx).slice(0, 200)})` });
     checks.push({ ok: dx2ok('chosen'), msg: `UXD: a chosen Fellowship undertaking says "Chosen" (${JSON.stringify(dx2).slice(0, 200)})` });
