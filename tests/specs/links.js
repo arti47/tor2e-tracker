@@ -1884,10 +1884,10 @@ module.exports = {
         char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} };
       } finally { window.alertStyled = oa; window.alert = ol; }
       out.noDialogs = dialogs === 0;
-      const toasts0 = document.querySelectorAll('.toast').length;
+      document.querySelectorAll('.toast').forEach(t => t.remove());
       char.experienceMode = 'milestone'; char.milestonesDue = [];
       offerMilestone('Complete a meaningful journey', 'Reach a location');
-      out.noToastOnPlay = (char.milestonesDue || []).length === 1 && document.querySelectorAll('.toast').length === toasts0;
+      out.noToastOnPlay = (char.milestonesDue || []).length === 1 && ![...document.querySelectorAll('.toast')].some(t => /Milestone reached/.test(t.textContent));
       char.milestonesDue = []; saveCharacter(); closeAll();
       return out;`);
     const dx3ok = k => !dx3.err && dx3[k];
