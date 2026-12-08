@@ -1980,6 +1980,29 @@ module.exports = {
     checks.push({ ok: !dp.err && dp.asked && dp.deeps && dp.play && dp.tab && dp.play[0] === dp.tab[0] - 1,
       msg: `Moria on ▶ Play: setting out asks where in Moria, and travelling in the Mines loses 1 die` });
 
+    // Owner's ruling 2026-12-08: a Moria Fellowship Phase passes time — Hurried none, Brief 3 days,
+    // Extended 2 weeks — through advanceDays, so the calendar moves with it.
+    const mfd = await safe(`
+      const was = char.moriaMode, oA = window.alertStyled, oM = window.showModal;
+      window.alertStyled = async () => {}; window.showModal = async () => 0;
+      const out = {};
+      try {
+        char.moriaMode = true; char.shadow = 0;
+        for (const d of ['hurried', 'brief', 'extended']) {
+          char.moriaFpRest = '';
+          const before = parseInt(char.dayCount) || 1, cBefore = journal.clock ? ((parseInt(journal.clock.year) * 12 + SHIRE_MONTHS.indexOf(journal.clock.month)) * 30 + parseInt(journal.clock.day)) : null;
+          await moriaFP(d);
+          out[d] = (parseInt(char.dayCount) || 1) - before;
+          if (d === 'extended' && cBefore !== null) out.clock = ((parseInt(journal.clock.year) * 12 + SHIRE_MONTHS.indexOf(journal.clock.month)) * 30 + parseInt(journal.clock.day)) - cBefore;
+        }
+      } finally {
+        window.alertStyled = oA; window.showModal = oM;
+        char.moriaFpRest = ''; char.moriaMode = was; saveCharacter(); render();
+      }
+      return out;`);
+    checks.push({ ok: !mfd.err && mfd.hurried === 0 && mfd.brief === 3 && mfd.extended === 14 && mfd.clock === 14,
+      msg: `Moria: a Fellowship Phase passes time — Hurried 0, Brief 3 days, Extended 2 weeks (${JSON.stringify(mfd)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

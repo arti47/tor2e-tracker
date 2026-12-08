@@ -2623,6 +2623,9 @@ function renderBattleLog() {
 
 /* ================= MORIA FELLOWSHIP PHASE ================= */
 // Duration-based recovery (Moria solo rules p.223). No Yule in Moria.
+/** How long each Moria Fellowship Phase lasts. The book says only hours / days / weeks
+    (Moria, Setting the Duration); these day counts are the owner's ruling (2026-12-08). */
+const MORIA_FP_DAYS = { hurried: 0, brief: 3, extended: 14 };
 async function moriaFP(duration) {
   if (!isMoria()) return;
   // One rest per Fellowship Phase: pressing Extended twice used to heal and shed Shadow twice.
@@ -2630,6 +2633,12 @@ async function moriaFP(duration) {
     return alertStyled(`You have already taken this phase's rest (<strong>${escapeHtml(char.moriaFpRest)}</strong>). Spend the time on undertakings, then tap <strong>Finish the phase</strong>; the next rest comes after the next mission.`, 'Fellowship Phase');
   }
   const lines = [];
+  // The rest takes time: the calendar moves and wound days count down (advanceDays only, GOTCHA 60).
+  const fpDays = MORIA_FP_DAYS[duration] || 0;
+  if (fpDays > 0) {
+    advanceDays(fpDays);
+    lines.push(fpDays === 14 ? 'Two weeks pass' : `${fpDays} days pass`);
+  }
   char.eyesInDark = false;   // back at the Safe Haven: the expedition is over
   // Hope
   if (duration === 'extended') { char.hopeCur = char.hopeMax; lines.push('Hope fully restored'); }
