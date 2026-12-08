@@ -2100,12 +2100,14 @@ function _attachHint(el, term) {
     const term$ = document.createElement('span'); term$.className = 'title-term';
     [...el.childNodes].forEach(n => { if (!(n.classList && n.classList.contains('card-status'))) term$.appendChild(n); });
     el.insertBefore(term$, el.querySelector(':scope > .card-status'));
-    b.classList.add('hq-title');
-    // A card title is itself a button (it folds the card), and a button may not hold a button: the
-    // (?) inside it leaves the tab order and the reading order. The title still explains itself —
-    // the ? key and a long press on it read its data-hint (UX bots / axe nested-interactive).
-    b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
-    term$.appendChild(b);
+    // A card title is itself a button (it folds the card), and a button may not hold a button — not
+    // even one out of the tab order (axe nested-interactive). So here the (?) is a plain span over the
+    // words: a tap on the words still explains them, and the focused title answers the ? key and a
+    // long press through its own data-hint.
+    const sq = document.createElement('span');
+    sq.className = 'hint-q hq-title'; sq.textContent = '?'; sq.setAttribute('aria-hidden', 'true');
+    sq.onclick = b.onclick;
+    term$.appendChild(sq);
     return;
   }
   // a button cannot hold a button: set the (?) beside it, on the same line

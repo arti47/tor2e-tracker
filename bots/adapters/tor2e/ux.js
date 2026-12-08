@@ -72,7 +72,9 @@ async function cardStarting(u, prefix) {
 // Walk the road to the end and arrive, meeting whatever the road throws up on the way.
 async function travelToArrival(u) {
   for (let i = 0; i < 30; i++) {
-    if ((await u.sees("Win someone over")) || (await u.sees("A long, hard task"))) return;
+    // Arrived: the place offers a council or a long task (a noteworthy encounter on the road also
+    // mentions "a long, hard task" in its card's words, so the check reads the choice itself).
+    if (await u.eval(() => !!document.querySelector('#play-body [data-bot-act="playCouncil"]'))) return;
     if (await keepHope(u)) continue;
     // A noteworthy encounter: its ways sit on the story's cards (the last one under "More choices").
     if (await u.sees("Fight it out")) { if (await u.sees("It passes")) await u.tap("It passes", { why: "Let the encounter pass" }); else await u.tap("More choices"); continue; }

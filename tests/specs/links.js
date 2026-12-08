@@ -1908,14 +1908,19 @@ module.exports = {
       out.wpNoDialog = dlg === 0 && !!document.getElementById('b-might').value;
       out.labels = ['b-might', 'b-resistance', 'b-objective'].every(id => !!document.querySelector('label[for=' + id + ']'));
       const tq = [...document.querySelectorAll('.collapsible .hq-title')];
-      out.titleQ = tq.length > 0 && tq.every(q => q.tabIndex === -1 && q.getAttribute('aria-hidden') === 'true');
+      out.titleQ = tq.length > 0 && tq.every(q => q.tagName !== 'BUTTON' && q.tabIndex === -1 && q.getAttribute('aria-hidden') === 'true');
+      // A tool page with the header folded: the Back bar must not run past the phone's edge.
+      openTool('council'); document.body.classList.add('hdr-slim');
+      out.slimTool = document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;
+      document.body.classList.remove('hdr-slim'); closeTool();
       closeAll();
       return out;`);
     const dx4ok = k => !dx4.err && dx4[k];
     checks.push({ ok: dx4ok('flags'), msg: `UXD: the Battle banners' flags stay 40px wide (the board's .bb-foe class no longer widens the foe's flag) (${JSON.stringify(dx4).slice(0, 200)})` });
     checks.push({ ok: dx4ok('wpNoDialog'), msg: `UXD: rolling the War Party fills the fields without a "Got it" dialog` });
     checks.push({ ok: dx4ok('labels'), msg: `UXD: the Battle setup's Might, Resistance and Objective fields have names` });
-    checks.push({ ok: dx4ok('titleQ'), msg: `UXD: a card title's (?) is out of the tab order (no button inside a button)` });
+    checks.push({ ok: dx4ok('titleQ'), msg: `UXD: a card title's (?) is not a button (no button inside a button)` });
+    checks.push({ ok: dx4ok('slimTool'), msg: `UXD: a tool page with the header folded does not scroll sideways` });
     const dxok = k => !dx.err && dx[k], dx2ok = k => !dx2.err && dx2[k];
     checks.push({ ok: dxok('noConfirm'), msg: `UXD: a blank hero takes its culture without an "Are you sure?" (${JSON.stringify(dx).slice(0, 200)})` });
     checks.push({ ok: dx2ok('chosen'), msg: `UXD: a chosen Fellowship undertaking says "Chosen" (${JSON.stringify(dx2).slice(0, 200)})` });

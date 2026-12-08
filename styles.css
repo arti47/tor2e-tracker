@@ -1679,6 +1679,8 @@ input[type="radio"]:checked::after { content: ''; position: absolute; inset: 3px
   /* …and it stays where it was, at the right edge: when it jumped left as the header folded, a tap
      made during the fold landed on the hero's name instead. */
   body.hdr-slim .header { padding-right: 64px; }
+  /* A tool's Back bar does not fit on the folded line: it ran past the right edge, under the ☰. Scroll up (or tap the header) and it is back. */
+  body.hdr-slim #tool-bar { display: none !important; }
   body.hdr-slim .header-row .menu-btn { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; min-width: 40px; padding: 0; }
   body.hdr-slim .header .hn-text, body.hdr-slim .header .hn-chev,
   body.hdr-slim #campaign-pill, body.hdr-slim #retired-pill { display: none !important; }
