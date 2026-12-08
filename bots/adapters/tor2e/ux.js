@@ -40,6 +40,7 @@ async function setOut(u, where = "Bree") {
     { see: "Set out on the road", do: () => u.tap("Set out on the road") },
     { see: "Continue", do: async () => { await u.type("#styled-modal-overlay input", where); await u.tap("Continue"); } },
     { see: "Close by", do: () => u.tap("Close by") },
+    { see: "Dangerous lands — the full journey", do: () => u.tap("Dangerous lands — the full journey", { why: "Only dangerous lands need the full journey rules" }) },
   ], () => u.sees("Travel onward"));
 }
 
