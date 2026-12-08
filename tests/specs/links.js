@@ -1767,6 +1767,54 @@ module.exports = {
     checks.push({ ok: p6ok('l14'), msg: `P6 L14: a Fellowship Phase undertaking is a checkbox a keyboard can reach` });
     checks.push({ ok: p6ok('l15'), msg: `P6 L15: arrived, the foe suggester reads the land at the end of the road` });
 
+    // Rulebook answers, round 5. Core Rules, Perilous Areas: the Company "stops in the Perilous area
+    // as soon as it enters it", and must "face a number of Events equal to its Peril rating" before
+    // it can leave. Moria, chamber Condition "Held by foes": "Draw your weapons and prepare to fight!"
+    const r5 = await safe(reset + `
+      const out = {}; const C = (label, fn, hint) => ({ label, fn, hint });
+      const oa = window.alert; window.alert = () => {};
+      try {
+        // Q3: a mapped road that crosses Carn Dûm (Peril 3) on its third hex.
+        const t = HexMap.terr(11, 50); out.area = t.area; out.v = t.peril;
+        char.journey = { active: true, origin: 'A', destination: 'B', totalHexes: 4, currentHex: 0, hardTerrainHexes: 0,
+          season: 'Summer', region: 'Wild', roles: {}, travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null,
+          perilRating: 0, perilEventsRemaining: 0, route: [[26,42],[26,41],[26,42],[11,50],[26,41]], routeLands: ['b','b','b','d','b'] };
+        _armRoutePerils(char.journey); saveCharacter();
+        const j = char.journey;
+        out.notUpFront = j.perilEventsRemaining === 0;
+        applyMarchingTestResult(true, 3, 'test', true);
+        out.stopped = j.currentHex === 3;
+        out.armed = j.perilEventsRemaining === t.peril && j.inPeril === t.area;
+        j.nextEventHex = null;
+        const fns = () => _playRoadChoices(C, false).map(c => c.fn);
+        out.blocked = !fns().includes('playTravel()') && fns().includes('playPeril()');
+        for (let i = 0; i < t.peril; i++) resolveJourneyEvent(true);
+        j.pendingEventRoll = null; j.pendingScene = null; j.pendingChamber = null; j.nextEventHex = null;
+        out.free = !j.inPeril && j.perilEventsRemaining === 0 && fns().includes('playTravel()');
+        applyMarchingTestResult(true, 3, 'test', true);
+        out.onward = j.currentHex === 4 && !j.inPeril;
+        char.journey = { active: false };
+        // Q2: a chamber held by foes is a fight first, and its own challenge after.
+        const ch = _newChamber({ appr: 'Austere', type: 'Great Hall', cond: 'Held by foes', chal: 'Lore' }, 'X');
+        out.band = !!ch.band && ch.skill === 'Lore' && !ch.met && /fight/.test(chamberLine(ch));
+        char.journey = { active: true, totalHexes: 4, currentHex: 1, events: [], nextEventHex: null, pendingChamber: ch };
+        out.fightFirst = _playRoadChamberChoices(C).map(c => c.fn).includes('playChamberFight()') && !_playRoadChamberChoices(C).map(c => c.fn).includes('playChamberChallenge()');
+        const od = window._doInlineRoll; window._doInlineRoll = () => ({ outcome: 'SUCCESS', total: 20, icons: 0, featLabel: '8', featSpecial: null });
+        try { await playChamberSlip(); } finally { window._doInlineRoll = od; }
+        const after = (_playRoadChamberChoices(C) || []).map(c => c.fn);
+        out.thenSkill = !ch.met && after.includes('playChamberChallenge()') && !after.includes('playChamberFight()');
+        const ch2 = _newChamber({ appr: 'Austere', type: 'Stairs', cond: 'Held by foes', chal: 'None' }, 'X');
+        out.noneHeld = !!ch2.band && !ch2.met;
+        char.journey = { active: false }; saveCharacter();
+      } finally { window.alert = oa; }
+      return out;`);
+    const r5ok = k => !r5.err && r5[k];
+    checks.push({ ok: r5ok('notUpFront') && r5ok('stopped') && r5ok('armed'), msg: `R5 Q3: a mapped road stops where it enters a perilous area and arms its Peril there (${JSON.stringify(r5).slice(0, 240)})` });
+    checks.push({ ok: r5ok('blocked'), msg: `R5 Q3: inside a perilous area, Play offers its events and no "Travel onward"` });
+    checks.push({ ok: r5ok('free') && r5ok('onward'), msg: `R5 Q3: once its events are faced, the road goes on` });
+    checks.push({ ok: r5ok('band') && r5ok('noneHeld'), msg: `R5 Q2: a chamber "Held by foes" brings an Orc-band, whatever its challenge` });
+    checks.push({ ok: r5ok('fightFirst') && r5ok('thenSkill'), msg: `R5 Q2: the foes come first; the chamber's own test after them` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

@@ -197,7 +197,7 @@ function _mapSummary() {
     <div class="map-sum-nums"><span><b>${R.hexes}</b> hexes</span><span><b>${R.hard}</b> rough</span><span>about <b>${days}</b> days on foot · <b>${mounted}</b> mounted</span></div>
     <div class="map-sum-lands">${landLine}</div>
     ${R.destPeril ? `<p class="map-warn">Your destination is perilous: <strong>${escapeHtml(R.destArea)}</strong>, Peril ${R.destPeril} — ${R.destPeril} extra event${R.destPeril > 1 ? 's' : ''} when you get there.</p>` : ''}
-    ${passing.length ? `<p class="map-warn soft">The road passes through ${passing.map(p => `<strong>${escapeHtml(p.area)}</strong> (Peril ${p.v})`).join(', ')}. Go by way of somewhere else to avoid ${passing.length > 1 ? 'them' : 'it'}.</p>` : ''}`;
+    ${passing.length ? `<p class="map-warn soft">The road passes through ${passing.map(p => `<strong>${escapeHtml(p.area)}</strong> (Peril ${p.v})`).join(', ')}. You stop on entering ${passing.length > 1 ? 'each' : 'it'}, and face as many events as its Peril before you go on. Go by way of somewhere else to avoid ${passing.length > 1 ? 'them' : 'it'}.</p>` : ''}`;
 }
 
 /* drawing: one SVG, the map as an <image>, everything else in the image's own pixels */
@@ -390,6 +390,21 @@ function useMapRoute() {
   renderMapRouteNote();
   if (typeof tableJourneyFromMap === 'function') tableJourneyFromMap();   // the table journey's form, when the Loremaster picked
   if (R.destPeril) { const d = document.querySelector('#journey-setup-card .j-more'); if (d) d.open = true; }
+}
+/** The perilous areas a mapped road enters, in order: { area, v, at, faced }, where `at` is the hex
+    the Company first steps into it (the departure is hex 0). Core Rules, Perilous Areas: "The
+    travelling Company stops in the Perilous area as soon as it enters it", and "before the
+    Player-heroes can leave the area, they must face a number of Events equal to its Peril rating".
+    An area you set out from is not entered. */
+function routePerilsFor(path) {
+  if (!Array.isArray(path) || path.length < 2 || typeof HexMap === 'undefined') return [];
+  const out = [], seen = new Set();
+  const t0 = HexMap.terr(path[0][0], path[0][1]); if (t0.peril) seen.add(t0.area);
+  path.slice(1).forEach(([r, c], i) => {
+    const t = HexMap.terr(r, c);
+    if (t.peril && !seen.has(t.area)) { seen.add(t.area); out.push({ area: t.area, v: t.peril, at: i + 1, faced: false }); }
+  });
+  return out;
 }
 /** A route is only kept while the setup still describes it — change the hexes and it is dropped. */
 function takePendingRoute(total) {

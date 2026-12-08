@@ -1776,6 +1776,7 @@ async function startJourney() {
     perilEventsRemaining: Math.max(0, parseInt(document.getElementById('j-perilRating').value) || 0),
     ...(typeof takePendingRoute === 'function' ? takePendingRoute(total) : {})
   };
+  _armRoutePerils(char.journey);
   // ▶ Play follows a journey begun here: out from the haven it is the road there; from the
   // place you went to, it is the road home. (It used to stay "at your home" during the march.)
   if (char.saga && char.saga.started && !char.saga.ended) {
@@ -1881,7 +1882,7 @@ function renderJourneyEventRoll() {
     row.style.display = 'block';
     row.innerHTML = `<div style="font-size:var(--fs-xs);font-weight:600;color:var(--red-dark);margin-bottom:4px">▶ Beyond it: the ${escapeHtml(String(chm.type).toLowerCase())}</div>` +
       `<p class="hint" style="text-align:left;margin:0 0 6px;font-size:var(--fs-xs)">${escapeHtml(chamberLine(chm))}</p>` +
-      (chm.band ? `<button class="btn" onclick="playChamberFight()">Fight the orc-band</button> <button class="btn btn-secondary" onclick="playChamberSlip();renderJourney()">Try to slip past</button>`
+      (_chamberBandOpen(chm) ? `<button class="btn" onclick="playChamberFight()">Fight the orc-band</button> <button class="btn btn-secondary" onclick="playChamberSlip();renderJourney()">Try to slip past</button>`
                 : `<button class="btn" onclick="playChamberChallenge();renderJourney()">Meet it: roll ${escapeHtml(chm.skill)}</button> <button class="btn btn-secondary" onclick="playChamberPass();renderJourney()">Pass it by</button>`);
     return;
   }
@@ -2055,6 +2056,9 @@ async function rollMarchingTest() {
     return requireStep('Something has happened on the road — resolve it before you march on.<br><br>Tap <strong>🎲 Resolve Event Now</strong> in the Journey in Progress card.', 'journey', 'journey-active-card', '⚠️ Event waiting');
     return;
   }
+  if (journeyPerilHolds(j)) {
+    return requireStep(`You are in <strong>${escapeHtml(j.inPeril)}</strong>, a perilous area. Before you can leave it, face its events: ${parseInt(j.perilEventsRemaining)} left.<br><br>Tap <strong>🎲 Resolve Peril Event</strong> in the Journey in Progress card.`, 'journey', 'journey-active-card', '⚠️ A perilous area');
+  }
   // Solo (Strider or Moria): no roles assigned — the lone hero is the de-facto Guide.
   // Treat as Guide automatically and auto-roll TRAVEL.
   if (!isSolo() && (!j.roles || !j.roles.guide)) {
@@ -2097,23 +2101,53 @@ function journeyDaysFor(hexes, j) {
   if (j.mounted) d = Math.ceil(d / 2);
   return d;
 }
+/** A mapped road's perilous areas are met where the road enters them, not all at the start: each
+    is armed by the march that steps into it (see routePerilsFor). The destination keeps the Peril
+    typed on the setup; a road with no map keeps the old way (the destination's events, up front). */
+function _armRoutePerils(j) {
+  if (!j || !Array.isArray(j.route) || typeof routePerilsFor !== 'function') return;
+  const list = routePerilsFor(j.route);
+  const total = parseInt(j.totalHexes) || 0, typed = parseInt(j.perilRating) || 0;
+  const last = j.route[j.route.length - 1], dt = last && typeof HexMap !== 'undefined' ? HexMap.terr(last[0], last[1]) : null;
+  const destIdx = dt && dt.peril ? list.findIndex(p => p.area === dt.area) : -1;
+  if (destIdx >= 0) { if (typed > 0) list[destIdx].v = typed; else list.splice(destIdx, 1); }
+  else if (typed > 0) list.push({ area: j.destination || 'the place you are going', v: typed, at: total, faced: false });
+  j.routePerils = list;
+  j.perilEventsRemaining = 0;
+  j.inPeril = null;
+}
+/** The perilous area the Company stands in and has not yet faced in full — it may not march on. */
+function journeyPerilHolds(j) {
+  return !!(j && j.inPeril && (parseInt(j.perilEventsRemaining) || 0) > 0);
+}
 function marchAdvance(j, success, icons) {
   // In Moria a failed TRAVEL roll "barely makes any progress, advancing by 2 miles" and a success
   // "6 miles, plus 2 additional miles for each Success icon" (Moria p.34); a hex there is 2 miles.
   const moria = j === char.journey && typeof isMoria === 'function' && isMoria();
   let hexesToNext = success ? 3 + (parseInt(icons) || 0) : (moria ? 1 : ((j.season === 'Spring' || j.season === 'Summer') ? 2 : 1));
   hexesToNext = Math.min(hexesToNext, j.totalHexes - j.currentHex);
+  // The Company stops as soon as it enters a perilous area (Core Rules, Perilous Areas).
+  const peril = (Array.isArray(j.routePerils) ? j.routePerils : []).find(p => !p.faced && p.at > j.currentHex);
+  if (peril) hexesToNext = Math.min(hexesToNext, peril.at - j.currentHex);
   const daysSpent = journeyDaysFor(j.currentHex + hexesToNext, j) - journeyDaysFor(j.currentHex, j);
   j.daysElapsed = (parseInt(j.daysElapsed) || 0) + daysSpent;
   if (j.forcedMarch) j.travelFatigue = (parseInt(j.travelFatigue) || 0) + daysSpent;
   j.currentHex += hexesToNext;
   j.nextEventHex = j.currentHex;  // event happens at landing hex
-  return { hexes: hexesToNext, days: daysSpent };
+  let entered = null;
+  if (peril && j.currentHex >= peril.at) {
+    peril.faced = true;
+    j.perilEventsRemaining = (parseInt(j.perilEventsRemaining) || 0) + peril.v;
+    j.inPeril = peril.area;
+    entered = { area: peril.area, v: peril.v };
+  }
+  return { hexes: hexesToNext, days: daysSpent, peril: entered };
 }
 
 function applyMarchingTestResult(success, icons, detail, quiet) {
   const j = char.journey;
-  const { hexes: hexesToNext, days: daysSpent } = marchAdvance(j, success, icons);
+  const m = marchAdvance(j, success, icons);
+  const { hexes: hexesToNext, days: daysSpent } = m;
   // The journey kept its own day counter and the hero's calendar never moved — after a nine-day
   // march the Endurance card still read "Day 1", and a Wounded hero's injury days never ticked.
   advanceDays(daysSpent);
@@ -2122,14 +2156,18 @@ function applyMarchingTestResult(success, icons, detail, quiet) {
     day: j.daysElapsed,
     hex: j.currentHex,
     march: { ok: !!success, hexes: hexesToNext, days: daysSpent, forced: !!j.forcedMarch,
-             total: mt ? (mt[1] === '★' ? null : (isFinite(parseInt(mt[1])) ? parseInt(mt[1]) : undefined)) : undefined, tn: mtn ? parseInt(mtn[1]) : null },
+             total: mt ? (mt[1] === '★' ? null : (isFinite(parseInt(mt[1])) ? parseInt(mt[1]) : undefined)) : undefined, tn: mtn ? parseInt(mtn[1]) : null,
+             peril: m.peril || null },
     text: `🚶 Marching Test — <strong>${success ? 'Success' : 'Failure'}</strong> (${detail}). Advanced ${hexesToNext} hex${hexesToNext!==1?'es':''} in ${daysSpent} day${daysSpent!==1?'s':''}${j.forcedMarch?' (forced march: +'+daysSpent+' Travel Fatigue)':''}. Event resolves at hex ${j.currentHex}.`
   });
   saveCharacter();
   renderJourney();
-  if (j.currentHex >= j.totalHexes && !quiet) {
+  if (m.peril && !quiet) {
+    setTimeout(() => alert(`You enter ${m.peril.area}, a perilous area (Peril ${m.peril.v}). The road stops here: face ${m.peril.v} peril event${m.peril.v === 1 ? '' : 's'} before you march on.`), 100);
+  } else if (j.currentHex >= j.totalHexes && !quiet) {
     setTimeout(() => alert('You\'ve reached the destination hex. Resolve the final event, then tap "Arrive at Destination".'), 100);
   }
+  return m;
 }
 
 /* ================= MORIA BATTLES / CLASH ================= */
@@ -2226,7 +2264,7 @@ function prepBandBattle(band, from) {
 }
 function playChamberBattle() {
   if (_playDownGuard()) return;
-  const ch = _playChamberHere(); if (!ch || !ch.band) return;
+  const ch = _playChamberHere(); if (!_chamberBandOpen(ch)) return;
   playSay(`<strong>You bring your Band against the orc-band.</strong> ${escapeHtml(_orcBandSummary(ch.band))}: it is fought as a Battle.`);
   prepBandBattle(ch.band, 'chamber');
 }
@@ -2234,7 +2272,7 @@ function _bandBattleSettled(how) {
   const b = char.battle || {};
   if (!b.fromBand) return;
   if (b.fromBand.from === 'chamber' && typeof _playChamberHere === 'function') {
-    const ch = _playChamberHere(); if (ch && ch.band) ch.met = true;
+    const ch = _playChamberHere(); if (ch && ch.band) _chamberBandSettled(ch);
   }
   if (typeof playNote === 'function') playNote(how === 'won' ? 'The orc-band is broken. The way on is open.' : 'The Battle with the orc-band is over.');
   b.fromBand = null;
@@ -3466,8 +3504,12 @@ function chamberLine(c) {
   const plural = /[^s]s$/i.test(String(c.type || ''));   // "Stairs": no article ("an austere stairs")
   const art = plural ? '' : /^[aeiou]/i.test(appr) ? 'an' : 'a';
   const chal = String(c.chal || '');
-  const test = /^None/i.test(chal) ? `Nothing here tests you${/\((.*)\)/.test(chal) ? ' — ' + lc(chal.match(/\((.*)\)/)[1]) : ''}.`
-    : /^Combat$/i.test(chal) ? 'It means a fight.'
+  const held = /held by foes/i.test(String(c.cond || ''));
+  const test = /^Combat$/i.test(chal) ? 'It means a fight.'
+    : held ? (/^None/i.test(chal) ? 'It means a fight.'
+      : /hope/i.test(chal) ? 'It means a fight — and past the foes, a token of hope.'
+      : `It means a fight — and past the foes, it will test your ${chal}.`)
+    : /^None/i.test(chal) ? `Nothing here tests you${/\((.*)\)/.test(chal) ? ' — ' + lc(chal.match(/\((.*)\)/)[1]) : ''}.`
     : /hope/i.test(chal) ? 'Something here lifts your heart — a token of hope.'
     : `It will test your ${chal}.`;
   // The whole room type in lower case: "guard Post or Armoury" read like a typo.
@@ -3495,7 +3537,7 @@ function _pillText(skill, total, tn, ok) {
 function journeyMarchLine(e) {
   const v = e.march;
   const pill = v.total === undefined ? '<span class="jev-chip">Guide’s roll</span>' : rollPillHtml('Travel', v.total, v.tn, v.ok);
-  return `<div class="jev-res">${pill} <span>${v.ok ? 'Good going' : 'Hard going'}: ${v.hexes} stretch${v.hexes === 1 ? '' : 'es'} in ${v.days} day${v.days === 1 ? '' : 's'}.${v.forced ? ` Forced march: +${v.days} Travel Fatigue.` : ''}</span></div>`;
+  return `<div class="jev-res">${pill} <span>${v.ok ? 'Good going' : 'Hard going'}: ${v.hexes} stretch${v.hexes === 1 ? '' : 'es'} in ${v.days} day${v.days === 1 ? '' : 's'}.${v.forced ? ` Forced march: +${v.days} Travel Fatigue.` : ''}${v.peril ? ` <strong>You enter ${escapeHtml(v.peril.area)}, a perilous area — ${v.peril.v} event${v.peril.v === 1 ? '' : 's'} to face before you go on.</strong>` : ''}</span></div>`;
 }
 /** Arriving, as one line: the arrival roll and the Fatigue that stays with you. */
 function journeyArriveLine(e) {
@@ -3641,6 +3683,7 @@ function resolveJourneyEvent(isPeril) {
   });
   if (isPeril) {
     j.perilEventsRemaining = Math.max(0, (parseInt(j.perilEventsRemaining) || 0) - 1);
+    if (!j.perilEventsRemaining) j.inPeril = null;   // faced in full: the road goes on
   } else {
     j.nextEventHex = null;
   }
@@ -4979,7 +5022,7 @@ function _playSituation() {
       const chm = _playChamberHere();
       return { title: 'At ' + (j2.destination || 'the place you came to'),
         text: (typeof isMoria === 'function' && isMoria())
-          ? (chm ? escapeHtml(chamberLine(chm)) + (chm.band && !chm.met ? ' <strong>An Orc-band holds it.</strong>' : '')
+          ? (chm ? escapeHtml(chamberLine(chm)) + (_chamberBandOpen(chm) && !chm.met ? ' <strong>An Orc-band holds it.</strong>' : '')
                  : 'You have come into the deep places. In Moria you explore <strong>chamber by chamber</strong> — tap <strong>Go on to the next chamber</strong> to see what lies ahead.')
           : 'You have arrived. What you came for is here — or is not.' };
     case 'home': {
@@ -5234,6 +5277,8 @@ function _playRoadChoices(C, homeward) {
   const peril = parseInt(jc.perilEventsRemaining) || 0;
   const perilC = peril > 0 ? [C(`⚠️ Face the perilous area (${peril} left)`, 'playPeril()', 'A Perilous Area brings extra Journey Events.')] : [];
   const attack = C('⚔️ Something attacks!', 'playFight()', 'Fights can break out on the road too.');
+  // Inside a perilous area the road stops until its events are faced (Core Rules, Perilous Areas).
+  if (journeyPerilHolds(jc)) return [C(`⚠️ Face ${jc.inPeril} (${peril} left)`, 'playPeril()', 'You cannot leave a perilous area until its events are faced.'), camp, attack];
   // At the end of the road there is no "onward": arriving leads.
   // A perilous place's extra events come before you arrive: the map promised them "when you get
   // there", and pressing "We have arrived" used to drop them unplayed.
@@ -5420,6 +5465,10 @@ async function playTravel() {
     return renderPlay();
   }
   const j = char.journey;
+  if (journeyPerilHolds(j)) {
+    playSay(`You are in ${escapeHtml(j.inPeril)}. You cannot leave it until its events are faced.`, 'aside');
+    return renderPlay();
+  }
   const before = j.currentHex || 0, beforeDay = j.daysElapsed || 0;
   const sk = _heroSkill('Travel');
   await storyHope('Travel');
@@ -5430,13 +5479,15 @@ async function playTravel() {
   // incompatible one. Play used to move 2 hexes a press while a Marching Test moved
   // 3 + icons, so the same journey was two different lengths depending which tab you
   // were standing on — and one test could swallow a whole Play-tab road.
-  applyMarchingTestResult(ok, r.icons, `Feat ${r.featLabel}, total ${r.total ?? '★'}, ${r.icons} ✦, vs Heart TN ${sk.tn}`, true);
+  const m = applyMarchingTestResult(ok, r.icons, `Feat ${r.featLabel}, total ${r.total ?? '★'}, ${r.icons} ✦, vs Heart TN ${sk.tn}`, true) || {};
   const gained = (j.currentHex || 0) - before, days = (j.daysElapsed || 0) - beforeDay;
   // How far and how long, then the dice pill. Where you stand on the road is the map's caption,
   // and the Travel Fatigue running total sits in the scene line — not repeated after every march.
   const dayWord = `${days} day${days === 1 ? '' : 's'}`;
   playSay(`${ok ? 'You make good time' : 'The going is hard and slow'}: ${gained} stretch${gained === 1 ? '' : 'es'} in ${dayWord}. ${_pillText('Travel', r.total, sk.tn, ok)}`);
-  if (j.currentHex >= (j.totalHexes || 1)) {
+  if (m.peril) {
+    playSay(`<strong>You enter ${escapeHtml(m.peril.area)}, a perilous area.</strong> The road stops here: ${m.peril.v} event${m.peril.v === 1 ? '' : 's'} to face before you can go on.`);
+  } else if (j.currentHex >= (j.totalHexes || 1)) {
     playSay('<strong>The place you were making for is in sight.</strong>');
   }
   renderPlay();
@@ -5498,7 +5549,7 @@ function _playChamberAhead() {
   const ch = (char.journey || {}).pendingChamber;
   if (!ch || ch.met) return;
   playSay(`<strong>Beyond it:</strong> ${escapeHtml(chamberLine(ch))}` +
-    (ch.band ? ` <strong>An Orc-band holds it:</strong> ${escapeHtml(_orcBandSummary(ch.band))}.` : ''));
+    (_chamberBandOpen(ch) ? ` <strong>An Orc-band holds it:</strong> ${escapeHtml(_orcBandSummary(ch.band))}.` : ''));
 }
 
 function playEventSkip() {
@@ -5832,21 +5883,33 @@ function _playChamberHere() {
   const here = (char.journey && char.journey.destination) || '';
   return ch && ch.at === here ? ch : null;
 }
-/** A rolled chamber made ready to meet: an Orc-band for Combat, a skill to test, else nothing to do. */
+/** A rolled chamber made ready to meet: an Orc-band for Combat, a skill to test, else nothing to do.
+    A chamber "Held by foes" is "occupied by living adversaries … Draw your weapons and prepare to
+    fight!" (Moria, Random Chamber Generator), whatever its challenge says — so it brings an
+    Orc-band too, and a challenge it also has waits until the foes are dealt with. */
 function _newChamber(c, at) {
   const chal = String(c.chal || '');
   const ch = { appr: c.appr, type: c.type, cond: c.cond, chal: c.chal, at, met: false };
-  if (/^Combat$/i.test(chal)) ch.band = rollOrcBandData();
-  else if (!/^None|hope/i.test(chal)) ch.skill = chal;
-  else ch.met = true;
+  const held = /held by foes/i.test(String(c.cond || ''));
+  if (/^Combat$/i.test(chal) || held) ch.band = rollOrcBandData();
+  if (!/^Combat$|^None|hope/i.test(chal)) ch.skill = chal;
+  if (!ch.band && !ch.skill) ch.met = true;
   return ch;
+}
+/** The chamber's foes still stand between the hero and it. */
+function _chamberBandOpen(ch) { return !!(ch && ch.band && !ch.bandDone); }
+/** The foes are fought, slipped past or broken: the chamber is met, unless it still tests a skill. */
+function _chamberBandSettled(ch) {
+  if (!ch) return;
+  ch.bandDone = true;
+  if (!ch.skill) ch.met = true;
 }
 /** The chamber a Branching-Stairs event led to, met before the road goes on. */
 function _playRoadChamberChoices(C) {
   const ch = (char.journey || {}).pendingChamber;
   if (!ch || ch.met) return null;
   const pass = C('↷ Pass it by', 'playChamberPass()', 'Leave it be and take what comes of that.');
-  if (ch.band) return [
+  if (_chamberBandOpen(ch)) return [
     C('⚔️ Fight the orc-band', 'playChamberFight()', _orcBandSummary(ch.band) + ' — in the chamber ahead.'),
     ...(_bandBattleOk(ch.band) ? [C('🛡️ Fight it as a Battle, with your Band', 'playChamberBattle()', 'A band this size is a lot for one hero.')] : []),
     C('🤫 Try to slip past them', 'playChamberSlip()', 'A Stealth roll. If it fails, they find you.')
@@ -5865,7 +5928,7 @@ function _playMoriaChamberChoices(C) {
   if (typeof isMoria !== 'function' || !isMoria()) return [];
   const ch = _playChamberHere();
   if (ch && !ch.met) {
-    if (ch.band) return [
+    if (_chamberBandOpen(ch)) return [
       C('⚔️ Fight the orc-band', 'playChamberFight()', _orcBandSummary(ch.band) + ' — fought right here.'),
       ...(_bandBattleOk(ch.band) ? [C('🛡️ Fight it as a Battle, with your Band', 'playChamberBattle()', 'A band this size is a lot for one hero.')] : []),
       C('🤫 Try to slip past them', 'playChamberSlip()', 'A Stealth roll. If it fails, they find you.')
@@ -5908,11 +5971,11 @@ async function playChamberChallenge() {
 }
 function playChamberFight() {
   if (_playDownGuard()) return;
-  const ch = _playChamberHere(); if (!ch || !ch.band) return;
+  const ch = _playChamberHere(); if (!_chamberBandOpen(ch)) return;
   addOrcBandFoes(ch.band);
   if (typeof encDeriveEngaged === 'function') encDeriveEngaged();
   if (typeof _encEnsureGroup === 'function') _encEnsureGroup();
-  ch.met = true; saveCharacter();
+  _chamberBandSettled(ch); saveCharacter();
   if (typeof renderEncounter === 'function') renderEncounter();
   playSay(`<strong>You fall on the orc-band.</strong>${ch.band.surprise ? ' They are caught off guard.' : ''}`);
   playGoTab('combat');
@@ -5920,13 +5983,13 @@ function playChamberFight() {
 }
 async function playChamberSlip() {
   if (_playDownGuard()) return;
-  const ch = _playChamberHere(); if (!ch || !ch.band) return;
+  const ch = _playChamberHere(); if (!_chamberBandOpen(ch)) return;
   const sk = _heroSkill('Stealth');
   await storyHope('Stealth');
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Stealth · past the orc-band');
   const ok = String(r.outcome).startsWith('SUCCESS');
   if (ok) {
-    ch.met = true; saveCharacter();
+    _chamberBandSettled(ch); saveCharacter();
     playSay(`<strong>You slip past the orc-band unseen.</strong> ${_pillText('Stealth', r.total, sk.tn, true)}`);
     return renderPlay();
   }
