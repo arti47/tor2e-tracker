@@ -1522,6 +1522,111 @@ function addFoeFromBestiary(idx) {
   }
   _encRoundFellPrompt(enc().round || 1);
 }
+/* ---------- NAMELESS THING GENERATOR (the appendix's Tables 6–8, as printed) ---------- */
+// Table 6, by Feat die: [Attribute Level = Hate, Armour dice, Endurance, Might, Combat Proficiency, # of Fell abilities]
+const NAMELESS_CHAR = {
+  eye: [12, 5, 120, 3, 4, 5], 1: [11, 4, 110, 3, 3, 4], 2: [11, 4, 110, 3, 3, 4], 3: [10, 4, 100, 3, 3, 4], 4: [10, 4, 100, 3, 3, 4],
+  5: [9, 3, 90, 2, 3, 3], 6: [9, 3, 90, 2, 3, 3], 7: [8, 3, 80, 2, 3, 3], 8: [8, 3, 80, 2, 3, 3], 9: [7, 3, 70, 2, 3, 2], 10: [7, 3, 70, 2, 3, 2],
+  rune: [6, 2, 60, 2, 2, 2]
+};
+// Table 7, by Success die (rolled twice: primary and secondary attack). Damage is the Attribute Level, less `dmgOff`.
+const NAMELESS_ATTACKS = {
+  1: ['Crush (hooves, paws)', 0, 12, 'Break Shield'], 2: ['Crush (hooves, paws)', 0, 12, 'Break Shield'],
+  3: ['Bite (bite, beak)', 2, 14, 'Pierce'], 4: ['Bite (bite, beak)', 2, 14, 'Pierce'],
+  5: ['Rend (fangs, claws)', 2, 16, 'Seize'], 6: ['Rend (fangs, claws)', 2, 16, 'Seize']
+};
+// Table 8, by Feat die.
+const NAMELESS_FELL = {
+  eye: ['Thing of Terror', 'At the start of the first round of the battle all Player-heroes in sight of one or more creatures with this ability gain 3 Shadow points (Dread). Those who fail their Shadow test are daunted and cannot spend Hope for the rest of the fight.'],
+  1: ['Deadly Wound', 'Wounded targets make an Ill-favoured Feat die roll to determine the severity of the injury.'],
+  2: ['Denizen of the Dark', 'All rolls are Favoured while in darkness.'],
+  3: ['Great Leap', 'Spend 1 Hate to attack any Player-hero, in any combat stance, including Rearward.'],
+  4: ['Horrible Strength', "If the creature hits and causes a Piercing Blow, spend 1 Hate to make the target's Protection roll Ill-favoured."],
+  5: ['Poison', 'If an attack results in a Wound, the target is also poisoned.'],
+  6: ['Heartless', 'The creature is not affected by the Intimidate Foe combat task, unless a Magical success is obtained.'],
+  7: ['Thick Hide', 'Spend 1 Hate point to gain (2d) on a Protection roll.'],
+  8: ['Strike Fear', 'Spend 1 Hate to make all Player-heroes in sight gain a number of Shadow points (Dread) equal to the Might rating of the creature. Those who fail their Shadow test are daunted and cannot spend Hope for the rest of the fight.'],
+  9: ['Snake-like Speed', 'When targeted by an attack, spend 1 Hate to make the attack roll Ill-favoured.'],
+  10: ['Foul Reek', 'Spend 1 Hate point to cause all combatants engaged with the thing to lose (1d) on all rolls for the round.'],
+  rune: ['Fear of Fire', 'The thing loses 1 Hate at the start of each round it is engaged in close combat with an adversary wielding a torch or other sort of burning item.']
+};
+const NAMELESS_PARRY = [
+  { v: 0, label: 'Slow and bulky — no Parry modifier' },
+  { v: 1, label: 'Quick — Parry +1' },
+  { v: 2, label: 'Nimble — Parry +2' },
+  { v: 3, label: 'Deftly avoids every blow — Parry +3' }
+];
+function _ntFeat() { const r = Math.floor(Math.random() * 12) + 1; return r === 11 ? 'eye' : r === 12 ? 'rune' : r; }
+function _ntFeatLabel(k) { return k === 'eye' ? '👁' : k === 'rune' ? 'ᚱ' : String(k); }
+/** Roll a Nameless Thing on Tables 6–8. `parryMod` is the Loremaster's choice (the book gives +1 to +3
+    for a creature that dodges, none for a slow and bulky one). A Fell ability rolled twice is rolled
+    again: a creature cannot have the same ability twice (the app's reading — the table does not say). */
+function rollNamelessThingData(parryMod) {
+  const ck = _ntFeat();
+  const [al, arm, end, might, prof, nFell] = NAMELESS_CHAR[ck];
+  const atk = [1, 2].map(() => Math.floor(Math.random() * 6) + 1);
+  const fell = []; const fellRolls = [];
+  for (let guard = 0; fell.length < nFell && guard < 200; guard++) {
+    const k = _ntFeat(); if (fell.some(f => f.key === k)) continue;
+    fell.push({ key: k, name: NAMELESS_FELL[k][0], desc: NAMELESS_FELL[k][1] }); fellRolls.push(_ntFeatLabel(k));
+  }
+  const pm = parseInt(parryMod) || 0;
+  const attacks = atk.map((d, i) => { const [name, off, inj, special] = NAMELESS_ATTACKS[d];
+    return { name: name + (i === 0 ? '' : ' (secondary)'), dice: prof, dmg: al - off, inj, special }; });
+  return {
+    rolls: { characteristics: _ntFeatLabel(ck), attacks: atk, fell: fellRolls },
+    foe: { name: 'Nameless Thing', source: 'Nameless Thing (Tables 6–8)', end, might, hate: al, parry: pm, armour: arm,
+      atkTN: 10 + al, attacks, fell: fell.map(f => f.name + ': ' + f.desc).join(' · ') },
+    al, fell
+  };
+}
+function namelessThingHtml(t) {
+  const f = t.foe;
+  return `<strong>${escapeHtml(f.name)}</strong> — Attribute Level ${t.al} · Endurance ${f.end} · Might ${f.might} · Hate ${f.hate} · Parry ${f.parry ? '+' + f.parry : '0'} · Armour ${f.armour}d<br>`
+    + f.attacks.map(a => `• ${escapeHtml(a.name)} — ${a.dice} dice, Damage ${a.dmg}, Injury ${a.inj}, ${escapeHtml(a.special)}`).join('<br>')
+    + '<br>' + t.fell.map(x => `<strong>${escapeHtml(x.name)}:</strong> ${escapeHtml(x.desc)}`).join('<br>');
+}
+async function _askNamelessParry() {
+  const v = await showModal({ title: 'How does it move?', message: 'A Nameless Thing that deftly avoids its enemies’ attacks gets a Parry bonus; a slow, bulky one does not.',
+    buttons: NAMELESS_PARRY.map(p => ({ label: p.label, value: String(p.v) })) });
+  return v == null ? null : parseInt(v) || 0;
+}
+/** From the Add Adversary sheet: ask how it moves, roll it, put it into the Encounter. */
+async function addNamelessThing() {
+  document.getElementById('bestiary-overlay').classList.remove('show');
+  const pm = await _askNamelessParry(); if (pm == null) return;
+  const t = rollNamelessThingData(pm);
+  _pushFoe(t.foe);
+  encDeriveEngaged(); _encEnsureGroup(); saveCharacter(); renderEncounter();
+  if (typeof logOracleRoll === 'function') logOracleRoll('Nameless Thing', `${t.foe.end} Endurance, ${t.fell.map(x => x.name).join(', ')}`);
+  if (window._playFightPending) {
+    window._playFightPending = false;
+    if (typeof playNote === 'function') playNote('A <strong>Nameless Thing</strong> attacks: ' + escapeHtml(t.fell.map(x => x.name).join(', ')) + '.');
+    if (typeof _goTab === 'function') _goTab(typeof _playFightable === 'function' && _playFightable() ? 'play' : 'combat');
+  }
+  _encRoundFellPrompt(enc().round || 1);
+}
+/** The Oracle card: roll it and show it, then offer the Encounter. */
+function rollNamelessThing() {
+  const pm = parseInt((document.getElementById('nameless-parry') || {}).value) || 0;
+  const t = rollNamelessThingData(pm);
+  window._lastNameless = t;
+  const el = document.getElementById('nameless-result'); if (!el) return t;
+  el.style.display = 'block';
+  el.innerHTML = namelessThingHtml(t)
+    + `<br><button class="add-row-btn" style="width:100%;margin-top:8px;font-size:var(--fs-xs)" onclick="namelessToEncounter()">⚔️ Put it into the Encounter</button>`;
+  if (typeof logOracleRoll === 'function') logOracleRoll('Nameless Thing', `${t.foe.end} Endurance, ${t.fell.map(x => x.name).join(', ')}`);
+  return t;
+}
+function namelessToEncounter() {
+  const t = window._lastNameless; if (!t) return;
+  _pushFoe(t.foe);
+  encDeriveEngaged(); _encEnsureGroup(); saveCharacter(); renderEncounter();
+  window._lastNameless = null;
+  const el = document.getElementById('nameless-result'); if (el) el.querySelector('button')?.remove();
+  if (typeof _goTab === 'function') _goTab(typeof _playFightable === 'function' && _playFightable() ? 'play' : 'combat');
+}
+
 function addCustomFoe() {
   ensureEncounterActive();
   const f = { id: _newFoeId(), name: 'New foe', source: 'Custom', endMax: 12, endCur: 12, might: 0, hateMax: 2, hateCur: 2, parry: 3, armour: 1, atkTN: 14, attacks: [{ name: 'Attack', dice: 2, dmg: 4, inj: 14, special: '' }], fell: '', engaged: true, wounded: false, slain: false, _edit: true };

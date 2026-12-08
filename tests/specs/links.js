@@ -2120,6 +2120,46 @@ module.exports = {
     checks.push({ ok: csok && cs.ground && cs.morale && cs.noMorale && cs.baneful === 'ill' && cs.harryGone,
       msg: `p.216 Setbacks 3, Rune and Eye: Manoeuvre/Rally rolls and an Ill-favoured Endurance Test are made; Harry dice expire at the next Clash` });
 
+    // Nameless Thing (appendix Tables 6–8, the owner's photo, 2026-12-08). Expected rows copied from the
+    // printed page here, not from the app's tables, so a mistyped number fails.
+    const nt = await safe(`
+      const PRINTED = [[12,5,120,3,4,5],[11,4,110,3,3,4],[10,4,100,3,3,4],[9,3,90,2,3,3],[8,3,80,2,3,3],[7,3,70,2,3,2],[6,2,60,2,2,2]];
+      const ATK = { Crush: [0, 12, 'Break Shield'], Bite: [2, 14, 'Pierce'], Rend: [2, 16, 'Seize'] };
+      const bad = []; const seenRows = new Set(); const seenAtk = new Set(); const seenFell = new Set();
+      for (let i = 0; i < 600; i++) {
+        const t = rollNamelessThingData(2); const f = t.foe;
+        const row = [t.al, f.armour, f.end, f.might, f.attacks[0].dice, t.fell.length];
+        const k = JSON.stringify(row); if (!PRINTED.some(r => JSON.stringify(r) === k)) bad.push('row ' + k); seenRows.add(k);
+        if (f.hate !== t.al || f.parry !== 2) bad.push('hate/parry');
+        f.attacks.forEach(a => { const n = a.name.split(' ')[0]; const e = ATK[n]; seenAtk.add(n);
+          if (!e || a.dmg !== t.al - e[0] || a.inj !== e[1] || a.special !== e[2] || a.dice !== row[4]) bad.push('atk ' + JSON.stringify(a)); });
+        if (f.attacks.length !== 2) bad.push('two attacks');
+        const names = t.fell.map(x => x.name); names.forEach(n => seenFell.add(n));
+        if (new Set(names).size !== names.length) bad.push('dup fell');
+      }
+      const out = { bad: bad.slice(0, 5), rows: seenRows.size, atk: seenAtk.size, fell: seenFell.size,
+        deadly: (NAMELESS_FELL[1] || [])[1], fire: (NAMELESS_FELL.rune || [])[0], terror: (NAMELESS_FELL.eye || [])[0] };
+      ${reset}
+      openBestiary();
+      out.btn = [...document.querySelectorAll('#bestiary-overlay button')].some(b => /Roll a Nameless Thing/.test(b.textContent));
+      return out;`);
+    const ntok = !nt.err;
+    checks.push({ ok: ntok && nt.bad.length === 0 && nt.rows === 7 && nt.atk === 3 && nt.fell === 12 && /Ill-favoured Feat die/.test(nt.deadly || '')
+      && nt.fire === 'Fear of Fire' && nt.terror === 'Thing of Terror',
+      msg: `Nameless Thing: every roll is a printed row of Table 6, its two attacks follow Table 7, and its Fell abilities are distinct Table 8 entries (${JSON.stringify(nt).slice(0, 300)})` });
+    // From the Add Adversary sheet, as a player does it: tap, choose how it moves, and it is in the fight.
+    let ntUi = { err: 'not run' };
+    try {
+      await page.locator('#bestiary-overlay button', { hasText: 'Roll a Nameless Thing' }).click();
+      await page.locator('.menu-overlay.show button', { hasText: 'Nimble — Parry +2' }).click();
+      await page.waitForTimeout(300);
+      ntUi = await safe(`const f = (enc().foes || []).find(x => x.name === 'Nameless Thing');
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        return { found: !!f, parry: f && f.parry, end: f && f.endCur, fell: f && f.fell };`);
+    } catch (e) { ntUi = { err: String(e.message || e).slice(0, 200) }; }
+    checks.push({ ok: !ntUi.err && ntUi.found && ntUi.parry === 2 && ntUi.end >= 60 && /:/.test(ntUi.fell || ''),
+      msg: `Nameless Thing from the Add Adversary sheet: one tap and a Parry choice put it in the Encounter (${JSON.stringify(ntUi).slice(0, 200)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

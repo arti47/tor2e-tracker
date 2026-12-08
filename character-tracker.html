@@ -1739,6 +1739,14 @@
     <div id="orcband-result" style="margin-top:10px;padding:10px;background:var(--bg-deep);border-radius:var(--r-sm);font-size:var(--fs-sm);line-height:1.6;display:none"></div>
   </div>
 
+  <div class="card">
+    <h3 class="card-title">Nameless Thing</h3>
+    <p class="hint" style="text-align:left">A creature from the deep places, rolled on the three tables: its numbers (a Feat die), two attacks (a Success die each) and its Fell abilities (a Feat die each).</p>
+    <div class="field"><label for="nameless-parry" style="flex:0 0 130px">How it moves</label><select id="nameless-parry"><option value="0">Slow and bulky — no Parry modifier</option><option value="1">Quick — Parry +1</option><option value="2">Nimble — Parry +2</option><option value="3">Deftly avoids every blow — Parry +3</option></select></div>
+    <button class="roll-btn secondary" onclick="rollNamelessThing()" style="width:100%">🎲 Roll a Nameless Thing</button>
+    <div id="nameless-result" style="margin-top:10px;padding:10px;background:var(--bg-deep);border-radius:var(--r-sm);font-size:var(--fs-sm);line-height:1.6;display:none"></div>
+  </div>
+
   <div class="card tab-intro"><p class="hint" style="text-align:left;line-height:1.5;margin:0"><strong>Reactive tables — you rarely come here for these.</strong> When one of your ordinary rolls turns up a ☉ Rune or an 👁 Eye, the dice result offers a one-tap button to roll the matching table right there. These are the manual fallback.</p></div>
 
   <div class="card">
@@ -2151,6 +2159,7 @@
     <div id="foe-suggest"></div>
     <input id="bestiary-filter" placeholder="Filter by name…" oninput="renderBestiaryList()" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);margin-bottom:8px">
     <div id="bestiary-list" style="max-height:48vh;overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
+    <button class="add-row-btn" onclick="addNamelessThing()" style="width:100%;margin-top:8px">🎲 Roll a Nameless Thing</button>
     <button class="add-row-btn" onclick="addCustomFoe()" style="width:100%;margin-top:8px;background:var(--gold)">+ Custom adversary</button>
     <button class="add-row-btn" onclick="document.getElementById('bestiary-overlay').classList.remove('show')" style="width:100%;margin-top:6px;background:var(--btn-secondary-bg);color:white">Cancel</button>
   </div>
