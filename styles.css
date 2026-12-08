@@ -2416,7 +2416,8 @@ body.dark .notch-bar.nb-hate i.on { background: linear-gradient(#b9a07a, #8a7250
 /* battle: two banners and the clash between them */
 .battle-banners { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 10px; align-items: center; margin: 6px 0 12px; }
 .bb-flag { width: 40px; height: 56px; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
-.bb-band .bb-cloth { fill: #2d4a73; } .bb-foe .bb-cloth { fill: #6e160c; }
+/* bbf-, not bb-: .bb-foe is the battle board's foe token, and its 96px min-width pushed the foe's flag off the phone. */
+.bbf-band .bb-cloth { fill: #2d4a73; } .bbf-foe .bb-cloth { fill: #6e160c; }
 .bb-mark { color: #f0d58f; }
 .bb-mid small { display: block; text-align: center; color: var(--text-muted); font-size: var(--fs-xs); }
 .bb-names { display: flex; justify-content: space-between; gap: 8px; font-family: var(--font-display); font-size: var(--fs-sm); }

@@ -2101,6 +2101,10 @@ function _attachHint(el, term) {
     [...el.childNodes].forEach(n => { if (!(n.classList && n.classList.contains('card-status'))) term$.appendChild(n); });
     el.insertBefore(term$, el.querySelector(':scope > .card-status'));
     b.classList.add('hq-title');
+    // A card title is itself a button (it folds the card), and a button may not hold a button: the
+    // (?) inside it leaves the tab order and the reading order. The title still explains itself —
+    // the ? key and a long press on it read its data-hint (UX bots / axe nested-interactive).
+    b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
     term$.appendChild(b);
     return;
   }

@@ -1895,6 +1895,27 @@ module.exports = {
     checks.push({ ok: dx3ok('menuStays'), msg: `UXD: the Menu button keeps its place as the header folds, and takes the tap` });
     checks.push({ ok: dx3ok('noDialogs'), msg: `UXD: on Play, the Eye reset, a wound and a fell ability open no "Got it" dialog` });
     checks.push({ ok: dx3ok('noToastOnPlay'), msg: `UXD: a milestone on Play is the banner, not a note as well` });
+    // Round 3 of the deep flows: the Battle screen.
+    const dx4 = await safe(reset + `
+      const out = {}; const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      const bb = document.createElement('div'); bb.style.width = '324px'; bb.innerHTML = battleBanners('Your Band', 'Warband', 6, 9);
+      document.getElementById('panel-play').appendChild(bb);
+      const fl = [...bb.querySelectorAll('svg.bb-flag')].map(f => f.getBoundingClientRect().width);
+      out.flags = fl.length === 2 && fl.every(w => w <= 41) && bb.querySelector('.battle-banners').getBoundingClientRect().right <= bb.getBoundingClientRect().right + 1;
+      bb.remove();
+      let dlg = 0; const oa = window.alert, os = window.alertStyled; window.alert = () => { dlg++; }; window.alertStyled = () => { dlg++; };
+      try { char.band = char.band || {}; char.band.allies = char.band.allies || []; rollWarParty(); } finally { window.alert = oa; window.alertStyled = os; }
+      out.wpNoDialog = dlg === 0 && !!document.getElementById('b-might').value;
+      out.labels = ['b-might', 'b-resistance', 'b-objective'].every(id => !!document.querySelector('label[for=' + id + ']'));
+      const tq = [...document.querySelectorAll('.collapsible .hq-title')];
+      out.titleQ = tq.length > 0 && tq.every(q => q.tabIndex === -1 && q.getAttribute('aria-hidden') === 'true');
+      closeAll();
+      return out;`);
+    const dx4ok = k => !dx4.err && dx4[k];
+    checks.push({ ok: dx4ok('flags'), msg: `UXD: the Battle banners' flags stay 40px wide (the board's .bb-foe class no longer widens the foe's flag) (${JSON.stringify(dx4).slice(0, 200)})` });
+    checks.push({ ok: dx4ok('wpNoDialog'), msg: `UXD: rolling the War Party fills the fields without a "Got it" dialog` });
+    checks.push({ ok: dx4ok('labels'), msg: `UXD: the Battle setup's Might, Resistance and Objective fields have names` });
+    checks.push({ ok: dx4ok('titleQ'), msg: `UXD: a card title's (?) is out of the tab order (no button inside a button)` });
     const dxok = k => !dx.err && dx[k], dx2ok = k => !dx2.err && dx2[k];
     checks.push({ ok: dxok('noConfirm'), msg: `UXD: a blank hero takes its culture without an "Are you sure?" (${JSON.stringify(dx).slice(0, 200)})` });
     checks.push({ ok: dx2ok('chosen'), msg: `UXD: a chosen Fellowship undertaking says "Chosen" (${JSON.stringify(dx2).slice(0, 200)})` });

@@ -569,11 +569,11 @@ function battleBanners(bandName, foeName, foeRes, foeResMax) {
   const pct = Math.round((1 - res / max) * 100);
   const flag = (cls, mark) => `<svg class="bb-flag ${cls}" viewBox="0 0 40 56" aria-hidden="true"><path d="M4 2v54"/><path d="M4 4h32v34l-16-8-16 8" class="bb-cloth"/><use href="#${mark}" x="10" y="8" width="20" height="20" class="bb-mark"/></svg>`;
   return `<div class="battle-banners" role="img" aria-label="${escapeHtml(bandName)} against ${escapeHtml(foeName)}: foe Resistance ${res} of ${max}">
-    ${flag('bb-band', 'i-hammer')}
+    ${flag('bbf-band', 'i-hammer')}
     <div class="bb-mid"><div class="bb-names"><b>${escapeHtml(bandName)}</b><b>${escapeHtml(foeName)}</b></div>
       <div class="tug"><span class="tug-fill" style="width:${pct}%"></span><span class="tug-knot" style="left:${pct}%"></span></div>
       <small>Foe Resistance ${res} / ${max}</small></div>
-    ${flag('bb-foe', 'i-skull')}</div>`;
+    ${flag('bbf-foe', 'i-skull')}</div>`;
 }
 
 /* ---------- Motion: the scene drifts as you scroll ---------- */

@@ -74,6 +74,8 @@ async function travelToArrival(u) {
   for (let i = 0; i < 30; i++) {
     if ((await u.sees("Win someone over")) || (await u.sees("A long, hard task"))) return;
     if (await keepHope(u)) continue;
+    // A noteworthy encounter: its ways sit on the story's cards (the last one under "More choices").
+    if (await u.sees("Fight it out")) { if (await u.sees("It passes")) await u.tap("It passes", { why: "Let the encounter pass" }); else await u.tap("More choices"); continue; }
     if (await u.sees("Not this time")) { await u.tap("Not this time", { why: "A Fortune or Ill-Fortune roll is offered; a newcomer passes" }); continue; }
     if (await u.sees("Got it")) { await u.tap("Got it"); continue; }
     // The story waits for a tap to read on ("2 more ›"); the choices come back after it.
@@ -105,7 +107,7 @@ async function moria(u) {
     { see: "Gather your Band", do: () => choice(u, "Gather your Band") },
     { see: "Roll my Band of six", do: () => u.tap("Roll my Band of six", { result: true }) },
     { see: "Use a standard plan", do: () => u.tap("Use a standard plan") },
-  ], async () => (await u.sees("Where are you going?")) || (await u.eval(() => /Your Band: \d+ dwarves/.test((document.querySelector("#play-body") || {}).innerText || ""))));
+  ], async () => (await u.sees("Continue")) || (await u.eval(() => /Your Band: \d+ dwarves/.test((document.querySelector("#play-body") || {}).innerText || ""))));
 }
 
 module.exports = {
@@ -258,7 +260,7 @@ module.exports = {
     { id: "moria", goal: "Start the Moria campaign: gather your Band, plan the mission and travel the first stretch", budget: { taps: 18, seconds: 110 },
       async run(u) {
         await moria(u);
-        if (!(await u.sees("Where are you going?"))) await choice(u, "Set out on the road");
+        if (!(await u.sees("Continue"))) await choice(u, "Set out on the road");
         await u.type("#styled-modal-overlay input", "the Dwarrowdelf");
         await u.tap("Continue");
         await u.tap("Close by");
@@ -271,8 +273,9 @@ module.exports = {
         await moria(u);
         if (await u.sees("Cancel")) await u.tap("Cancel");
         await u.tap("Menu");
+        if (!(await u.sees("Band against an army"))) await u.tap("Menu", { why: "The Menu did not open on the first tap" });
         await u.tap("Battle", { why: "The Menu's tools include the Battle" });
-        await u.tap("Roll War Party", { result: true });
+        await u.tap("Roll the War Party", { result: true });
         if (await u.sees("Got it")) await u.tap("Got it");
         await u.tap("Begin Battle");
         if (await u.sees("Got it")) await u.tap("Got it");

@@ -2241,7 +2241,8 @@ function rollWarParty() {
   document.getElementById('b-scale').value = wp.scale;
   document.getElementById('b-might').value = wp.might;
   document.getElementById('b-resistance').value = wp.resistance;
-  alert(`🎲 War Party: ${wp.scale} — Might ${wp.might}, Resistance ${wp.resistance}` + (fav !== 'normal' ? ` (rolled ${fav === 'fav' ? 'Favoured — small band' : 'Ill-Favoured — large band'})` : ''));
+  // The numbers land in the fields below; a note says what was rolled (a "Got it" dialog was a dead end).
+  showToast(`War Party: ${wp.scale} — Might ${wp.might}, Resistance ${wp.resistance}.` + (fav !== 'normal' ? ` (${fav === 'fav' ? 'your Band is small, so the roll was Favoured' : 'your Band is large, so the roll was Ill-Favoured'})` : ''));
 }
 function rollArchfoe() {
   const v = Math.floor(Math.random() * 6) + 1;

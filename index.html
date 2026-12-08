@@ -1943,11 +1943,11 @@
   <div class="card" id="battle-setup-card">
     <h3 class="card-title" data-hint="War Party (Battle)">Battle Setup</h3>
     <p class="hint" style="text-align:left;line-height:1.5">Set the enemy War Party, then begin. Clashes resolve the whole fight in rounds (your Band's <strong>War</strong> vs Readiness TN + foe <strong>Might</strong>); reduce the foe's <strong>Resistance</strong> to 0 to win.</p>
-    <button class="add-row-btn" onclick="rollWarParty()" style="width:100%;font-size:var(--fs-xs);background:var(--btn-secondary-bg);margin-bottom:8px">🎲 Roll War Party (Fav small band / Ill large)</button>
+    <button class="add-row-btn" onclick="rollWarParty()" style="width:100%;font-size:var(--fs-xs);background:var(--btn-secondary-bg);margin-bottom:8px">🎲 Roll the War Party</button>
     <div class="field"><label style="flex:0 0 60px">Scale</label><input id="b-scale" readonly placeholder="— roll or type —"></div>
     <div class="row-2">
-      <div class="field" style="margin:0"><label data-hint="Might (foe)" style="flex:0 0 50px">Might</label><input id="b-might" type="number" min="0" value="1"></div>
-      <div class="field" style="margin:0"><label style="flex:0 0 60px">Resistance</label><input id="b-resistance" type="number" min="1" value="6"></div>
+      <div class="field" style="margin:0"><label for="b-might" data-hint="Might (foe)" style="flex:0 0 50px">Might</label><input id="b-might" type="number" min="0" value="1"></div>
+      <div class="field" style="margin:0"><label for="b-resistance" style="flex:0 0 60px">Resistance</label><input id="b-resistance" type="number" min="1" value="6"></div>
     </div>
     <label data-hint="Archfoe" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600;margin-top:6px;display:block">Archfoe</label>
     <div class="seg-btns" id="b-archfoe-pick" style="margin:4px 0 6px">
@@ -1956,7 +1956,7 @@
       <button class="seg-btn" data-archfoe="greater">Greater <small>+1 Might, +3 Resistance</small></button>
     </div>
     <button class="add-row-btn" onclick="rollArchfoe()" style="width:100%;font-size:var(--fs-xs);background:var(--btn-secondary-bg);margin-bottom:8px">🎲 Roll Archfoe (Success die)</button>
-    <div class="field stack"><label>Objective</label><input id="b-objective" placeholder="optional goal beyond defeating the foe" title="optional goal beyond defeating the foe"></div>
+    <div class="field stack"><label for="b-objective">Objective</label><input id="b-objective" placeholder="optional goal beyond defeating the foe" title="optional goal beyond defeating the foe"></div>
     <div class="seg-btns" id="b-objres-pick" style="margin:4px 0 6px">
       <button class="seg-btn active" data-objres="">No Objective</button>
       <button class="seg-btn" data-objres="simple">Simple 3</button>
