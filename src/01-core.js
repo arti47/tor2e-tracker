@@ -726,8 +726,13 @@ const FATIGUE_SERIOUS = ['spent', 'collapsed'];
 const BURDEN_DICE = { light: 1, medium: 0, heavy: -1, overburdened: -2 };  // dice mod on Fatigue Tests
 const DAMAGE_THREAT = { bothersome: 0, painful: 1, vicious: 2, dreadful: 3 };
 // Immediate-wound / Eye-fail Injury Severity (Feat die).
-function rollInjurySeverity() {
-  const r = rollFeatOnce();
+function rollInjurySeverity(fav) {
+  let r = rollFeatOnce();
+  // Ill-favoured (Clash Setback: Baneful strike, Ally in Danger): roll twice, keep the worse.
+  if (fav === 'ill') {
+    const r2 = rollFeatOnce(), sc = x => x.special === 'rune' ? 100 : (x.special === 'eye' ? -100 : x.value);
+    if (sc(r2) < sc(r)) r = r2;
+  }
   if (r.special === 'eye')  return 'grievous';
   if (r.special === 'rune') return 'fleeting';
   return (r.value <= 3) ? 'severe' : 'moderate';  // 1-3 severe, 4-10 moderate
@@ -796,9 +801,9 @@ const CLASH_SETBACK = {
   5:    { name: 'Obscuring Shadow', effect: 'Add persistent complication "Enduring Darkness".', auto: { complication: 'Enduring Darkness' } },
   6:    { name: 'Cut Off', effect: 'Your next Leader Focus is Ill-Favoured. If duelling, take no benefit from the clash.', auto: null },
   7:    { name: 'Fell Presence', effect: 'Gain 2 Shadow (Dread) and add persistent complication "Hateful Foes".', auto: { shadow: 2, complication: 'Hateful Foes' } },
-  8:    { name: 'Escape Blocked', effect: 'For the rest of the battle, Fleeing clash rolls are Ill-Favoured.', auto: null },
+  8:    { name: 'Escape Blocked', effect: 'For the rest of the battle, Fleeing clash rolls are Ill-Favoured. Rolled again: add persistent complication "They Are Too Many".', auto: null },
   9:    { name: 'Reinforcements', effect: 'Increase the foe\'s Resistance by 3.', auto: { foeRes: 3 } },
-  10:   { name: 'An Archfoe Appears', effect: 'An Archfoe enters. If one is already present, you lose 2d (not 1d) on the next clash.', auto: null },
+  10:   { name: 'An Archfoe Appears', effect: 'An Archfoe enters. If one is already present, they rampage through your Band, and you lose 2d (not 1d) on the next clash.', auto: null },
   rune: { name: 'The Band Falters', effect: 'Make a successful RALLY roll or add persistent complication "Failing Morale".', auto: null }
 };
 

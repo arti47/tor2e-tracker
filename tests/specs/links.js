@@ -2056,6 +2056,70 @@ module.exports = {
     checks.push({ ok: rkok && rk.home.step === 'fellowship' && !rk.home.active && rk.home.rolls === 0,
       msg: `Core p.109: the road home through safe lands also needs no rolls` });
 
+    // Moria p.216, the Clash Setback table: every row is played, not only the ones that change a number.
+    const cs = await safe(`
+      const save = JSON.stringify(char);
+      const oF = window.rollFeatOnce, oB = window.bandRoll, oI = window._doInlineRoll, oW = window._applyWoundFromFail, oM = window.showModal;
+      const out = {};
+      let calls = [], bandOk = true;
+      const fake = (ok) => ({ feat: { value: ok ? 9 : 1, special: null, label: ok ? '9' : '1' }, dice: [], icons: 0, total: ok ? 30 : 1, outcome: ok ? 'SUCCESS' : 'FAIL', weary: false });
+      window.bandRoll = (d, fav, tn, o) => { calls.push({ d, fav }); return fake(bandOk); };
+      window.showModal = async () => null;
+      const setback = (key) => {
+        let first = true;
+        window.rollFeatOnce = () => { if (first) { first = false; return key === 'eye' ? { value: 0, special: 'eye', label: 'Eye' } : key === 'rune' ? { value: 10, special: 'rune', label: 'Rune' } : { value: key, special: null, label: String(key) }; } return oF(); };
+        try { return rollClashSetback(); } finally { window.rollFeatOnce = oF; }
+      };
+      const fresh = () => {
+        char.moriaMode = true;
+        char.band.allies = Array.from({ length: 6 }, (_, i) => ({ id: 'cs' + i, name: 'Dwarf ' + i, injury: '', fatigue: '', outOfAction: false }));
+        char.band.dispositions = { expertise: 2, manoeuvre: 2, rally: 2, vigilance: 2, war: 3 };
+        char.mission = Object.assign(char.mission || {}, { roster: [] });
+        char.battle = Object.assign(char.battle || {}, { active: true, foeMight: 1, foeResistance: 6, foeResMax: 6, archfoe: 'none', advantages: [], complications: [], leaderFocus: 'fight', bandStance: 'balanced', focusBonus: 0, fleeIll: false, round: 1, harried: 0, log: [], cutOff: false, duelNoClash: false, archfoeRampage: false });
+        calls = []; bandOk = true;
+      };
+      try {
+        // 8: Escape blocked, then They Are Too Many when rolled again.
+        fresh(); setback(8); out.flee1 = char.battle.fleeIll; setback(8); out.tooMany = char.battle.complications.some(c => c.name === 'They Are Too Many');
+        // 6: the next Leader Focus is Ill-favoured, once.
+        fresh(); setback(6); out.cut = char.battle.cutOff; calls = [];
+        await resolveLeaderFocus(); out.cutFav = (calls[0] || {}).fav; out.cutCleared = !char.battle.cutOff;
+        // 6 in a Duel: no benefit from the next Clash roll.
+        fresh(); char.battle.leaderFocus = 'duel'; setback(6); clashRoll(); out.duelSpend = char.battle._pendingSpend;
+        // 10: an Archfoe appears (chosen), or rampages: -2d on the next Clash.
+        fresh(); setback(10); setbackArchfoe('greater'); out.af = [char.battle.archfoe, char.battle.foeResistance, char.battle.foeMight];
+        fresh(); char.battle.archfoe = 'lesser'; setback(10); calls = []; clashRoll(); out.rampageDice = (calls[0] || {}).d; calls = []; clashRoll(); out.afterDice = (calls[0] || {}).d;
+        // 1: Ally in Danger not removed in the next Clash roll: the ally is harmed (Ill-favoured).
+        fresh(); setback(1); char.battle.round = 2; /* the failed Clash that rolled it moves the round on */ const comp1 = char.battle.complications.find(c => c.name === 'Ally in Danger'); out.danger = !!(comp1 && comp1.ally);
+        clashRoll(); out.stillThere = char.battle.complications.some(c => c.name === 'Ally in Danger');
+        clashRoll(); out.harmed = char.band.allies.some(a => a.id === comp1.ally && a.injury) && !char.battle.complications.some(c => c.name === 'Ally in Danger');
+        // 2: the hero's Awareness roll fails: Wounded.
+        fresh(); let wounded = 0; window._applyWoundFromFail = () => { wounded++; };
+        window._doInlineRoll = () => ({ outcome: 'FAIL', total: 3, icons: 0 }); setback(2); out.wound = wounded === 1;
+        window._doInlineRoll = () => ({ outcome: 'SUCCESS', total: 20, icons: 0 }); setback(2); out.noWound = wounded === 1;
+        // 3: Manoeuvre fails: an Endurance Test and Difficult Ground.
+        fresh(); bandOk = false; calls = []; setback(3); out.ground = char.battle.complications.some(c => c.name === 'Difficult Ground') && calls.length === 2;
+        // Rune: Rally fails -> Failing Morale; succeeds -> nothing.
+        fresh(); bandOk = false; setback('rune'); out.morale = char.battle.complications.some(c => c.name === 'Failing Morale');
+        fresh(); bandOk = true; setback('rune'); out.noMorale = !char.battle.complications.some(c => c.name === 'Failing Morale');
+        // Eye: an Ill-favoured Endurance Test.
+        fresh(); calls = []; setback('eye'); out.baneful = (calls[0] || {}).fav;
+        // Harry: unused bonus dice are gone at the next Clash.
+        fresh(); char.battle.harried = 2; clashRoll(); out.harryGone = !char.battle.harried;
+      } finally {
+        window.rollFeatOnce = oF; window.bandRoll = oB; window._doInlineRoll = oI; window._applyWoundFromFail = oW; window.showModal = oM;
+        char = JSON.parse(save); saveCharacter(); render();
+      }
+      return out;`);
+    const csok = !cs.err;
+    checks.push({ ok: csok && cs.flee1 === true && cs.tooMany, msg: `p.216 Setback 8: Fleeing is Ill-favoured, and a second Escape Blocked adds "They Are Too Many" (${JSON.stringify(cs).slice(0, 300)})` });
+    checks.push({ ok: csok && cs.cut && cs.cutFav === 'ill' && cs.cutCleared && cs.duelSpend === 0, msg: `p.216 Setback 6: the next Leader Focus is Ill-favoured; in a Duel the next Clash brings nothing` });
+    checks.push({ ok: csok && JSON.stringify(cs.af) === '["greater",9,2]' && cs.rampageDice === 1 && cs.afterDice === 2, msg: `p.216 Setback 10: an Archfoe appears (Resistance and Might as chosen); one already there rampages for −2d once` });
+    checks.push({ ok: csok && cs.danger && cs.stillThere && cs.harmed, msg: `p.216 Setback 1: an Ally in Danger not saved in the next Clash roll is harmed` });
+    checks.push({ ok: csok && cs.wound && cs.noWound, msg: `p.216 Setback 2: a failed Awareness roll Wounds your hero` });
+    checks.push({ ok: csok && cs.ground && cs.morale && cs.noMorale && cs.baneful === 'ill' && cs.harryGone,
+      msg: `p.216 Setbacks 3, Rune and Eye: Manoeuvre/Rally rolls and an Ill-favoured Endurance Test are made; Harry dice expire at the next Clash` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

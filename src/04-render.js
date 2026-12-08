@@ -2314,6 +2314,7 @@ async function beginBattle() {
   b.objectiveRes = OBJECTIVE_RES[_setupObjres] || 0;
   b.objectiveResMax = b.objectiveRes;
   b.advantages = []; b.complications = []; b.focusBonus = 0; b.inspired = false; b.fleeIll = false;
+  b.cutOff = false; b.duelNoClash = false; b.archfoeRampage = false; b.harried = 0;
   b.leaderFocus = 'fight'; b.bandStance = 'balanced'; b.round = 1; b.log = []; b.active = true;
   // Get in Position — BATTLE roll
   const hs = _heroSkill('Battle');
@@ -2356,20 +2357,25 @@ async function resolveLeaderFocus() {
     saveCharacter(); renderBattle(); return;
   }
   let r, msg;
+  // Clash Setback 6: cut off from your Allies, the next Leader Focus roll is Ill-favoured
+  // (it cancels with Favoured, as any Ill-favoured roll does).
+  const cut = !!b.cutOff;
+  b.cutOff = false;
+  const lf = (favoured) => cut ? (favoured ? 'normal' : 'ill') : (favoured ? 'fav' : 'normal');
   if (focus === 'command') {
     const hs = _heroSkill('Battle');
-    r = bandRoll(hs.rating, hs.favoured ? 'fav' : 'normal', hs.tn, { weary: !!char.weary });
+    r = bandRoll(hs.rating, lf(hs.favoured), hs.tn, { weary: !!char.weary });
     if (r.outcome.startsWith('SUCCESS')) { b.focusBonus = 1 + r.icons; msg = `Command (BATTLE) ${outcomeWords(r.outcome)}: +${b.focusBonus}d on the Clash roll`; }
     else { b.complications.push({ name: 'Chaos in the Ranks', persistent: false }); msg = `Command (BATTLE) ${outcomeWords(r.outcome)}: temporary Complication "Chaos in the Ranks"`; }
   } else if (focus === 'inspire') {
     const hs = _heroSkill('Enhearten');
-    r = bandRoll(hs.rating, hs.favoured ? 'fav' : 'normal', hs.tn, { weary: !!char.weary });
+    r = bandRoll(hs.rating, lf(hs.favoured), hs.tn, { weary: !!char.weary });
     if (r.outcome.startsWith('SUCCESS')) { b.inspired = true; msg = `Inspire (ENHEARTEN) ${outcomeWords(r.outcome)}: the Band is Inspired until your next failed Clash` + (r.icons ? ' (and ignores Weary/Miserable)' : ''); }
     else { adj('shadow', 1); msg = `Inspire (ENHEARTEN) ${outcomeWords(r.outcome)}: +1 Shadow`; }
   } else if (focus === 'fight') {
     const p = _bestProf();
     const tn = (parseInt(char.strTN) || 14) + (b.foeMight || 0);
-    r = bandRoll(p.rating, 'normal', tn, { weary: !!char.weary });
+    r = bandRoll(p.rating, lf(false), tn, { weary: !!char.weary });
     if (r.outcome.startsWith('SUCCESS')) {
       b.foeResistance = Math.max(0, b.foeResistance - 1);
       if (r.icons > 0) b.focusBonus = (b.focusBonus || 0) + 1;
@@ -2380,7 +2386,7 @@ async function resolveLeaderFocus() {
       msg = `Fight (${p.name}) ${outcomeWords(r.outcome)}: you lose ${loss} Endurance`;
     }
   }
-  battleLog(`Leader Focus — ${msg}`);
+  battleLog(`Leader Focus — ${msg}${cut ? ' (Ill-favoured: cut off from your Allies)' : ''}`);
   saveCharacter(); render();
   checkBattleEnd();
 }
@@ -2390,11 +2396,24 @@ function clashRoll() {
   if (!b.active) return;
   const fleeing = b.bandStance === 'fleeing';
   const clashKey = fleeing ? 'manoeuvre' : 'war';
+  let preTail = '';
+  // Clash Setback 1: an Ally in Danger not rescued in the Clash roll after it is harmed.
+  (b.complications || []).filter(c => c.name === 'Ally in Danger' && c.dueRound && (b.round || 1) >= c.dueRound).forEach(c => {
+    const ally = (char.band.allies || []).find(a => a.id === c.ally && !a.outOfAction) || _pickLeastInjured();
+    preTail += ally ? `<br><small>The Ally in Danger was not saved.</small>` + _injureAllyBySeverity(ally, 'ill') : '';
+    battleLog(`Ally in Danger — not saved in time${ally ? `: ${escapeHtml(ally.name)} is harmed` : ''}.`);
+    c._done = true;
+  });
+  b.complications = (b.complications || []).filter(c => !c._done);
+  // Harrying the Archfoe "must be used before the next Clash round".
+  if ((parseInt(b.harried) || 0) > 0) { preTail += `<br><small>The unused Harry bonus (+${b.harried}d) is gone.</small>`; b.harried = 0; }
   let dice = (char.band.dispositions[clashKey]) || 0;
   dice += b.focusBonus || 0;
   dice += (b.advantages || []).length;
   dice -= (b.complications || []).length;
-  if (b.archfoe !== 'none') dice -= 1;
+  // Clash Setback 10 with an Archfoe already present: it rampages, −2d instead of −1d, once.
+  if (b.archfoe !== 'none') dice -= b.archfoeRampage ? 2 : 1;
+  b.archfoeRampage = false;
   dice += _bandBonusDice('clash', clashKey);  // Ally Gift (+1) + Hope spend (+1/+2 focus)
   dice = Math.max(0, dice);
   let fav = 'normal';
@@ -2410,7 +2429,7 @@ function clashRoll() {
   const r = bandRoll(dice, fav, tn, { kinglyWard: _giftKinglyWard('clash') });
   _renderBandRoll(r, tn, `Clash · ${fleeing ? 'Manoeuvre' : 'War'} ${dice}d`, 'b-clash-dice', 'b-clash-total', 'b-clash-summary', 'b-clash-result');
   const sumEl = document.getElementById('b-clash-summary');
-  let tail = aggrNote + _resolveBandExtras(r, 'clash', clashKey);
+  let tail = preTail + aggrNote + _resolveBandExtras(r, 'clash', clashKey);
   const iconsIgnored = (b.bandStance === 'guarded') || fleeing;
   // A temporary Advantage or Complication lasts for the next Clash only (the app's own words when
   // one is added): this Clash has counted it, so it goes. They used to stack forever, and four
@@ -2421,9 +2440,11 @@ function clashRoll() {
   if (tempGone) tail += `<br><small>${tempGone} temporary ${tempGone === 1 ? 'effect has' : 'effects have'} passed.</small>`;
 
   if (r.outcome.startsWith('SUCCESS')) {
-    const successes = 1 + (iconsIgnored ? 0 : r.icons);
+    let successes = 1 + (iconsIgnored ? 0 : r.icons);
+    // Clash Setback 6 during a Duel: no benefit from this Clash roll.
+    if (b.duelNoClash) { successes = 0; tail += '<br><small>Cut off in the Duel: this Clash brings you nothing.</small>'; }
     b._pendingSpend = successes;
-    tail += `<br><strong>${successes} success${successes > 1 ? 'es' : ''}</strong> to spend below.`;
+    if (successes) tail += `<br><strong>${successes} success${successes > 1 ? 'es' : ''}</strong> to spend below.`;
     battleLog(`Clash (${fleeing ? 'Manoeuvre' : 'War'} ${dice}d) — <span class="result-tag tag-success">${outcomeWords(r.outcome)}</span>, ${successes} success(es)`);
   } else {
     b.advantages = [];  // RAW: a failed Clash loses all Advantages (persistent included)
@@ -2440,6 +2461,7 @@ function clashRoll() {
     if (r.feat.special === 'eye') tail += rollClashSetback();
   }
   b.focusBonus = 0;
+  b.duelNoClash = false;
   b.round = (b.round || 1) + 1;
   saveCharacter();
   renderBattle();
@@ -2449,19 +2471,82 @@ function clashRoll() {
   checkBattleEnd();
 }
 
+/** The Clash Setback table (Moria, Solo Play in Moria p.216). Every row is now played, not only
+    the rows that change a number: the rolls it calls for are rolled, and the effects that wait for a
+    later moment (Ally in Danger, Cut Off, Escape Blocked, a rampaging Archfoe) are kept on the battle
+    and applied there. */
 function rollClashSetback() {
   const b = char.battle;
   const r = rollFeatOnce();
   const key = r.special === 'eye' ? 'eye' : (r.special === 'rune' ? 'rune' : r.value);
   const sb = CLASH_SETBACK[key];
-  let auto = '';
-  if (sb.auto) {
-    if (sb.auto.foeRes) { b.foeResistance += sb.auto.foeRes; auto += ` [foe Resistance +${sb.auto.foeRes}]`; }
-    if (sb.auto.shadow) { adj('shadow', sb.auto.shadow); auto += ` [+${sb.auto.shadow} Shadow]`; }
-    if (sb.auto.complication) { b.complications.push({ name: sb.auto.complication, persistent: true }); auto += ` [+complication "${sb.auto.complication}"]`; }
+  const said = [];
+  const comp = (name, extra) => { b.complications.push(Object.assign({ name, persistent: true }, extra || {})); said.push(`persistent complication <em>${escapeHtml(name)}</em>`); };
+  const clashET = (fav) => {
+    const etn = bandTN() + (b.foeMight || 0);
+    const er = bandRoll(parseInt(char.band.dispositions.rally) || 0, fav || 'normal', etn);
+    const ok = er.outcome.startsWith('SUCCESS');
+    said.push(`${fav === 'ill' ? 'Ill-favoured ' : ''}Endurance Test ${ok ? 'passed' : 'failed'}`);
+    return ok ? '' : _applyInjuryFromFail(er, { sevFav: fav });
+  };
+  const dispRoll = (key, label) => {
+    const rr = bandRoll(parseInt(char.band.dispositions[key]) || 0, 'normal', bandTN());
+    const ok = rr.outcome.startsWith('SUCCESS');
+    said.push(`${label} roll ${ok ? 'succeeds' : 'fails'}`);
+    return ok;
+  };
+  let hurt = '';
+  if (key === 'eye') {
+    hurt = clashET('ill');
+  } else if (key === 1) {
+    const living = missionAllies().filter(a => !a.outOfAction);
+    const ally = living.length ? living[Math.floor(Math.random() * living.length)] : null;
+    // "If you fail to remove this complication in the next Clash roll, the Ally is harmed":
+    // it is checked at the Clash after next (b.round moves on once this Clash is done).
+    comp('Ally in Danger', { ally: ally ? ally.id : null, dueRound: (b.round || 1) + 2 });
+    if (ally) said.push(`${escapeHtml(ally.name)} is in danger`);
+  } else if (key === 2) {
+    const sk = _heroSkill('Awareness');
+    _suspendInlineEye(true);          // a roll in battle: the Eye of Mordor counts rolls outside combat
+    let hr; try { hr = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Awareness · unexpected attack'); } finally { _suspendInlineEye(false); }
+    if (String(hr.outcome).startsWith('SUCCESS')) said.push('your Awareness roll succeeds — the blow misses');
+    else { said.push('your Awareness roll fails — you are Wounded'); _applyWoundFromFail(); }
+  } else if (key === 3) {
+    if (!dispRoll('manoeuvre', 'Manoeuvre')) { hurt = clashET(); comp('Difficult Ground'); }
+  } else if (key === 6) {
+    if (b.leaderFocus === 'duel') { b.duelNoClash = true; said.push('in the Duel, you take no benefit from the next Clash roll'); }
+    else { b.cutOff = true; said.push('your next Leader Focus roll is Ill-favoured'); }
+  } else if (key === 8) {
+    if (b.fleeIll) comp('They Are Too Many');
+    else { b.fleeIll = true; said.push('Fleeing Clash rolls are Ill-favoured for the rest of the Battle'); }
+  } else if (key === 10) {
+    if (b.archfoe && b.archfoe !== 'none') { b.archfoeRampage = true; said.push('the Archfoe rampages through your Band: −2d on the next Clash roll'); }
+    else said.push('choose what kind of Archfoe appears');
+  } else if (key === 'rune') {
+    if (!dispRoll('rally', 'Rally')) comp('Failing Morale');
   }
-  battleLog(`👁 Clash Setback — <strong>${sb.name}</strong>: ${sb.effect}${auto}`);
-  return `<br><span class="result-tag" style="background:var(--btn-alert-bg);color:white">👁 Setback: ${escapeHtml(sb.name)}</span><br><small>${sb.effect}${auto}</small>`;
+  if (sb.auto) {
+    if (sb.auto.foeRes) { b.foeResistance += sb.auto.foeRes; b.foeResMax = Math.max(b.foeResMax || 0, b.foeResistance); said.push(`foe Resistance +${sb.auto.foeRes}`); }
+    if (sb.auto.shadow) { adj('shadow', sb.auto.shadow); said.push(`+${sb.auto.shadow} Shadow`); }
+    if (sb.auto.complication && key !== 1) comp(sb.auto.complication);
+  }
+  const archfoePick = (key === 10 && !(b.archfoe && b.archfoe !== 'none'))
+    ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="add-row-btn" onclick="setbackArchfoe('lesser')">A Lesser Archfoe</button><button class="add-row-btn" onclick="setbackArchfoe('greater')">A Greater Archfoe</button></div>` : '';
+  battleLog(`👁 Clash Setback — <strong>${sb.name}</strong>: ${said.join('; ')}.`);
+  return `<br><span class="result-tag" style="background:var(--btn-alert-bg);color:white">👁 Setback: ${escapeHtml(sb.name)}</span><br><small>${sb.effect}</small><br><small><strong>${said.join('; ')}.</strong></small>${hurt}${archfoePick}`;
+}
+
+/** Setback 10 with no Archfoe yet: the player names which kind appears. */
+function setbackArchfoe(kind) {
+  const b = char.battle;
+  if (!b.active || (b.archfoe && b.archfoe !== 'none')) return;
+  const af = ARCHFOE_MODS[kind] || ARCHFOE_MODS.lesser;
+  b.archfoe = kind;
+  b.foeMight = (parseInt(b.foeMight) || 0) + af.dM;
+  b.foeResistance = (parseInt(b.foeResistance) || 0) + af.dR;
+  b.foeResMax = Math.max(b.foeResMax || 0, b.foeResistance);
+  battleLog(`☠ A ${kind === 'greater' ? 'Greater' : 'Lesser'} Archfoe appears (${af.label}).`);
+  saveCharacter(); render();
 }
 
 function renderClashSpend() {
@@ -2890,19 +2975,25 @@ function bandRoll(successDice, fav, tn, opts) {
   return { feat, dice, icons, total, outcome, weary };
 }
 
+/** An ally rolls on the Injury Severity table (Ill-favoured when a Clash Setback says so). The
+    shared Shadow follows a Severe or Grievous result, as it does for any band injury. */
+function _injureAllyBySeverity(a, fav, mark) {
+  const sev = rollInjurySeverity(fav);
+  if (INJURY_ORDER.indexOf(sev) > INJURY_ORDER.indexOf(a.injury || '')) a.injury = sev;
+  let extra = `<br><strong style="color:var(--red)">${mark || ''}${escapeHtml(a.name)} → Injury Severity: ${sev.toUpperCase()}${fav === 'ill' ? ' (Ill-favoured)' : ''}</strong>`;
+  if (sev === 'severe' || sev === 'grievous') extra += gainBandShadow(1, `${escapeHtml(a.name)} ${sev}`); else saveCharacter();
+  return extra;
+}
+
 // Apply an injury to the least-injured living ally after a FAILED band roll, with shared-Shadow
 // gain (Phase 3). Returns the HTML tail to append to a result summary. Shared by Endurance Tests
 // and Clash failures.
-function _applyInjuryFromFail(r) {
+function _applyInjuryFromFail(r, opts) {
   const a = _pickLeastInjured();
   if (!a) return '<br><small style="color:var(--text-muted)">No living ally to take the hit.</small>';
   let extra = '', shadowGain = 0, shadowReason = '';
-  if (r.feat.special === 'eye') {
-    const sev = rollInjurySeverity();
-    if (INJURY_ORDER.indexOf(sev) > INJURY_ORDER.indexOf(a.injury || '')) a.injury = sev;
-    extra = `<br><strong style="color:var(--red)">👁 ${escapeHtml(a.name)} → Injury Severity: ${sev.toUpperCase()}</strong>`;
-    if (sev === 'severe' || sev === 'grievous') { shadowGain = 1; shadowReason = `${escapeHtml(a.name)} ${sev}`; }
-  } else {
+  if (r.feat.special === 'eye') return _injureAllyBySeverity(a, (opts || {}).sevFav, '👁 ');
+  {
     const res = _worsenInjury(a);
     if (res === 'dead') { extra = `<br><strong style="color:var(--red)">${escapeHtml(a.name)} is slain! (out of action)</strong>`; shadowGain = 2; shadowReason = `${escapeHtml(a.name)} lost`; }
     else { extra = `<br><strong style="color:var(--red-dark)">${escapeHtml(a.name)} suffers a ${res} injury</strong>`; if (res === 'severe' || res === 'grievous') { shadowGain = 1; shadowReason = `${escapeHtml(a.name)} ${res}`; } }
