@@ -1674,7 +1674,10 @@ input[type="radio"]:checked::after { content: ''; position: absolute; inset: 3px
   .header, .header .hud, .header nav.tabs { transition: padding .18s var(--ease, ease); }
   body.hdr-slim .header { display: flex; align-items: center; gap: var(--sp-2, 8px); padding-top: 4px; padding-bottom: 4px; cursor: pointer; }
   body.hdr-slim .header-row { flex: 0 0 auto; min-height: 34px; gap: 4px; }
-  body.hdr-slim .header-row .menu-btn, body.hdr-slim .header .hn-text, body.hdr-slim .header .hn-chev,
+  /* The Menu stays in the folded header: a player who had scrolled down could not find it at all
+     (UX bots, 2026-12-08 — the Battle task stalled on "Couldn't find Menu"). */
+  body.hdr-slim .header-row .menu-btn { width: 36px; height: 36px; min-width: 36px; padding: 0; flex: 0 0 36px; }
+  body.hdr-slim .header .hn-text, body.hdr-slim .header .hn-chev,
   body.hdr-slim #campaign-pill, body.hdr-slim #retired-pill { display: none !important; }
   body.hdr-slim .header .monogram { width: 28px; height: 28px; flex-basis: 28px; }
   body.hdr-slim .header .monogram svg { width: 28px; height: 28px; }

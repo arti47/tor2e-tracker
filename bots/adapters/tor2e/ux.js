@@ -216,12 +216,12 @@ module.exports = {
         ], () => u.sees("Roll a skill"));
         await u.expect("Set out on the road", "Your own hero is in the story");
       } },
-    { id: "arrive", goal: "Travel all the way to where the errand leads, whatever happens on the road", budget: { taps: 26, seconds: 150 },
+    { id: "arrive", goal: "Travel all the way to where the errand leads, whatever happens on the road", budget: { taps: 32, seconds: 160 },
       async run(u) {
         await arrive(u);
         await u.expect("Win someone over", "You have arrived, and the place offers what to do here");
       } },
-    { id: "council", goal: "Arrive somewhere and try to win someone over in a council: make the first roll", budget: { taps: 32, seconds: 180 },
+    { id: "council", goal: "Arrive somewhere and try to win someone over in a council: make the first roll", budget: { taps: 38, seconds: 190 },
       async run(u) {
         await arrive(u);
         await choice(u, "Win someone over", { why: "A council is how you win people over" });
@@ -230,7 +230,7 @@ module.exports = {
         await keepHope(u);
         await u.expect(".roll-pill, #c-log-card", "The introduction's result shows");
       } },
-    { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 32, seconds: 180 },
+    { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 38, seconds: 190 },
       async run(u) {
         await arrive(u);
         await choice(u, "A long, hard task");

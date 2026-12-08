@@ -1815,6 +1815,57 @@ module.exports = {
     checks.push({ ok: r5ok('band') && r5ok('noneHeld'), msg: `R5 Q2: a chamber "Held by foes" brings an Orc-band, whatever its challenge` });
     checks.push({ ok: r5ok('fightFirst') && r5ok('thenSkill'), msg: `R5 Q2: the foes come first; the chamber's own test after them` });
 
+    // UX bots, deep flows (2026-12-08): what the deep-flow personas got stuck on.
+    const dx = await safe(reset + `
+      const out = {}; const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      // A blank hero: applying a culture asks nothing (there is nothing to overwrite).
+      newCharacter(); closeAll();
+      let asked = false; const oc = window.confirmStyled; window.confirmStyled = async () => { asked = true; return true; };
+      try {
+        document.getElementById('culture-pick').value = 'Bardings'; document.getElementById('culture-pick').dispatchEvent(new Event('change'));
+        document.getElementById('attr-set').value = '3';
+        await applyCulture();
+      } finally { window.confirmStyled = oc; }
+      out.noConfirm = !asked && char.culture === 'Bardings';
+      closeAll();
+      return out;`);
+    const dx2 = await safe(reset + `
+      const out = {}; const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      // A chosen undertaking says so in words.
+      openFPWizard(); fpState.phaseType = 'ordinary'; fpRenderStep4();
+      fpToggleUndertaking(FP_UNDERTAKINGS.find(u => !u.yuleOnly).id);
+      out.chosen = /Chosen/.test(document.getElementById('fp-undertaking-list').innerText);
+      fpClose(); closeAll();
+      // A Rune on a story roll, on Play: a banner in the story, no dialog.
+      document.querySelector('.tab[data-tab=play]').click(); renderPlay();
+      _soloFortuneOffer({ featSpecial: 'rune' });
+      await new Promise(r => setTimeout(r, 700));
+      out.banner = !!document.querySelector('#play-body .fortune-banner') && !document.querySelector('#styled-modal-overlay.show');
+      playFortune(false);
+      out.gone = !document.querySelector('#play-body .fortune-banner');
+      // The Fellowship Phase recap is told in the story.
+      const n0 = (typeof _playFeed !== 'undefined' ? _playFeed.length : 0);
+      openFPWizard(); fpState.phaseType = 'ordinary';
+      const oa = window.alertStyled; let dlg = false; window.alertStyled = () => { dlg = true; };
+      try { await fpComplete(); } finally { window.alertStyled = oa; }
+      out.recap = !dlg && _playFeed.some(l => /Fellowship Phase is over/.test(l.text || ''));
+      closeAll();
+      // The folded header keeps the Menu.
+      document.body.classList.add('hdr-slim');
+      const mb = document.querySelector('.header-row [data-bot=menu-open]');
+      out.menu = !!mb && mb.checkVisibility() && mb.getBoundingClientRect().width >= 30;
+      document.body.classList.remove('hdr-slim');
+      // Labels a screen reader needs.
+      out.labels = document.getElementById('pick-list').getAttribute('aria-labelledby') === 'pick-title' && !!document.querySelector('label[for=j-hardTerrainHexes]');
+      return out;`);
+    const dxok = k => !dx.err && dx[k], dx2ok = k => !dx2.err && dx2[k];
+    checks.push({ ok: dxok('noConfirm'), msg: `UXD: a blank hero takes its culture without an "Are you sure?" (${JSON.stringify(dx).slice(0, 200)})` });
+    checks.push({ ok: dx2ok('chosen'), msg: `UXD: a chosen Fellowship undertaking says "Chosen" (${JSON.stringify(dx2).slice(0, 200)})` });
+    checks.push({ ok: dx2ok('banner') && dx2ok('gone'), msg: `UXD: a Rune on a story roll is offered as a banner on Play, not a late dialog` });
+    checks.push({ ok: dx2ok('recap'), msg: `UXD: the Fellowship Phase recap is told in the story, not a "Got it" dialog` });
+    checks.push({ ok: dx2ok('menu'), msg: `UXD: the folded header keeps the Menu button` });
+    checks.push({ ok: dx2ok('labels'), msg: `UXD: the pick list and the rough-ground box have names` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

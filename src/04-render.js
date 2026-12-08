@@ -954,7 +954,14 @@ async function fpComplete() {
   fpClose();
   if (typeof tableFpDone === 'function') tableFpDone();   // table play: tell the Loremaster this hero is done
   // A titled recap, not awaited: an untitled "Got it" was a dead end for anyone using a screen reader.
-  if (log.length > 0) alertStyled(log.map(l => escapeHtml(l.replace(/✅|⚠️|📝/g, '').trim())).join('<br>'), 'The Fellowship Phase is over');
+  if (log.length > 0) {
+    const lines = log.map(l => escapeHtml(l.replace(/✅|⚠️|📝/g, '').trim()));
+    // In a saga the recap is told in the story (GOTCHA 79); a "Got it"-only dialog was a dead end.
+    if (char.saga && char.saga.started && typeof playSay === 'function' && !(typeof tableActive === 'function' && tableActive())) {
+      playSay('<strong>The Fellowship Phase is over.</strong> ' + lines.join(' · '));
+      showToast('The Fellowship Phase is over — the story says what came of it.');
+    } else alertStyled(lines.join('<br>'), 'The Fellowship Phase is over');
+  }
 }
 
 /* ---------- SKILL ENDEAVOUR ---------- */
@@ -1714,6 +1721,10 @@ function _soloEyeFromRoll(r) {
 function _soloFortuneOffer(r) {
   if (!r || (r.featSpecial !== 'rune' && r.featSpecial !== 'eye')) return;
   const isIll = r.featSpecial === 'eye';
+  // On ▶ Play the offer is a banner in the story, not a dialog that arrives a moment after the roll
+  // and lands on the button the player was reaching for (UX bots, 2026-12-08: "blocked").
+  const onPlay = (() => { const p = document.getElementById('panel-play'); return !!(p && p.classList.contains('active') && char.saga && char.saga.started && !(typeof tableActive === 'function' && tableActive())); })();
+  if (onPlay) { sagaState().fortuneOffer = isIll ? 'eye' : 'rune'; saveCharacter(); if (typeof renderPlay === 'function') setTimeout(renderPlay, 0); return; }
   // Gate on what is actually on screen, not on a flag: a flag survives a dialog that was hidden
   // without resolving (the Escape handler can do that), and then no roll is ever offered a table
   // again for the rest of the session — a silent, permanent loss of the feature.
@@ -5113,6 +5124,27 @@ function owedChoices(C, opts) {
 }
 /* A milestone is a reward to claim, not the story's next step: on ▶ Play it sits in a quiet banner
    above the choices (it used to be the first, gold card, ahead of "Set out"). */
+/** A Rune or an Eye on a story roll: roll Fortune / Ill-Fortune, or let it go. */
+function playFortuneBanner() {
+  const k = char.saga && char.saga.fortuneOffer; if (!k || char.retired) return '';
+  const ill = k === 'eye';
+  return `<div class="ms-banner fortune-banner" role="note"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#${ill ? 'i-eye' : 'i-star'}"/></svg>` +
+    `<span><strong>${ill ? 'An Eye on that roll.' : 'A Gandalf Rune on that roll.'}</strong> <small>${ill ? 'The Enemy\'s luck turns: roll for a complication?' : 'Fortune favours you: roll for a turn of luck?'} Optional — for the rolls that matter.</small></span>` +
+    `<button type="button" class="btn btn-secondary ms-claim" onclick="playFortune(true)">${ill ? 'Roll Ill-Fortune' : 'Roll Fortune'}</button>` +
+    `<button type="button" class="btn btn-quiet ms-claim" onclick="playFortune(false)">Not this time</button></div></div>`;
+}
+function playFortune(roll) {
+  const k = char.saga && char.saga.fortuneOffer; if (!k) return renderPlay();
+  char.saga.fortuneOffer = null;
+  if (roll && typeof fortuneTableRoll === 'function') {
+    const ill = k === 'eye', out = fortuneTableRoll(ill);
+    const label = ill ? 'Ill-Fortune' : 'Fortune';
+    if (typeof journalAuto === 'function') journalAuto('ojc', 'oracle', `🎲 ${label} (Feat ${out.r.label}): ${out.entry.text}`);
+    playSay(`<strong>${label}:</strong> ${escapeHtml(out.entry.text)}`);
+    render();
+  }
+  saveCharacter(); renderPlay();
+}
 function playMilestoneBanner() {
   const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
   if (!due.length || char.retired) return '';
@@ -6954,7 +6986,7 @@ function _renderPlayBody(host, s, pp) {
        ${road}
        ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Continue">${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
-     ${playMilestoneBanner()}${playChoiceCards(choices)}${teachCardHtml(false)}
+     ${playFortuneBanner()}${playMilestoneBanner()}${playChoiceCards(choices)}${teachCardHtml(false)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;
   // Round 8: when the story moves (home → road → place), the scene cross-fades and its heading writes in
   const key = (s.step || '') + '|' + terrain + '|' + (jr.active ? 1 : 0);
