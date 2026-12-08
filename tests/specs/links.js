@@ -993,7 +993,7 @@ module.exports = {
       window.showModal = async (o) => ((o.buttons || []).find(b => b.value === 'qualified') || {}).value || 'qualified';
       await endMission();
       out.cleared = !char.eyesInDark;
-      // The quiet road home: Strider Mode only, not in Moria; it passes the days and brings you home.
+      // The quiet road home: any hero (Core Rules p.109), not in Moria; it passes the days and brings you home.
       char.moriaMode = false; char.striderMode = true;
       char.saga = Object.assign(sagaState(), { started: true, premise: 'p', step: 'home' });
       char.journey = { active: false, origin: 'Bree', destination: 'Weathertop', totalHexes: 6, hardTerrainHexes: 0, currentHex: 6, events: [] };
@@ -2002,6 +2002,59 @@ module.exports = {
       return out;`);
     checks.push({ ok: !mfd.err && mfd.hurried === 0 && mfd.brief === 3 && mfd.extended === 14 && mfd.clock === 14,
       msg: `Moria: a Fellowship Phase passes time — Hurried 0, Brief 3 days, Extended 2 weeks (${JSON.stringify(mfd)})` });
+
+    // When to use the journey rules (Strider Mode, citing Core Rules p.109): dangerous lands take the
+    // full journey; some risk, one Travel roll; safe lands (or home the same way), no rolls.
+    const rk = await safe(`
+      const save = JSON.stringify(char), om = window.showModal, op = window.promptStyled, oRoll = window._doInlineRoll;
+      const out = {};
+      let asked = 0, rolls = [];
+      window._doInlineRoll = (d, f, tn, label, o) => { rolls.push(label || ''); return oRoll(d, f, tn, label, o); };
+      const run = async (kind, moria) => {
+        char.moriaMode = !!moria; char.striderMode = !moria;
+        char.saga = Object.assign(sagaState(), { started: true, premise: 'p', step: 'haven' });
+        char.journey = { active: false, events: [] };
+        if (moria) { char.band.allies = Array.from({ length: 6 }, (_, i) => ({ id: 'q' + i, name: 'Q' + i })); char.mission = Object.assign(char.mission || {}, { active: true }); }
+        rolls = []; asked = 0;
+        window.promptStyled = async () => 'Archet';
+        window.showModal = async (o) => {
+          if (/What kind of road/.test(o.title || '')) { asked++; return kind; }
+          if (/How far/.test(o.title || '')) return 4;
+          return (o.buttons && o.buttons[0] && o.buttons[0].value) || null;
+        };
+        const d0 = parseInt(char.dayCount) || 0;
+        await playSetOut();
+        return { asked, days: (parseInt(char.dayCount) || 0) - d0, step: sagaState().step, active: !!(char.journey || {}).active, rolls: rolls.slice(), hexes: (char.journey || {}).totalHexes };
+      };
+      try {
+        out.safe = await run('safe');
+        out.roll = await run('roll');
+        out.full = await run('full');
+        out.moria = await run('safe', true);
+        // Home again a different way, through safe lands: no rolls, home.
+        char.moriaMode = false; char.striderMode = true;
+        char.saga.step = 'home'; char.journey = { active: false, origin: 'Bree', destination: 'Archet', totalHexes: 4, events: [] };
+        rolls = [];
+        window.showModal = async (o) => /What kind of road/.test(o.title || '') ? 'safe' : (/How far is the road back/.test(o.title || '') ? 9 : null);
+        await playSetOutHome();
+        out.home = { step: sagaState().step, active: !!(char.journey || {}).active, rolls: rolls.length };
+      } finally {
+        window.showModal = om; window.promptStyled = op; window._doInlineRoll = oRoll;
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        char = JSON.parse(save); saveCharacter(); render();
+      }
+      return out;`);
+    const rkok = !rk.err && rk.safe && rk.roll && rk.full && rk.moria && rk.home;
+    checks.push({ ok: rkok && rk.safe.asked === 1 && rk.safe.days === 4 && rk.safe.step === 'location' && !rk.safe.active && rk.safe.rolls.length === 0 && rk.safe.hexes === 4,
+      msg: `Core p.109: a road through safe lands needs no rolls — the days pass and you are there (${JSON.stringify(rk).slice(0, 260)})` });
+    checks.push({ ok: rkok && rk.roll.rolls.length === 1 && /Travel/.test(rk.roll.rolls[0]) && rk.roll.step === 'location' && !rk.roll.active,
+      msg: `Core p.109: a road with some risk is settled by one Travel roll` });
+    checks.push({ ok: rkok && rk.full.active && rk.full.step === 'journey' && rk.full.rolls.length === 0,
+      msg: `Core p.109: dangerous lands start the full journey` });
+    checks.push({ ok: rkok && rk.moria.asked === 0 && rk.moria.active,
+      msg: `Moria keeps its own journeys: the road-kind question is not asked there` });
+    checks.push({ ok: rkok && rk.home.step === 'fellowship' && !rk.home.active && rk.home.rolls === 0,
+      msg: `Core p.109: the road home through safe lands also needs no rolls` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

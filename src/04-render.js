@@ -5722,6 +5722,12 @@ async function playSetOut() {
     const o = document.getElementById('j-origin'); if (o && !o.value && typeof homePlaceName === 'function') o.value = homePlaceName();
     return;
   }
+  const kind = await _askRoadKind();
+  if (!kind) return;
+  if (kind === 'roll' || kind === 'safe') {
+    const from0 = (typeof homePlaceName === 'function' && homePlaceName()) || char.safeHaven || 'home';
+    return playQuickRoad(from0, String(dest).trim() || 'somewhere', far, kind, false);
+  }
   let deeps = false;
   if (typeof isMoria === 'function' && isMoria()) {
     const where = await showModal({
@@ -5801,11 +5807,66 @@ async function playArriveHome() {
   renderPlay();
 }
 
-/** Strider Mode lets a lone hero go home along the same path without rolls. Moria keeps its
-    own journey rules, so it is offered only in Strider Mode, after a journey out. */
+/** When to use the journey rules (Strider Mode, citing Core Rules p.109): "the rules for journey
+    resolution should be used when travelling to a specific destination across dangerous lands. If
+    there is enough uncertainty or danger to warrant a skill test, but the journey is not worthy of
+    the full journey rules, you can see how you fare with a TRAVEL roll. For mundane travel within
+    safe territory, or when returning home along the same path, the fate of your journey can be
+    resolved without any rolls." Moria keeps its own journey rules. */
+function _roadKindsOk() { return !(typeof isMoria === 'function' && isMoria()); }
+async function _askRoadKind() {
+  if (!_roadKindsOk()) return 'full';
+  return await showModal({
+    title: 'What kind of road?',
+    message: 'Only a road through dangerous lands needs the full journey rules.',
+    buttons: [
+      { label: 'Dangerous lands — the full journey', value: 'full' },
+      { label: 'Some risk — one Travel roll', value: 'roll' },
+      { label: 'Safe lands — no rolls', value: 'safe' }
+    ]
+  });
+}
+/** A road settled without the journey rules: the days pass (one a hex, as on any road), and for a
+    risky one a single TRAVEL roll says how you fare. The rules give a failed roll no fixed cost:
+    what it means is for the story. */
+async function playQuickRoad(from, to, hexes, kind, homeward) {
+  const days = journeyDaysFor(hexes, { totalHexes: hexes, hardTerrainHexes: 0 });
+  let rollLine = '';
+  if (kind === 'roll') {
+    const sk = _heroSkill('Travel');
+    await storyHope('Travel');
+    const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Travel · the road');
+    const ok = String(r.outcome).startsWith('SUCCESS');
+    rollLine = (ok ? 'You make your way without trouble.'
+      : '<strong>The road goes badly.</strong> The rules leave what it costs to the story: decide, or ask the Oracle what went wrong.') +
+      ' ' + _pillText('Travel', r.total, sk.tn, ok);
+  }
+  const woundBefore = !!char.wounded;
+  if (days > 0) advanceDays(days);
+  const mended = woundBefore && !char.wounded;
+  // Kept as a finished road, so the way back can be the same path, without rolls.
+  char.journey = { active: false, origin: from, destination: to, totalHexes: hexes, hardTerrainHexes: 0,
+    currentHex: hexes, season: calendarSeason(), region: _regionLabel(char.huntRegion || 'wild'),
+    forcedMarch: false, mounted: false, roles: {}, travelFatigue: 0, daysElapsed: days, events: [], nextEventHex: null, quick: kind };
+  sagaState().step = homeward ? 'fellowship' : 'location';
+  if (homeward && char.patron) offerMilestone('Complete a patron\'s mission', null);
+  if (typeof logTimeline === 'function') logTimeline('journey', `Travelled from ${from} to ${to} (${days} day${days === 1 ? '' : 's'}, ${kind === 'roll' ? 'one Travel roll' : 'no rolls'})`);
+  saveCharacter();
+  playClearFeed();
+  playScene(homeward ? `Home at ${to}` : `At ${to}`);
+  playSay(`${kind === 'safe' ? 'The road runs through safe lands.' : 'The road holds some risk, but it is no great journey.'} ` +
+    `<strong>${days} day${days === 1 ? '' : 's'}</strong> later you reach <strong>${escapeHtml(to)}</strong>.`);
+  if (rollLine) playSay(rollLine);
+  if (mended) playSay('Your wound mended on the way.');
+  if (typeof renderHud === 'function') renderHud();
+  renderPlay();
+}
+
+/** Any hero may go home along the same path without rolls (Core Rules p.109, quoted in Strider Mode). Moria keeps its
+    own journey rules, so it is not offered there. Offered after a journey out. */
 function _quietHomeOk() {
   const j = char.journey || {};
-  return !!char.striderMode && !(typeof isMoria === 'function' && isMoria()) && !j.active && (parseInt(j.totalHexes) || 0) > 0;
+  return !(typeof isMoria === 'function' && isMoria()) && !j.active && (parseInt(j.totalHexes) || 0) > 0;
 }
 function playQuietHome(home, from) {
   const j = char.journey || {};
@@ -5847,6 +5908,11 @@ async function playSetOutHome() {
   if (!far) return;
   if (far === 'quiet') return playQuietHome(home, from);
   const hexes = (far === 'same') ? (parseInt((char.journey || {}).totalHexes) || 9) : far;
+  if (far !== 'same') {
+    const kind = await _askRoadKind();
+    if (!kind) return;
+    if (kind === 'roll' || kind === 'safe') return playQuickRoad(from, home, hexes, kind, true);
+  }
   // "The way we came" means the same road: keep the outbound region rather than silently
   // re-rolling the hero into whatever their Hunt region happens to be. The Journey tab renders
   // `region + ' Land'`, so the value must be capitalised the way its own picker writes it.
