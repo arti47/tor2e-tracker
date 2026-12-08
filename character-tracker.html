@@ -189,7 +189,7 @@
       </select>
     </div>
     
-    <p class="hint" style="text-align:left;margin:6px 0 0 0">Same tables as the <a href="#" onclick="document.querySelector('.tab[data-tab=oracle]').click();return false" style="color:var(--gold)">Oracle tab</a> — this one just keeps you in the scene you are writing.</p>
+    <p class="hint" style="text-align:left;margin:6px 0 0 0">Same tables as the <a href="#" onclick="document.querySelector('.tab[data-tab=oracle]').click();return false" style="color:var(--gold)">Oracle</a> — this one just keeps you in the scene you are writing.</p>
     <div style="display:flex;gap:6px;margin-top:6px">
       <button class="add-row-btn" onclick="chronicleAsk()" style="flex:1;background:var(--gold)">🔮 Ask</button>
       <button class="add-row-btn" onclick="chronicleLore()" style="flex:1;background:var(--btn-secondary-bg);font-size:var(--fs-xs)" title="Action / Aspect / Focus inspiration">Lore words</button>
@@ -1034,7 +1034,7 @@
       <div class="j-exact" id="j-exact" hidden>
         <div class="field" style="margin:8px 0 0"><label data-hint="Hexes">Hexes</label><input id="j-totalHexes" type="number" min="1"></div>
       </div>
-      <div class="field" style="margin:8px 0 0"><label>Rough ground (hexes)</label><input id="j-hardTerrainHexes" type="number" min="0" title="Hills, woods, marshes — each such hex adds a day"></div>
+      <div class="field" style="margin:8px 0 0"><label for="j-hardTerrainHexes">Rough ground (hexes)</label><input id="j-hardTerrainHexes" type="number" min="0" title="Hills, woods, marshes — each such hex adds a day"></div>
       <button id="moria-distance-btn" class="add-row-btn quiet" onclick="rollMoriaDistance()" style="display:none;width:100%;margin-top:6px" title="Moria: two Success dice × 4 miles, halved into hexes">Roll the distance through Moria</button>
     </div></div>
     <div class="jq"><div class="jq-n">3</div><div class="jq-b">
@@ -2130,7 +2130,7 @@
 <div class="menu-overlay pick-overlay" id="pick-overlay">
   <div class="menu pick-sheet">
     <h3 id="pick-title">Choose</h3>
-    <div id="pick-list" role="listbox"></div>
+    <div id="pick-list" role="listbox" aria-labelledby="pick-title"></div>
     <button class="close" onclick="closePicker()">Cancel</button>
   </div>
 </div>

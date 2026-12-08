@@ -74,7 +74,10 @@ async function travelToArrival(u) {
   for (let i = 0; i < 30; i++) {
     if ((await u.sees("Win someone over")) || (await u.sees("A long, hard task"))) return;
     if (await keepHope(u)) continue;
+    if (await u.sees("Not this time")) { await u.tap("Not this time", { why: "A Fortune or Ill-Fortune roll is offered; a newcomer passes" }); continue; }
     if (await u.sees("Got it")) { await u.tap("Got it"); continue; }
+    // The story waits for a tap to read on ("2 more ›"); the choices come back after it.
+    if (await u.eval(() => { const b = document.querySelector(".story-beat.waiting"); return !!(b && b.checkVisibility()); })) { await u.tap({ css: ".story-beat.waiting", label: "Read on" }, { why: "The story says there is more to read" }); continue; }
     if (await u.sees("We have arrived")) { await u.tap("We have arrived", { result: true }); continue; }
     if (await u.sees("It passes")) { await u.tap("It passes"); continue; }          // a noteworthy encounter, met in a line
     if (await u.sees("Something happens on the road")) { await u.tap("Something happens on the road", { result: true }); continue; }
@@ -102,7 +105,7 @@ async function moria(u) {
     { see: "Gather your Band", do: () => choice(u, "Gather your Band") },
     { see: "Roll my Band of six", do: () => u.tap("Roll my Band of six", { result: true }) },
     { see: "Use a standard plan", do: () => u.tap("Use a standard plan") },
-  ], async () => (await u.sees("Where are you going?")) || (await u.sees("Set out on the road")));
+  ], async () => (await u.sees("Where are you going?")) || (await u.eval(() => /Your Band: \d+ dwarves/.test((document.querySelector("#play-body") || {}).innerText || ""))));
 }
 
 module.exports = {
@@ -362,5 +365,9 @@ module.exports = {
     "Set out on a journey and travel until something happens",
     "Get into a fight and finish it",
     "Ask the Oracle a question and write what happened in your journal",
+    "Make your own hero from scratch instead of a ready-made one, and start the story",
+    "Travel to where your errand leads, then try to win someone over",
+    "Take a Fellowship Phase between adventures and finish it",
+    "Start the Moria campaign, gather your Band and set out",
   ],
 };

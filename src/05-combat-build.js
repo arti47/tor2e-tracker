@@ -3830,7 +3830,9 @@ async function applyCulture() {
     attrs = c.attrSets[parseInt(setIdx)];
   }
 
-  if (!await confirmStyled(`Apply ${name} defaults?\n\nThis will overwrite:\n• Culture, Cultural Blessing, Standard, Age\n• Attributes (Str ${attrs[0]} / Hrt ${attrs[1]} / Wit ${attrs[2]})\n• Endurance & Hope max\n• Skills & Combat Proficiencies\n• Distinctive Features list`, undefined, {yes:'Apply', no:'Keep my choices'})) return;
+  // Ask only when there is something to lose: a hero with no culture yet has nothing to overwrite
+  // (the UX bots flagged the "Are you sure?" on a brand-new hero as a pointless stop).
+  if (char.culture && !await confirmStyled(`Apply ${name} defaults?\n\nThis will overwrite:\n• Culture, Cultural Blessing, Standard, Age\n• Attributes (Str ${attrs[0]} / Hrt ${attrs[1]} / Wit ${attrs[2]})\n• Endurance & Hope max\n• Skills & Combat Proficiencies\n• Distinctive Features list`, undefined, {yes:'Apply', no:'Keep my choices'})) return;
 
   // Apply
   char.culture = name;
@@ -3888,7 +3890,9 @@ async function applyCulture() {
 
   saveCharacter();
   render();
-  alert(`${name} applied!\n\nNow scroll down on the Build tab to:\n• Pick your Culture Favoured (1 of: ${c.favouredChoice.join(' / ')})\n• Pick 2 Distinctive Features\n• Choose your secondary Combat Proficiency manually`);
+  // A note, not a "Got it" dialog: the Build is a step-by-step wizard now, and the progress card at
+  // the top already lists what is left (the old text said "scroll down on the Build tab").
+  showToast(`${name} applied. Next: your Calling, then the steps below — the list at the top shows what is left.`);
 
   // +1 Attribute blessing — Rangers (Kings of Men) and High Elves (Elven-wise).
   if (name === 'Rangers of the North' || name === 'High Elves of Rivendell') {
@@ -3927,7 +3931,7 @@ async function applyCalling() {
   if (!name) return;
   const c = CALLINGS[name];
 
-  if (!await confirmStyled(`Apply ${name} defaults?\n\nThis will overwrite:\n• Calling, Shadow Path\n• First 2 of 3 Favoured skills will be pre-selected (use Favoured Skills picker to adjust)`, undefined, {yes:'Apply', no:'Keep my choices'})) return;
+  if (char.calling && !await confirmStyled(`Apply ${name} defaults?\n\nThis will overwrite:\n• Calling, Shadow Path\n• First 2 of 3 Favoured skills will be pre-selected (use Favoured Skills picker to adjust)`, undefined, {yes:'Apply', no:'Keep my choices'})) return;
 
   char.calling = name;
   char.shadowPath = c.shadowPath;
@@ -3947,7 +3951,7 @@ async function applyCalling() {
 
   saveCharacter();
   render();
-  alert(`${name} applied!\n\nDistinctive Feature added: ${c.feature}${c.shared ? '\n(Shared Calling — your Band is Inspired in the ' + SHARED_CALLINGS[name].focus + ' Disposition: a Hope spend gives +2d on those rolls.)' : ''}\n\nIf you want different Favoured skills than the first 2 (${c.favoured.slice(0,2).join(', ')}), use the Favoured Skills picker on the Build tab.`);
+  showToast(`${name} applied: ${c.feature} added${c.shared ? ', and your Band is Inspired in ' + SHARED_CALLINGS[name].focus : ''}. Favoured skills: ${c.favoured.slice(0,2).join(', ')} — change them in step 4.`);
 }
 
 /* ---------- REFERENCE (U5 rule cards / U6 skill+term reference / U8 cheat-sheet tab) ----------

@@ -362,7 +362,7 @@ const FP_UNDERTAKINGS = [
     freeCalling: 'Warden', yuleOnly: false, narrative: true },
   { id: 'meet-patron', name: 'Meet Patron',
     desc: 'Meet your Patron if available at this location. Ask for help, accept a task, learn the Blessings of a magical item.',
-    descSolo: 'Meet your Patron, if they are here. Ask for help, accept a task, or learn what a magical item really is. With no Loremaster, roll a <strong>Patron Quest</strong> on the Oracle tab for what they want.',
+    descSolo: 'Meet your Patron, if they are here. Ask for help, accept a task, or learn what a magical item really is. With no Loremaster, roll a <strong>Patron Quest</strong> in the Oracle (Menu → Tools) for what they want.',
     freeCalling: 'Messenger', yuleOnly: false, narrative: true },
   { id: 'ponder-maps', name: 'Ponder Storied and Figured Maps',
     desc: 'Until next Fellowship Phase, +1 modifier to all Feat die rolls during the Event Resolution step of any Journey.',
@@ -732,8 +732,9 @@ function fpRenderStep4() {
         <input type="checkbox" ${selected ? 'checked' : ''} ${disabled ? 'disabled' : ''} tabindex="-1" aria-hidden="true" style="margin:0">
         ${FP_UNDERTAKING_ICON[u.id] ? `<svg class="ic und-ic" aria-hidden="true"><use href="#${FP_UNDERTAKING_ICON[u.id]}"/></svg>` : ''}
         <strong style="font-size:var(--fs-sm)">${u.name}</strong>
-        ${isFree ? '<span class="free-badge" style="background:var(--gold);color:white;padding:1px 6px;border-radius:var(--r-sm);font-size:var(--fs-xs)">FREE — ' + calling + '</span>' : ''}
-        ${u.yuleOnly ? '<span style="background:var(--brown-soft);color:white;padding:1px 6px;border-radius:var(--r-sm);font-size:var(--fs-xs)">YULE</span>' : ''}
+        ${isFree ? '<span class="free-badge" style="background:var(--gold-soft);color:var(--ink);border:1px solid var(--gold);padding:1px 6px;border-radius:var(--r-sm);font-size:var(--fs-xs)">Free for a ' + calling + '</span>' : ''}
+        ${u.yuleOnly ? '<span style="background:var(--bg-deep);color:var(--ink);border:1px solid var(--border);padding:1px 6px;border-radius:var(--r-sm);font-size:var(--fs-xs)">Yule only</span>' : ''}
+        ${selected ? '<span class="und-chosen" style="margin-left:auto;font-weight:700;color:var(--success-text);font-size:var(--fs-xs)">✓ Chosen</span>' : ''}
       </div>
       <p class="hint" style="text-align:left;margin:4px 0 0 0">${soloWord(u.desc, u.descSolo || u.desc)}</p>
     `;
@@ -952,7 +953,8 @@ async function fpComplete() {
   saveCharacter();
   fpClose();
   if (typeof tableFpDone === 'function') tableFpDone();   // table play: tell the Loremaster this hero is done
-  if (log.length > 0) alert('Fellowship Phase complete!\n\n' + log.map(l => l.replace(/✅|⚠️|📝/g, '')).join('\n'));
+  // A titled recap, not awaited: an untitled "Got it" was a dead end for anyone using a screen reader.
+  if (log.length > 0) alertStyled(log.map(l => escapeHtml(l.replace(/✅|⚠️|📝/g, '').trim())).join('<br>'), 'The Fellowship Phase is over');
 }
 
 /* ---------- SKILL ENDEAVOUR ---------- */
