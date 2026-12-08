@@ -1777,6 +1777,7 @@ async function startJourney() {
     region: document.getElementById('j-region').value,
     forcedMarch: document.getElementById('j-forcedMarch').checked,
     mounted: document.getElementById('j-mounted').checked,
+    deeps: !!(typeof isMoria === 'function' && isMoria() && document.getElementById('j-deeps') && document.getElementById('j-deeps').checked),
     mountVigour: parseInt(document.getElementById('j-mountVigour').value) || 0,
     roles: {
       guide: document.getElementById('j-role-guide').checked,
@@ -2091,13 +2092,19 @@ async function rollMarchingTest() {
   const s = char.skills['Travel'] || { rating: 0, favoured: false };
   const tn = parseInt(char.hrtTN) || 14;
   let fav = s.favoured ? 'fav' : 'normal';
-  const r = _doInlineRoll(_heroSkill('Travel').rating, fav, tn, 'Travel · Marching Test');
+  const r = _doInlineRoll(marchingTravelDice(j), fav, tn, 'Travel · Marching Test');
   // Miserable: an Eye result becomes auto-fail (matches main dice roller)
   let success = r.outcome.startsWith('SUCCESS');
   if (heroIsMiserable() && r.featSpecial === 'eye') success = false;
-  applyMarchingTestResult(success, r.icons, `Feat ${r.featLabel}, total ${r.total ?? '★'}, ${r.icons} ✦, vs Heart TN ${tn}${heroIsMiserable() ? ' (Miserable)' : ''}`);
+  applyMarchingTestResult(success, r.icons, `Feat ${r.featLabel}, total ${r.total ?? '★'}, ${r.icons} ✦, vs Heart TN ${tn}${heroIsMiserable() ? ' (Miserable)' : ''}${j.deeps && isMoria() ? ' (−1d: the Deeps/Mines)' : ''}`);
 }
 
+/** Moria, Make Marching Tests: "The roll loses (1d) if the Company is in the Deeps or in the Mines
+    of Moria regions." Both Marching Test rolls (Journey tab and ▶ Play) take their dice from here. */
+function marchingTravelDice(j) {
+  const n = _heroSkill('Travel').rating;
+  return (j && j.deeps && typeof isMoria === 'function' && isMoria()) ? Math.max(0, n - 1) : n;
+}
 /** The Marching Test's arithmetic, shared by the hero's own journey and the table journey
     (src/11-table.js) so the two can never disagree: success = 3 + ✦ hexes, failure = 2 in spring
     and summer, 1 otherwise; hard ground adds days in proportion; a forced march halves the days
@@ -5507,7 +5514,7 @@ async function playTravel() {
   const before = j.currentHex || 0, beforeDay = j.daysElapsed || 0;
   const sk = _heroSkill('Travel');
   await storyHope('Travel');
-  const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Travel · Marching Test');
+  const r = _doInlineRoll(marchingTravelDice(char.journey), sk.favoured ? 'fav' : 'normal', sk.tn, 'Travel · Marching Test');
   let ok = String(r.outcome).startsWith('SUCCESS');
   if (heroIsMiserable() && r.featSpecial === 'eye') ok = false;
   // Advance through the Journey tab's own Marching Test rule rather than a second,
@@ -5706,12 +5713,22 @@ async function playSetOut() {
     const o = document.getElementById('j-origin'); if (o && !o.value && typeof homePlaceName === 'function') o.value = homePlaceName();
     return;
   }
+  let deeps = false;
+  if (typeof isMoria === 'function' && isMoria()) {
+    const where = await showModal({
+      title: 'Where in Moria?',
+      message: 'The Deeps and the Mines are harder going: your Marching Tests there lose 1 die.',
+      buttons: [{ label: 'The upper halls', value: 'up' }, { label: 'The Deeps or the Mines', value: 'deep' }]
+    });
+    if (!where) return;
+    deeps = where === 'deep';
+  }
   // The same journey record the Journey tab keeps: it travels in the calendar's season and sets out
   // from the hero's home, so both tabs describe one road.
   const fromHere = (typeof homePlaceName === 'function' && homePlaceName()) || char.safeHaven || 'home';
   char.journey = { active: true, origin: fromHere, destination: String(dest).trim() || 'somewhere',
     totalHexes: far, hardTerrainHexes: 0, currentHex: 0, season: calendarSeason(), region: _regionLabel(char.huntRegion || 'wild'),
-    forcedMarch: false, mounted: false, roles: {}, travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null };
+    forcedMarch: false, mounted: false, deeps, roles: {}, travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null };
   sagaState().step = 'journey';
   saveCharacter();
   playClearFeed();

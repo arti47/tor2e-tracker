@@ -1941,6 +1941,45 @@ module.exports = {
     checks.push({ ok: dx2ok('menu'), msg: `UXD: the folded header keeps the Menu button` });
     checks.push({ ok: dx2ok('labels'), msg: `UXD: the pick list and the rough-ground box have names` });
 
+    // Moria, Make Marching Tests: "The roll loses (1d) if the Company is in the Deeps or in the
+    // Mines of Moria regions." Both roll sites, and ▶ Play asks where in Moria you go.
+    const dp = await safe(`
+      const was = char.moriaMode, wasBand = JSON.parse(JSON.stringify(char.band)), wasMission = JSON.parse(JSON.stringify(char.mission));
+      const wasSkill = JSON.parse(JSON.stringify(char.skills['Travel'] || {rating:0}));
+      char.moriaMode = true; char.skills['Travel'] = { rating: 3, favoured: false };
+      char.band.allies = Array.from({ length: 6 }, (_, i) => ({ id: 'd' + i, name: 'D' + i, injury: '', fatigue: '', hardened: false, outOfAction: false }));
+      char.mission.active = true; saveCharacter();
+      const oRoll = window._doInlineRoll; let dice = [];
+      window._doInlineRoll = (d, ...rest) => { dice.push(d); return oRoll(d, ...rest); };
+      const out = {};
+      try {
+        for (const deep of [false, true]) {
+          char.journey = { active: true, origin: 'A', destination: 'B', totalHexes: 30, hardTerrainHexes: 0, currentHex: 0, season: 'Summer', region: 'Dark', deeps: deep, roles: {}, travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null };
+          await rollMarchingTest();
+        }
+        out.tab = dice.slice();
+        dice = [];
+        const oM = window.showModal, oP = window.promptStyled;
+        let asked = false;
+        window.promptStyled = async () => 'the Mines';
+        window.showModal = async (o) => { if (/Where in Moria/.test(o.title || '')) { asked = true; return 'deep'; } if (/How far/.test(o.title || '')) return 9; return (o.buttons && o.buttons[0] && o.buttons[0].value) || null; };
+        char.journey.active = false;
+        try { await playSetOut(); } finally { window.showModal = oM; window.promptStyled = oP; }
+        out.asked = asked; out.deeps = !!char.journey.deeps;
+        await playTravel();
+        out.play = dice.slice();
+      } finally {
+        window._doInlineRoll = oRoll;
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        char.journey.active = false; char.moriaMode = was; char.band = wasBand; char.mission = wasMission; char.skills['Travel'] = wasSkill;
+        saveCharacter(); render();
+      }
+      return out;`);
+    checks.push({ ok: !dp.err && dp.tab && dp.tab[1] === dp.tab[0] - 1,
+      msg: `Moria: a Marching Test in the Deeps or the Mines loses 1 die (one die fewer than the upper halls) (${JSON.stringify(dp)})` });
+    checks.push({ ok: !dp.err && dp.asked && dp.deeps && dp.play && dp.tab && dp.play[0] === dp.tab[0] - 1,
+      msg: `Moria on ▶ Play: setting out asks where in Moria, and travelling in the Mines loses 1 die` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
