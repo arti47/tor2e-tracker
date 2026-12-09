@@ -1552,6 +1552,7 @@ body.dark[data-group="adventure"] { --grp: #97c483; } body.dark[data-group="roll
   #play-body > .play-scene, #play-body > .play-left { grid-column: 1; grid-row: span 6; }
   #play-body > .play-choices, #play-body > .play-quick, #play-body > .play-rollany { grid-column: 2; }
   #play-body > .play-choices { margin-top: 0; }
+  #play-body > .play-next { grid-column: 2; margin-top: 0; }
   #play-body > .play-foot { grid-column: 1; }
   .play-aside { display: block; grid-column: 2; position: static; margin-top: var(--sp-4); }
   /* Combat: the Encounter leads, tall on the left; Stance and Parry beside it. */

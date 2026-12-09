@@ -611,7 +611,10 @@ module.exports = {
       openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 60));
       const sc = document.querySelector('#play-body .play-scene').getBoundingClientRect();
       const ch = document.querySelector('#play-body .play-choices').getBoundingClientRect();
-      return { side: ch.left >= sc.right - 1, top: Math.abs(ch.top - sc.top) < 40 };
+      // The right column may open with the one-line "Try this first" hint above the cards (2026-12-09).
+      const hn = document.querySelector('#play-body > .play-next'), hr = hn && hn.getBoundingClientRect();
+      const top = hr ? hr.top : ch.top;
+      return { side: ch.left >= sc.right - 1 && (!hr || hr.left >= sc.right - 1), top: Math.abs(top - sc.top) < 40 };
     });
     await page.setViewportSize({ width: 390, height: 844 });
     checks.push({ ok: two.side && two.top, msg: 'on a tablet, Play shows the story and the choices side by side' });
