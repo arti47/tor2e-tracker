@@ -2402,12 +2402,20 @@ module.exports = {
         const fb = document.querySelector('#panel-play .fortune-banner');
         out.council = !!fb && fb.checkVisibility() && window._playSceneKind === 'council';
         char.saga.fortuneOffer = null; playEndScene(); closeAll();
+        // L6e: a quick roll made while ▶ Play is open: one line (Play's note), not two.
+        window._p8step = 'l6dice';
+        if (typeof openNavGroup === 'function') openNavGroup('play');
+        n0 = journal.entries.length;
+        await rollDice('Awareness');
+        out.l6dice = journal.entries.length - n0;
+        if (typeof closeRollDrawer === 'function') closeRollDrawer();
+        closeAll();
       } catch (e) { out.err = String(e && e.message || e); }
       window.promptStyled = oP; window._doInlineRoll = oI; window.alertStyled = oA;
       char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} }; saveCharacter();
       return out;`), new Promise(r => setTimeout(() => r(null), 90000))]) || { err: 'hung at ' + await page.evaluate(() => window._p8step).catch(() => '?') };
     const p8k = (k, v) => !p8.err && (v === undefined ? p8[k] === true : p8[k] === v);
-    checks.push({ ok: p8k('l6event', 1) && p8k('l6fortune', 1) && p8k('l6board', 2) && p8k('l6adv', 1), msg: `playtest 7 L6: the journal writes a journey roll, a Fortune, each blow and a new adventure once (${JSON.stringify(p8)})` });
+    checks.push({ ok: p8k('l6event', 1) && p8k('l6fortune', 1) && p8k('l6board', 2) && p8k('l6adv', 1) && p8k('l6dice', 1), msg: `playtest 7 L6: the journal writes a journey roll, a Fortune, each blow and a new adventure once (${JSON.stringify(p8)})` });
     checks.push({ ok: p8k('l13route') && p8k('l13cut') && p8k('l13alias') && p8k('l13peril'), msg: 'playtest 7 L13: route labels shortened at a word, no alias in a mapped journey, the peril tag read apart from the event' });
     checks.push({ ok: p8k('l16'), msg: 'playtest 7 L16: the table feed has no "You" after the name and no second "faced" line' });
     checks.push({ ok: p8k('l19offer') && p8k('l19pick') && p8k('l19gone'), msg: 'playtest 7 L19: a Battle against a known orc-band offers the War Party sizes to choose from' });

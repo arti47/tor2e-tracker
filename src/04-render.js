@@ -5372,13 +5372,12 @@ function _playFoesStanding() {
 }
 function playRollNote(label, total, tn, outcome, icons) {
   const panel = document.getElementById('panel-play');
-  if (!panel || !panel.classList.contains('active') || !(char.saga && char.saga.started)) return false;
-  if (typeof tableActive === 'function' && tableActive()) return false;
+  if (!panel || !panel.classList.contains('active') || !(char.saga && char.saga.started)) return;
+  if (typeof tableActive === 'function' && tableActive()) return;
   const ok = /^SUCCESS/.test(String(outcome));
   playNote(`<strong>${escapeHtml(String(label).replace(/\s+[✨🌲★].*$/, ''))}</strong> — ${total} vs ${tn}: ` +
     (ok ? '<strong style="color:var(--success-text)">success</strong>' : '<strong style="color:var(--error-text)">failure</strong>') + (icons ? ` (${icons} ✦)` : '') + '.');
   if (typeof renderPlay === 'function') renderPlay();
-  return true;   // told in the story: that line is the journal's
 }
 function playGoTab(t) { if ((t === 'combat' || t === 'battle') && _playFightable()) t = 'play'; if (typeof _goTab === 'function') _goTab(t); }
 /* ---------- Fights and Battles on ▶ Play ----------

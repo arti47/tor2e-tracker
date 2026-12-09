@@ -1274,8 +1274,8 @@ function rollDice(skillLabel) {
   saveHistory();
   renderHistory();
   // A quick roll made from ▶ Play belongs in Play's story too, not only in the result drawer.
-  const toldOnPlay = typeof playRollNote === 'function' && playRollNote(label, isAutoSuccess ? '★' : (isAutoFail ? '✗' : total), tn, outcome, icons);
-  if (!toldOnPlay && typeof journalAuto === 'function') journalAuto('dice', 'roll', `${label} — ${isAutoSuccess ? '★' : (isAutoFail ? '✗' : total)} vs ${tn} → ${outcomeWords(outcome)}${icons ? ' (' + icons + '✦)' : ''}`);
+  if (typeof playRollNote === 'function') playRollNote(label, isAutoSuccess ? '★' : (isAutoFail ? '✗' : total), tn, outcome, icons);
+  if (typeof journalAuto === 'function') journalAuto('dice', 'roll', `${label} — ${isAutoSuccess ? '★' : (isAutoFail ? '✗' : total)} vs ${tn} → ${outcomeWords(outcome)}${icons ? ' (' + icons + '✦)' : ''}`);
   if (typeof tablePostRoll === 'function') tablePostRoll({ label, skill: skillLabel, total: isAutoSuccess ? '★' : (isAutoFail ? '✗' : total), tn, outcome, icons });   // the table feed (group play)
 
   // Mirror an attack roll into the active Chronicle Combat Log: auto-append an editable round
