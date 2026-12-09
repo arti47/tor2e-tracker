@@ -2176,7 +2176,7 @@ module.exports = {
         out.h1peril = (await arriveAtDestination()) === false && char.journey.active;
         char.journey.inPeril = null; char.journey.perilEventsRemaining = 0;
         out.h1road = (await arriveAtDestination()) === false && char.journey.active;
-        char.journey.currentHex = 11; window.confirmStyled = async () => true;
+        char.journey.currentHex = 11; { let n = 0; window.confirmStyled = async () => (++n === 1); }   /* yes to arrive, no to the Chronicle jump */
         await arriveAtDestination(); out.h1end = !char.journey.active;
         window.confirmStyled = oC;
         // H2 + L10 — one Leader Focus a round, none while unconscious, and it is in the roll history.
