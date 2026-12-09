@@ -1224,6 +1224,7 @@ async function _encNewRound() {
   if (await _encHeroFell()) return;
   const e = enc();
   e.round = (parseInt(e.round) || 1) + 1;
+  _encPierceState = {};   // a Pierce is spent on the blow just struck, not a round later (playtest 7, M4)
   encEngageCap();   // a foe that was waiting steps in where one fell
   e.turn = heroDown() ? 'foes' : 'hero'; (e.foes || []).forEach(f => { f.acted = false; });
   saveCharacter(); render(); renderEncounter();
@@ -1265,11 +1266,13 @@ async function encFoesHold() { await _encNewRound(); }
     the player when that round begins — they apply it, but they are told. */
 async function _encRoundFellPrompt(round) {
   const e = enc();
-  const due = (e.foes || []).filter(f => !f.slain && f.fell && /\b(start|beginning|end) of (the )?(each |every |any )?round\b|\beach round\b|\bevery round\b/i.test(String(f.fell)));
+  // A Nameless Thing's Thing of Terror reads "At the start of the first round of the battle": it
+  // missed this pattern and its 3 Shadow and Dread test went unannounced (playtest 7, M3).
+  const due = (e.foes || []).filter(f => !f.slain && f.fell && /\b(start|beginning|end) of (the )?(each |every |any |first )?round\b|\bfirst round of (the )?(battle|combat|fight)\b|\beach round\b|\bevery round\b/i.test(String(f.fell)));
   if (!due.length) return;
   // An ability that names "round 1" on a foe who joined later has already missed its moment —
   // say so, rather than quoting a trigger that has silently not fired.
-  const late = round > 1 && due.some(f => /\bround 1\b/i.test(String(f.fell)));
+  const late = round > 1 && due.some(f => /\bround 1\b|\bfirst round\b/i.test(String(f.fell)));
   // On ▶ Play it is told in the story (a dialog over the battle board covered the foe you tap).
   const pp = document.getElementById('panel-play');
   if (pp && pp.classList.contains('active') && typeof playSay === 'function') {
@@ -1911,8 +1914,22 @@ function encPierce(foeId) {
 // ----- a FOE attacks the hero (Piercing → your Protection → Wound) -----
 async function foeAttackHero(foeId, attackIdx) {
   const f = getFoe(foeId); if (!f || f.slain) return;
-  const atk = (f.attacks || [])[attackIdx] || (f.attacks || [])[0];
+  let atk = (f.attacks || [])[attackIdx] || (f.attacks || [])[0];
   if (!atk) return;
+  // "Heroes in rearward cannot be engaged" (Core Rules, More Enemies than Heroes): a hero standing
+  // back in Rearward is out of reach of close combat. A foe with a ranged attack shoots instead; one
+  // without cannot strike. A lone hero who fell back used to be cut down all the same (playtest 7, Q4).
+  if (encTurnsOn() && char.stance === 'rearward' && !heroDown() && !_atkIsRanged(atk)) {
+    const shot = (f.attacks || []).find(_atkIsRanged);
+    if (shot) atk = shot;
+    else {
+      const line = `<strong>${escapeHtml(f.name)}</strong> · cannot reach you — you stand back (Rearward)`;
+      _encStash(foeId, line, [], _fightSaid('', 'Out of reach', [`${escapeHtml(f.name)} cannot reach you while you stand back.`], '', true));
+      saveCharacter(); encLogRoll(line); render(); renderEncounter();
+      await _encFoeDone(foeId);
+      return;
+    }
+  }
   // RAW (§7C-style fix, ported from the loremaster app): an adversary's attack TN against a
   // hero IS the hero's Parry (a full TN incl. shield) — NOT the foe's own atkTN added on top.
   // The foe's skill is its number of attack dice; the targeted hero's stance modifies the FOE's
@@ -2581,12 +2598,10 @@ function bindInputs() {
       // Wound severity prompt on first wound
       if (c === 'wounded' && wasOff) {
         if (await confirmStyled('Roll Wound Severity now?', undefined, {yes:'Roll severity', no:'Later'})) {
-          const result = rollWoundSeverity();
-          char.injury = `${result.label} — ${result.detail}`;
-          char.injuryDays = result.days;
-          char.firstAidUsed = false;  // new injury → First Aid available
-          char.firstAidDone = false;
-          alert(`Wound Severity:\n\n${result.label}\n${result.detail}`);
+          // The same Wound as a blow or a hand-out: its kind is kept (a Moderate one closes with
+          // rest, a Grievous one is Dying). The seal used to leave the kind empty (playtest 7, L15).
+          char.wounded = false;
+          await _applyWoundFromFail();
         }
       }
       // Wounded toggled OFF → clear injury tracking
@@ -4449,7 +4464,9 @@ function renderBattleBoard() {
     <div class="bb-cue">${mine ? `Tap a foe to strike with <button type="button" class="bb-weapon" onclick="boardWeapon()" aria-label="Weapon: ${escapeHtml(w ? w.name : 'none')} — tap to change">${escapeHtml(w ? w.name : 'bare hands')}</button>` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong></div>
     <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small></button>`).join('')}</div>
-    ${turn === 'foes' && !_bbBusy ? `<button type="button" class="btn btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">The fight goes on</button>` : ''}
+    ${!_bbBusy ? Object.keys(_encPierceState).map(id => { const ps = _encPierceState[id], pf = getFoe(id); if (!ps || !pf || pf.slain) return ''; const nx = Math.min(10, ps.feat + ps.bonus);
+      return `<button type="button" class="btn btn-block bb-pierce" data-bot="board-pierce" data-bot-id="${id}" onclick="boardPierce('${id}')">Pierce: spend 1 ✦ — the Feat die ${ps.feat} → ${nx}${nx === 10 ? ', a Piercing Blow' : ''} <small>(${ps.icons} ✦ left)</small></button>`; }).join('') : ''}
+    ${turn === 'foes' && !_bbBusy ? `<button type="button" class="btn ${Object.keys(_encPierceState).length ? 'btn-secondary' : ''} btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">${Object.keys(_encPierceState).length ? 'Done — the foes strike' : 'The fight goes on'}</button>` : ''}
     <div class="bb-acts">
       <button type="button" class="btn btn-secondary" data-bot="board-skip" onclick="boardSkip()"${mine ? '' : ' disabled'}>Skip my attack</button>
       <button type="button" class="btn btn-secondary" data-bot="board-flee" onclick="flyYouFools()">Flee</button>
@@ -4458,6 +4475,7 @@ function renderBattleBoard() {
 }
 async function _boardFoesTurn() {
   if (encTurn() !== 'foes') { renderBattleBoard(); return; }
+  _encPierceState = {};   // the moment to Pierce passes when the foes strike back
   _bbBusy = true; renderBattleBoard();
   try {
     await _bbSleep(650);
@@ -4483,7 +4501,17 @@ async function boardAttack(id) {
   _bbBusy = true;
   try { await heroAttackFoe(id, { bare: true }); _bbSay(id); } finally { _bbBusy = false; }
   if (typeof renderPlay === 'function') renderPlay();
+  // A hit with ✦ to spare can Pierce (Core Rules p.99): the board waits for that choice instead of
+  // letting the foes strike at once. Every ✦ on the board used to go to waste (playtest 7, M4).
+  if (_encPierceState[id]) { renderBattleBoard(); return; }
   await _boardFoesTurn();
+}
+/** Spend one ✦ of the blow just struck to Pierce, on the board. */
+function boardPierce(id) {
+  if (_bbBusy || !_encPierceState[id]) return;
+  encPierce(id); _bbSay(id);
+  if (typeof renderPlay === 'function') renderPlay();
+  renderBattleBoard();
 }
 async function boardSkip() {
   if (_bbBusy || encTurn() !== 'hero') return;

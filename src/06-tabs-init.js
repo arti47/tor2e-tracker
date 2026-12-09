@@ -69,6 +69,9 @@ function _tabShown(id) {
 function navGroupOf(tabId) { return NAV_GROUPS.find(g => g.tabs.includes(tabId)) || NAV_GROUPS[0]; }
 function openNavGroup(gid) {
   gid = NAV_ALIAS[gid] || gid;
+  // A roll's result belongs to the page it was made on: leaving it closes the drawer, which used to
+  // stay up over ▶ Play and cover the battle board's stances (playtest 7, M6).
+  if (typeof closeRollDrawer === 'function') closeRollDrawer();
   const g = NAV_GROUPS.find(x => x.id === gid); if (!g) return;
   const shown = g.tabs.filter(_tabShown);
   const pick = (_navLast[gid] && shown.includes(_navLast[gid])) ? _navLast[gid] : shown[0];

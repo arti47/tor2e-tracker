@@ -45,7 +45,7 @@ const Table = {
   start() {
     if (!tableActive()) return;
     this.stop();
-    this._on(this._ref('table'), snap => { const was = this.state.phase; this.state = Object.assign({ phase: 'story' }, snap.val() || {}); if (was !== this.state.phase) tablePhaseChanged(was); if (!tableIsGm() && this.state.phase !== 'story') tableLearn('phase_' + this.state.phase); tableRefresh(); });
+    this._on(this._ref('table'), snap => { const was = this.state.phase; this.state = Object.assign({ phase: 'story' }, snap.val() || {}); _tjSyncDays(); if (was !== this.state.phase) tablePhaseChanged(was); if (!tableIsGm() && this.state.phase !== 'story') tableLearn('phase_' + this.state.phase); tableRefresh(); });
     this._on(this._ref('calls').limitToLast(20), snap => {
       const prev = this.calls; this.calls = snap.val() || {};
       if (this._callsPrimed && !tableIsGm()) Object.keys(this.calls).forEach(id => { const c = this.calls[id]; if (!prev[id] && _tblCallForMe(c) && c.kind !== 'foe-attack') _tblAnnounceCall(c); });
@@ -576,12 +576,28 @@ async function offerTableRules() {
 const JOURNEY_ROLES = [['guide', 'Guide', 'Travel'], ['hunter', 'Hunter', 'Hunting'], ['lookout', 'Look-out', 'Awareness'], ['scout', 'Scout', 'Explore']];
 function _tj() {
   const j = Object.assign({ active: false }, Table.state.journey || {});
-  ['route', 'events'].forEach(k => { if (j[k] && !Array.isArray(j[k])) j[k] = Object.values(j[k]); });
+  ['route', 'events', 'routePerils'].forEach(k => { if (j[k] && !Array.isArray(j[k])) j[k] = Object.values(j[k]); });
+  j.perilEventsRemaining = parseInt(j.perilEventsRemaining) || 0;
   if (j.routeLands && typeof j.routeLands !== 'string') j.routeLands = Object.values(j.routeLands).join('');
   j.events = j.events || [];
   ['currentHex', 'totalHexes', 'hardTerrainHexes', 'daysElapsed', 'travelFatigue'].forEach(k => { j[k] = parseInt(j[k]) || 0; });
   if (j.nextEventHex === undefined) j.nextEventHex = null;
   return j;
+}
+/** A table journey's days pass on every hero's phone too: the calendar, wound days and the season
+    move with the Company. They used to stay on the Loremaster's console (playtest 7, M7). */
+function _tjSyncDays() {
+  if (tableIsGm() || !char || !char.culture) return;
+  const j = Table.state.journey || {};
+  if (!j.id) return;
+  const days = parseInt(j.daysElapsed) || 0;
+  const seen = char._tjDays || {};
+  if (seen.id !== j.id) { char._tjDays = { id: j.id, days: 0 }; }
+  const delta = days - (parseInt(char._tjDays.days) || 0);
+  if (!delta) return;
+  char._tjDays.days = days;
+  if (typeof advanceDays === 'function') advanceDays(delta);
+  saveCharacter();
 }
 function _tjSave(j) { Table.state.journey = j; tableRefresh(); return Table._ref('table/journey').set(j); }
 function _tjLog(j, text) { j.events.push({ day: j.daysElapsed, hex: j.currentHex, text }); if (j.events.length > 20) j.events = j.events.slice(-20); }
@@ -607,12 +623,18 @@ function tableStartJourney() {
     currentHex: 0, daysElapsed: 0, travelFatigue: 0, nextEventHex: null, events: [],
     season: v('tj-season') || 'Spring', region: v('j-region') || 'Wild'
   }, routed);
+  j.id = Date.now();   // each phone moves its calendar by this journey's days (_tjSyncDays)
+  // The road picked on the map stops in each perilous area it crosses, as the map summary says, and
+  // a perilous destination has its events too (playtest 7, M7): the hero's own journey's rule.
+  j.perilRating = routed.route ? (parseInt(v('j-perilRating')) || 0) : 0;
+  if (j.route && typeof _armRoutePerils === 'function') _armRoutePerils(j);
   _tjLog(j, `The Company sets out${j.origin ? ' from ' + j.origin : ''}${j.destination ? ' for ' + j.destination : ''} — ${hexes} hexes.`);
   Table.state.phase = 'journey';
   return Promise.all([_tjSave(j), Table._ref('table').update({ phase: 'journey', since: _TS() })]);
 }
 function tableMarch() {
   const j = _tj(); if (!tableIsGm() || !j.active || j.pending || _tjEventDue(j) || j.currentHex >= j.totalHexes) return;
+  if (journeyPerilHolds(j)) return alertStyled(`The Company is in <strong>${escapeHtml(j.inPeril)}</strong>, a perilous area. Before it can leave, face its events: ${j.perilEventsRemaining} left.`, 'Not yet');
   const guides = _tblRoleHolders('guide');
   const who = guides.length ? guides[0].uid : 'all';
   const note = guides.length ? 'Marching Test — the Guide leads the way' : 'Marching Test — nobody is the Guide, so the first Travel roll counts';
@@ -620,8 +642,11 @@ function tableMarch() {
   j.pending = { type: 'march', callId: ref.key };
   return Promise.all([ref.set({ skill: 'Travel', who, note, kind: 'march', ts: _TS(), from: _tblMyName() }), _tjSave(j)]);
 }
+/** Events the perilous area still holds (one at a time), or the perilous destination's own. */
+function _tjPerilDue(j) { return !_tjEventDue(j) && (parseInt(j.perilEventsRemaining) || 0) > 0 && (journeyPerilHolds(j) || j.currentHex >= j.totalHexes); }
 function tableJourneyEvent() {
-  const j = _tj(); if (!tableIsGm() || !j.active || j.pending || !_tjEventDue(j)) return;
+  const j = _tj(); if (!tableIsGm() || !j.active || j.pending || !(_tjEventDue(j) || _tjPerilDue(j))) return;
+  const isPeril = !_tjEventDue(j);
   const t = Math.floor(Math.random() * 6) + 1;
   const [role, roleLabel, skill] = t <= 2 ? JOURNEY_ROLES[3] : t <= 4 ? JOURNEY_ROLES[2] : JOURNEY_ROLES[1];
   const land = typeof journeyRegionNow === 'function' ? journeyRegionNow(j, j.currentHex) : j.region;
@@ -629,7 +654,10 @@ function tableJourneyEvent() {
   _suspendInlineEye(true); const r = _doInlineRoll(0, fav, null); _suspendInlineEye(false);
   const ev = journeyEventFor(r, false);
   j.travelFatigue += ev.fatigue;
-  j.nextEventHex = null;
+  if (isPeril) {
+    j.perilEventsRemaining = Math.max(0, j.perilEventsRemaining - 1);
+    if (!j.perilEventsRemaining) j.inPeril = null;   // faced in full: the road goes on
+  } else j.nextEventHex = null;
   const holders = _tblRoleHolders(role);
   const who = holders.length ? holders[0].uid : 'all';
   // The event's stakes in the app's own words (the raw rule text read "target gains +1 additional
@@ -638,7 +666,7 @@ function tableJourneyEvent() {
   const named = t2 => String(t2 || '').replace(/\btarget\b/g, 'the ' + roleLabel);
   const plain = [st.fail ? `If it fails: ${named(st.fail)}.` : '', st.ok ? `If it goes well: ${named(st.ok)}.` : ''].filter(Boolean).join(' ')
     || String(ev.effect || '').replace(/<[^>]+>/g, '');
-  _tjLog(j, `${ev.name} (${land} land) — the ${roleLabel} rolls ${skill}. +${ev.fatigue} Travel Fatigue. ${plain}`);
+  _tjLog(j, `${isPeril ? 'Perilous area: ' : ''}${ev.name} (${land} land) — the ${roleLabel} rolls ${skill}. +${ev.fatigue} Travel Fatigue. ${plain}`);
   const note = `${ev.name}: the ${roleLabel} rolls ${skill}${j.hardTerrainHexes ? ' (hard ground: roll one die fewer)' : ''}. ${plain}`;
   const ref = Table._ref('calls').push();
   j.pending = { type: 'event', callId: ref.key, eventKey: ev.key, eventName: String(ev.name).replace(/\s*[👁ᚱ]\s*$/u, '') };
@@ -686,6 +714,7 @@ function tableCancelPending() {
     what lingers lands on their own Fatigue (applied on their phone as they roll). */
 function tableArrive() {
   const j = _tj(); if (!tableIsGm() || !j.active) return;
+  if ((parseInt(j.perilEventsRemaining) || 0) > 0) return alertStyled(`Face the perilous area's events first: ${j.perilEventsRemaining} left.`, 'Not yet');
   const f = j.travelFatigue;
   return Table._ref('calls').push({ skill: 'Travel', who: 'all', kind: 'arrive', fatigue: f, note: `You have arrived${j.destination ? ' at ' + j.destination : ''}. The road cost ${f} Travel Fatigue; a success sheds 1 + ✦ of it.`, ts: _TS(), from: _tblMyName() }).then(() => {
     j.active = false; delete j.pending;
@@ -718,6 +747,7 @@ function _tblJourneyGmHtml(j) {
   let act;
   if (j.pending) act = `<p class="hint">Waiting for the ${j.pending.type === 'march' ? 'Marching Test' : escapeHtml(j.pending.eventName || 'event') + ' roll'}…</p><button type="button" class="btn btn-quiet btn-block" onclick="tableCancelPending()">Cancel this roll</button>`;
   else if (_tjEventDue(j)) act = `<button type="button" class="btn btn-block" data-bot="gm-j-event" onclick="tableJourneyEvent()">Something happens on the road</button>`;
+  else if (_tjPerilDue(j)) act = `<button type="button" class="btn btn-block" data-bot="gm-j-peril" onclick="tableJourneyEvent()">Face ${escapeHtml(j.inPeril || j.destination || 'the perilous area')} (${j.perilEventsRemaining} left)</button>`;
   else if (j.currentHex >= j.totalHexes) act = `<button type="button" class="btn btn-block" data-bot="gm-j-arrive" onclick="tableArrive()">We have arrived</button>`;
   else act = `<button type="button" class="btn btn-block" data-bot="gm-j-march" onclick="tableMarch()">Marching Test</button>`;
   return _tjProgressHtml(j) + `<div class="tbl-roles">${roles}</div>` + act + _tjLogHtml(j, 6) +

@@ -1845,7 +1845,7 @@ module.exports = {
       let sameRound = null;
       window.showModal = async (o) => { sameRound = (o.buttons || []).some(b => /slip away/i.test(b.label)); return null; };
       await flyYouFools();
-      out.noSlipSameRound = sameRound === false && char.encounter.turn !== 'hero';
+      out.noSlipSameRound = sameRound !== true && char.encounter.turn !== 'hero';
       char.encounter.round = (parseInt(char.encounter.round) || 1) + 1; char.encounter.turn = 'hero';   // the foes have had their turn
       let slipOffered = false;
       window.showModal = async (o) => {

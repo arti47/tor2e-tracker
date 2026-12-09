@@ -153,6 +153,12 @@ function openMapPicker(mode) {
     const guess = [formFrom.trim(), j.active ? null : j.destination, char.safeHaven, CULTURE_HOME[char.culture]].filter(Boolean);
     for (const g of guess) { const hit = mapFindPlace(g)[0]; if (hit) { _mapSet('from', [hit[1], hit[2]], hit[0]); break; } }
   }
+  // To = what the form already says, when the map knows the place (playtest 7, L7).
+  if (!MapPick.to) {
+    const formTo = String((document.getElementById('j-destination') || {}).value || '').trim();
+    const hit = formTo && mapFindPlace(formTo)[0];
+    if (hit) _mapSet('to', [hit[1], hit[2]], hit[0]);
+  }
   MapPick.setting = MapPick.from ? 'to' : 'from';
   _mapFitAll();
   _mapRecompute();

@@ -827,7 +827,7 @@ async function fpComplete() {
   _fpEnsure();
   // Reset the Adventuring-Phase session counter that drives the saga card's pacing prompt
   // ("two or three sessions, then a Fellowship Phase" — Core Rules).
-  try { const sg = sagaState(); sg.lastFpSession = parseInt(sg.sessions) || 0; } catch (e) {}
+  try { const sg = sagaState(); sg.lastFpSession = parseInt(sg.sessions) || 0; sg.fpTaken = true; } catch (e) {}
   // RAW: Eye Awareness "is fully reset to its starting value at the beginning of each Adventuring
   // phase" — which is what completing a Fellowship Phase begins. Was never implemented.
   try {
@@ -1483,6 +1483,11 @@ function rollCouncilIntro(skillName) {
   });
   saveCharacter();
   renderCouncil();
+  // The opening decides the time you have: say so in the story, not only in the log behind
+  // "All the numbers" (playtest 7, L4).
+  if (typeof playNote === 'function') playNote(success
+    ? `${escapeHtml(skillName)}: <strong>a good opening</strong>. You have ${c.timeLimit} attempts to win them over.`
+    : `${escapeHtml(skillName)}: <strong>a poor opening</strong>. Only ${c.timeLimit} attempts to win them over.`);
 }
 
 function rollCouncilAttempt(skillName) {
@@ -1552,6 +1557,11 @@ function finalizeCouncil(outcome) {
   });
   saveCharacter();
   renderCouncil();
+  // The choice is made: the outcome buttons go (they stayed on the board — playtest 7, L5).
+  { const em = document.getElementById('c-end-message'), eo = document.getElementById('c-end-options');
+    const lab = { success: 'Success', failure: 'Failed (refused)', woe: 'Success with Woe' }[outcome] || outcome;
+    if (em) em.innerHTML = `${lab} — the council is over.`;
+    if (eo) eo.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="closeCouncilAndReset" onclick="closeCouncilAndReset()" style="width:100%">Start New Council</button>`; }
   const _coutcome = { success: 'succeeded', failure: 'failed', woe: 'succeeded at a price' }[outcome] || outcome;
   if (typeof journalAuto === 'function') journalAuto('ojc', 'result', `Council "${char.council.topic}" ${_coutcome} (${char.council.successesScored}/${char.council.resistance} successes).`);
   // Show log + outcome until player taps "Start New Council"
@@ -1613,7 +1623,7 @@ function _doInlineRoll(successDice, fav, tn, label, opts) {
   else if (!foe && chosen.special === 'eye' && heroIsMiserable()) outcome = 'FAIL (Eye)';
   else if (total >= tn) outcome = 'SUCCESS';
   else outcome = 'FAIL';
-  const res = { featValue: chosen.value, featSpecial: chosen.special, featLabel: chosen.label, total, icons, outcome, weary };
+  const res = { featValue: chosen.value, featSpecial: chosen.special, featLabel: chosen.label, total, icons, outcome, weary, dice: successRolls };
   botRoll({ kind: foe ? 'foe' : 'hero', label: label || '', fav, feats: featRolls.map(botFace), face: botFace(chosen),
     dice: successRolls.map(x => x.value), weary, miserable: !foe && heroIsMiserable(), despair: !foe && shadowDespairActive(), tn, total, icons, outcome });
   if (!foe) _soloEyeFromRoll(res);
@@ -2315,7 +2325,7 @@ async function beginBattle() {
   b.objectiveResMax = b.objectiveRes;
   b.advantages = []; b.complications = []; b.focusBonus = 0; b.inspired = false; b.fleeIll = false;
   b.cutOff = false; b.duelNoClash = false; b.archfoeRampage = false; b.harried = 0;
-  b.leaderFocus = 'fight'; b.bandStance = 'balanced'; b.round = 1; b.log = []; b.active = true;
+  b.leaderFocus = 'fight'; b.bandStance = 'balanced'; b.round = 1; b.focusRound = 0; b.log = []; b.active = true;
   // Get in Position — BATTLE roll
   const hs = _heroSkill('Battle');
   const r = bandRoll(hs.rating, hs.favoured ? 'fav' : 'normal', hs.tn, { weary: !!char.weary });
@@ -2334,6 +2344,16 @@ async function beginBattle() {
 async function resolveLeaderFocus() {
   const b = char.battle;
   if (!b.active) return;
+  // One Leader Focus a Clash round (the card's own 1 · Focus → 2 · Stance → 3 · Clash), and only
+  // from a hero who can act. It used to be pressable without end, even unconscious (playtest 7, H2).
+  if (typeof heroDown === 'function' && heroDown()) {
+    alertStyled('You are unconscious and cannot lead. The Band fights on without you: choose its stance and make the Clash roll.', 'You cannot lead now');
+    return;
+  }
+  if ((parseInt(b.focusRound) || 0) === (parseInt(b.round) || 1)) {
+    alertStyled('Your Leader Focus for this round is done. Choose the Band\'s stance and make the <strong>Clash roll</strong>; the next round brings a new focus.', 'Already resolved');
+    return;
+  }
   const focus = b.leaderFocus;
   if (focus === 'duel') {
     if (b.archfoe === 'none') { alert('No Archfoe present to duel. Choose another Focus, or add an Archfoe.'); return; }
@@ -2353,6 +2373,7 @@ async function resolveLeaderFocus() {
     });
     if (!go) return;
     if (go === 'go') _battleAddArchfoeToEncounter(harried);
+    b.focusRound = parseInt(b.round) || 1;
     battleLog(`Leader Focus: <strong>Duel</strong> — three close-quarters rounds vs the Archfoe${harried ? ` (+${harried}d from Harrying)` : ''}.`);
     saveCharacter(); renderBattle(); return;
   }
@@ -2364,18 +2385,18 @@ async function resolveLeaderFocus() {
   const lf = (favoured) => cut ? (favoured ? 'normal' : 'ill') : (favoured ? 'fav' : 'normal');
   if (focus === 'command') {
     const hs = _heroSkill('Battle');
-    r = bandRoll(hs.rating, lf(hs.favoured), hs.tn, { weary: !!char.weary });
+    r = await _leaderRoll(hs.rating, lf(hs.favoured), hs.tn, 'Battle');
     if (r.outcome.startsWith('SUCCESS')) { b.focusBonus = 1 + r.icons; msg = `Command (BATTLE) ${outcomeWords(r.outcome)}: +${b.focusBonus}d on the Clash roll`; }
     else { b.complications.push({ name: 'Chaos in the Ranks', persistent: false }); msg = `Command (BATTLE) ${outcomeWords(r.outcome)}: temporary Complication "Chaos in the Ranks"`; }
   } else if (focus === 'inspire') {
     const hs = _heroSkill('Enhearten');
-    r = bandRoll(hs.rating, lf(hs.favoured), hs.tn, { weary: !!char.weary });
+    r = await _leaderRoll(hs.rating, lf(hs.favoured), hs.tn, 'Enhearten');
     if (r.outcome.startsWith('SUCCESS')) { b.inspired = true; msg = `Inspire (ENHEARTEN) ${outcomeWords(r.outcome)}: the Band is Inspired until your next failed Clash` + (r.icons ? ' (and ignores Weary/Miserable)' : ''); }
     else { adj('shadow', 1); msg = `Inspire (ENHEARTEN) ${outcomeWords(r.outcome)}: +1 Shadow`; }
   } else if (focus === 'fight') {
     const p = _bestProf();
     const tn = (parseInt(char.strTN) || 14) + (b.foeMight || 0);
-    r = bandRoll(p.rating, lf(false), tn, { weary: !!char.weary });
+    r = await _leaderRoll(p.rating, lf(false), tn, p.name);
     if (r.outcome.startsWith('SUCCESS')) {
       b.foeResistance = Math.max(0, b.foeResistance - 1);
       if (r.icons > 0) b.focusBonus = (b.focusBonus || 0) + 1;
@@ -2386,9 +2407,20 @@ async function resolveLeaderFocus() {
       msg = `Fight (${p.name}) ${outcomeWords(r.outcome)}: you lose ${loss} Endurance`;
     }
   }
+  b.focusRound = parseInt(b.round) || 1;
   battleLog(`Leader Focus — ${msg}${cut ? ' (Ill-favoured: cut off from your Allies)' : ''}`);
   saveCharacter(); render();
   checkBattleEnd();
+}
+
+/** A Leader Focus roll is the hero's own roll: it asks about Hope first, counts the hero's own
+    Weary/Miserable/Despair, and goes into the roll history like every other hero roll (playtest 7,
+    L10). It is a roll in battle, so the Eye of Mordor does not count it. Returned in bandRoll's shape. */
+async function _leaderRoll(dice, fav, tn, label) {
+  await storyHope(label);
+  _suspendInlineEye(true);
+  let x; try { x = _doInlineRoll(dice, fav, tn, 'Leader Focus · ' + label); } finally { _suspendInlineEye(false); }
+  return { feat: { special: x.featSpecial, value: x.featValue }, dice: x.dice || [], icons: x.icons, total: x.total, outcome: x.outcome };
 }
 
 function clashRoll() {
@@ -2531,7 +2563,7 @@ function rollClashSetback() {
     if (sb.auto.complication && key !== 1) comp(sb.auto.complication);
   }
   const archfoePick = (key === 10 && !(b.archfoe && b.archfoe !== 'none'))
-    ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="add-row-btn" onclick="setbackArchfoe('lesser')">A Lesser Archfoe</button><button class="add-row-btn" onclick="setbackArchfoe('greater')">A Greater Archfoe</button></div>` : '';
+    ? `<div class="sb-archfoe-pick" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="add-row-btn" onclick="setbackArchfoe('lesser')">A Lesser Archfoe</button><button class="add-row-btn" onclick="setbackArchfoe('greater')">A Greater Archfoe</button></div>` : '';
   battleLog(`👁 Clash Setback — <strong>${sb.name}</strong>: ${said.join('; ')}.`);
   return `<br><span class="result-tag" style="background:var(--btn-alert-bg);color:white">👁 Setback: ${escapeHtml(sb.name)}</span><br><small>${sb.effect}</small><br><small><strong>${said.join('; ')}.</strong></small>${hurt}${archfoePick}`;
 }
@@ -2545,7 +2577,10 @@ function setbackArchfoe(kind) {
   b.foeMight = (parseInt(b.foeMight) || 0) + af.dM;
   b.foeResistance = (parseInt(b.foeResistance) || 0) + af.dR;
   b.foeResMax = Math.max(b.foeResMax || 0, b.foeResistance);
-  battleLog(`☠ A ${kind === 'greater' ? 'Greater' : 'Lesser'} Archfoe appears (${af.label}).`);
+  // In words, not "(M +0, R +1, −1d clash)"; and the choice, once made, goes (playtest 7, L9).
+  const parts = [af.dM ? `its Might +${af.dM}` : '', af.dR ? `its Resistance +${af.dR}` : '', 'your Clash rolls lose 1 die while it stands'].filter(Boolean);
+  battleLog(`☠ A ${kind === 'greater' ? 'Greater' : 'Lesser'} Archfoe appears: ${parts.join(', ')}.`);
+  document.querySelectorAll('.sb-archfoe-pick').forEach(el => { el.outerHTML = `<small>A ${kind === 'greater' ? 'Greater' : 'Lesser'} Archfoe appears.</small>`; });
   saveCharacter(); render();
 }
 
@@ -2650,7 +2685,7 @@ function checkBattleEnd() {
     offerMilestone(null, 'Survive a dangerous battle');
     _bandBattleSettled('won');
     saveCharacter(); render();
-    setTimeout(() => alert('🏆 VICTORY! The War Party is defeated. Survivors are slain or flee (ask the Telling table if unsure). Claim the milestone "Survive a dangerous battle" on ▶ Play.'), 60);
+    setTimeout(() => tellPlayer('Victory! The War Party is defeated. Its survivors are slain or flee (ask the Oracle if unsure).'), 60);
   }
 }
 async function endBattle() {
@@ -2717,7 +2752,13 @@ async function moriaFP(duration) {
   if (char.moriaFpRest) {
     return alertStyled(`You have already taken this phase's rest (<strong>${escapeHtml(char.moriaFpRest)}</strong>). Spend the time on undertakings, then tap <strong>Finish the phase</strong>; the next rest comes after the next mission.`, 'Fellowship Phase');
   }
+  // A Dying hero has about an hour: only a HEALING roll saves them (Core Rules, Dying Heroes). A
+  // Brief phase used to heal them outright, because it restored Endurance before it looked (playtest 7, M5).
+  if (typeof heroDying === 'function' && heroDying()) {
+    return alertStyled('You are <strong>Dying</strong>. Only a HEALING roll within the hour can save you — a rest of days cannot. Save your life first (▶ Play: <strong>Save your life</strong>).', 'Not now');
+  }
   const lines = [];
+  const wasDown = (parseInt(char.endCur) || 0) === 0;
   // The rest takes time: the calendar moves and wound days count down (advanceDays only, GOTCHA 60).
   const fpDays = MORIA_FP_DAYS[duration] || 0;
   if (fpDays > 0) {
@@ -2738,7 +2779,8 @@ async function moriaFP(duration) {
   char.endCur = parseInt(char.endMax) || 0; lines.push('Endurance fully restored');
   // Hero Wound
   if (char.wounded) {
-    const dying = (parseInt(char.endCur) || 0) === 0;
+    // Looked at as the hero came in: Endurance has just been restored above.
+    const dying = wasDown;
     if (duration === 'extended' || (duration === 'brief' && !dying)) { char.wounded = false; char.injury = ''; char.injuryDays = 0; lines.push('Wound healed'); }
   }
   // Shadow removal (Brief/Extended) — player decides by impact (1-3)
@@ -2783,9 +2825,9 @@ async function moriaFP(duration) {
   } catch (e) {}
   if (typeof logTimeline === 'function') logTimeline('fp', `Moria Fellowship Phase (${duration}) completed.`);
   char.moriaFpRest = duration; char.moriaFpUndertakings = 0;
-  try { const sg = sagaState(); sg.lastFpSession = parseInt(sg.sessions) || 0; } catch (e) {}
+  try { const sg = sagaState(); sg.lastFpSession = parseInt(sg.sessions) || 0; sg.fpTaken = true; } catch (e) {}
   saveCharacter(); render();
-  await alertStyled(`🌿 <strong>${duration.charAt(0).toUpperCase() + duration.slice(1)} Fellowship Phase</strong><br><br>${lines.join('<br>')}<br><br>Undertakings available: <strong>${undertakings}</strong>.<br><br>Now roll for a Fellowship Interruption, then perform undertakings.`, 'Fellowship Phase');
+  tellPlayer(`<strong>${duration.charAt(0).toUpperCase() + duration.slice(1)} Fellowship Phase.</strong> ${lines.join(' · ')}. Undertakings: <strong>${undertakings}</strong>. Now roll for a Fellowship Interruption, then spend the time.`, { html: true, title: 'Fellowship Phase' });
 }
 
 /** The end of a Moria Fellowship Phase: the rest is spent, the next adventure is next. */
@@ -2806,9 +2848,9 @@ async function rollFPInterruption(duration) {
   if (trig.special === 'eye') {
     const ev = rollFeatOnce();
     const key = ev.special === 'eye' ? 'eye' : (ev.special === 'rune' ? 'rune' : ev.value);
-    await alertStyled(`👁 <strong>Fellowship Interruption!</strong><br><br><strong>${FP_INTERRUPTIONS[key]}</strong><br><br>You must sacrifice <strong>one undertaking</strong> for the lost time. Play out the crisis as a scene if you wish.`, 'Interruption');
+    tellPlayer(`<strong>Fellowship Interruption:</strong> ${FP_INTERRUPTIONS[key]} You lose <strong>one undertaking</strong> to it. Play out the crisis as a scene if you wish.`, { html: true, title: 'Interruption' });
   } else {
-    await alertStyled(`No interruption (Feat ${trig.label}). Your rest in Balin's camp is undisturbed.`, 'Fellowship Phase');
+    tellPlayer('No interruption. Your rest in Balin\'s camp is undisturbed.', { title: 'Fellowship Phase' });
   }
 }
 
@@ -2845,7 +2887,7 @@ async function recruitAllies() {
   for (let i = 0; i < n; i++) char.band.allies.push(_rollUniqueAlly());
   char.moriaFpUndertakings = (parseInt(char.moriaFpUndertakings) || 0) + 1;
   saveCharacter(); render();
-  alert(`Recruited ${n} new all${n === 1 ? 'y' : 'ies'}. Your Band now numbers ${char.band.allies.length}.`);
+  tellPlayer(`You recruit ${n} new all${n === 1 ? 'y' : 'ies'}. Your Band now numbers ${char.band.allies.length}.`);
 }
 
 async function reclaimSafeHavenUndertaking() {
@@ -3832,6 +3874,22 @@ function resolveJourneyEvent(isPeril) {
 async function arriveAtDestination() {
   const j = char.journey;
   if (!j || !j.active) return;
+  // The road is walked, not skipped: a perilous area holds the Company until its events are faced
+  // (Core Rules, Perilous Areas), and the hexes still ahead cost their days. ▶ Play and the Marching
+  // Test already refused both; this button used to arrive from anywhere (playtest 7, H1).
+  if (journeyPerilHolds(j)) {
+    alertStyled(`You are in <strong>${escapeHtml(j.inPeril || 'a perilous area')}</strong>. Before you can leave it, face its events: <strong>${parseInt(j.perilEventsRemaining) || 0} left</strong>.`, 'Not yet');
+    return false;
+  }
+  const left = (parseInt(j.totalHexes) || 0) - (parseInt(j.currentHex) || 0);
+  if (left <= 0 && (parseInt(j.perilEventsRemaining) || 0) > 0) {
+    alertStyled(`${escapeHtml(j.destination || 'The place you are going')} is perilous: face its events before you arrive (<strong>${parseInt(j.perilEventsRemaining)} left</strong>, the <strong>Resolve Peril Event</strong> button).`, 'Not yet');
+    return false;
+  }
+  if (left > 0) {
+    alertStyled(`<strong>${left} ${left === 1 ? 'hex' : 'hexes'}</strong> of road are still ahead of you. Make a Marching Test for each stretch until you reach ${escapeHtml(j.destination || 'the end of the road')}. To give up the road instead, use <strong>Abandon this journey</strong>.`, 'Not there yet');
+    return false;
+  }
   if (!await confirmStyled('Arrive at destination?<br><br>This applies end-of-journey Fatigue reduction (mount Vigour + your TRAVEL roll), adds lingering Fatigue to your regular Fatigue counter, then closes the journey.', '🏁 Arrive', {yes:'We have arrived', no:'Not yet'})) return;
 
   let totalFat = j.travelFatigue;
@@ -3878,7 +3936,7 @@ async function arriveAtDestination() {
     if (char.saga.step === 'journey') offerMilestone('Complete a meaningful journey', 'Reach or reveal a significant location');
     else if (char.saga.step === 'home' && char.patron) offerMilestone('Complete a patron\'s mission', null);
     if (char.saga.step === 'journey') char.saga.step = 'location';
-    else if (char.saga.step === 'home') char.saga.step = 'fellowship';
+    else if (char.saga.step === 'home') { char.saga.step = 'fellowship'; char.saga.fpTaken = false; }
   }
   // The Chronicle clock already moved day by day on the road (advanceDays) — adding the whole
   // journey again here counted every day twice.
@@ -4485,8 +4543,29 @@ function _flyOwed(foes) {
   const since = parseInt(char.flyRound);
   return !(e && e.active && Number.isFinite(since) && (parseInt(e.round) || 1) <= since);
 }
+/** Say something to the player: on ▶ Play it is a line in the story (GOTCHA 79); anywhere else,
+    the old dialog. The message is plain text with \n\n between sentences, as alert() took it. */
+function tellPlayer(msg, opts) {
+  opts = opts || {};
+  const p = document.getElementById('panel-play');
+  const onPlay = !!(p && p.classList.contains('active') && char.saga && char.saga.started && !(typeof tableActive === 'function' && tableActive()));
+  if (onPlay && typeof playSay === 'function') {
+    playSay(opts.html ? String(msg) : escapeHtml(String(msg)).replace(/\n+/g, ' '));
+    if (typeof renderPlay === 'function') renderPlay();
+    return;
+  }
+  if (opts.html) alertStyled(msg, opts.title || '');
+  else alert(msg);
+}
+
 async function flyYouFools() {
   if (typeof heroDown === 'function' && heroDown()) return _downRefusal('flee');
+  // Leaving a fight is the hero's action, made on the hero's turn — Fall back already said so, but
+  // Fight clear could be rolled again while the foes were still to act (playtest 7, M1).
+  if (typeof encTurnsOn === 'function' && encTurnsOn() && enc().active && encTurn() !== 'hero') {
+    tellPlayer('It is the foes\' turn now. When they have attacked, your turn comes and you can try to leave the fight.');
+    return;
+  }
   // Finding 11: this used to send you to the Dice tab to "roll your attack", where the foe's Parry
   // is not part of the TN — the same swing was TN 12 there and TN 17 here. The escape roll is now
   // made in place, against the engaged foe, with its Parry applied like any other attack.
@@ -4518,7 +4597,7 @@ async function flyYouFools() {
     if (typeof encTurnsOn === 'function' && encTurnsOn() && enc().active && encTurn() === 'hero') _encHeroDone();
     saveCharacter();
     render(); renderEncounter();
-    alert('Stance set to Rearward.\n\nYou fall back this round. On your next action you leave the fight without a roll — tap 🏃 <strong>Slip away now</strong> when your turn comes. Falling back is your whole action this round.'.replace(/<\/?strong>/g, ''));
+    tellPlayer('You fall back (Rearward). When your turn comes again, you leave the fight without a roll: choose Flee, then Slip away now. Falling back is your whole action this round.');
     return;
   }
   if (choice === 'slip') {
@@ -4531,7 +4610,7 @@ async function flyYouFools() {
     if (typeof encLogRoll === 'function') encLogRoll(`<strong>You</strong> · 🏃 slipped away from the fight — no roll needed (Rearward)`);
     // Away is away: the fight is over for you, so the encounter ends with it.
     await endEncounter({ fled: true });
-    alert(`🏃 You get away.\n\nYou break off from ${n === 1 ? 'your foe' : 'all ' + n + ' foes'} and leave the fight behind. The encounter is over.`);
+    tellPlayer(`You get away. You break off from ${n === 1 ? 'your foe' : 'all ' + n + ' foes'} and leave the fight behind.`);
     return;
   }
   if (choice !== 'defensive') return;   // Cancel, Escape, or a stray dismissal: say nothing, change nothing
@@ -4575,7 +4654,7 @@ async function _flyEscapeRoll(foe) {
   const stillOn = encEngagedFoes().filter(f => f !== foe);
   if (escaped && !stillOn.length) {
     await endEncounter({ fled: true });
-    alert(`🏃 You get away!\n\n${score} vs TN ${tn} — you fight clear of ${foe.name} and deal no damage. The encounter is over.`);
+    tellPlayer(`You get away: ${score} against ${tn}. You fight clear of ${foe.name} and deal no damage.`);
     return;
   }
   // The escape roll is this round's action (GOTCHA 64): win or lose, the foes act next.
@@ -4583,9 +4662,9 @@ async function _flyEscapeRoll(foe) {
   if (typeof encTurnsOn === 'function' && encTurnsOn() && enc().active && encTurn() === 'hero') { _encHeroDone(); saveCharacter(); }
   render(); renderEncounter();
   if (typeof renderBattleBoard === 'function') renderBattleBoard();
-  alert(escaped
-    ? `🏃 Clear of ${foe.name}.\n\n${score} vs TN ${tn} — but ${stillOn.map(f => f.name).join(', ')} ${stillOn.length === 1 ? 'is' : 'are'} still on you. Try again on your next turn.`
-    : `You are still engaged.\n\n${score} vs TN ${tn} — ${foe.name} keeps you pinned. You may try again on your next turn.`);
+  tellPlayer(escaped
+    ? `Clear of ${foe.name} (${score} against ${tn}), but ${stillOn.map(f => f.name).join(', ')} ${stillOn.length === 1 ? 'is' : 'are'} still on you. Try again on your next turn.`
+    : `You are still engaged: ${score} against ${tn}. ${foe.name} keeps you pinned. You may try again on your next turn.`);
 }
 
 async function spendHopeToSupport() {
@@ -5191,7 +5270,9 @@ function _playChoices() {
   } else if (heroDown()) {
     lead.push(C('⏳ Come round', 'heroComeRound()', 'An hour later you wake with 1 Endurance.'));
   } else if (char.wounded && !char.firstAidDone) {
-    lead.push(C('🩹 Tend the wound', 'playFirstAid()', 'A HEALING roll — a Wound will not rest off.'));
+    lead.push(C('🩹 Tend the wound', 'playFirstAid()', char.injuryKind === 'moderate'
+      ? 'A Moderate Injury closes in a few hours; a night\'s rest will see it gone.'
+      : 'A HEALING roll takes days off the mending.'));
   }
   // Things the rules owe the hero lead too: they lived only inside the Character tab's Edit
   // form, so a player who never opened Edit never saw them.
@@ -5495,6 +5576,8 @@ function _playStepChoices() {
       C('🗣 Win someone over', "playCouncil('council')", 'A Council — when the stakes are social.'),
       C('🛠 A long, hard task', "playCouncil('endeavour')", 'A Skill Endeavour — search, build, mend over several tries.'),
       C('⚔️ Something attacks!', 'playFight()', 'Pick the foe; the fight is fought right here.'),
+      // An errand can lead on from here: Bree → Sarn Ford used to mean going home first (playtest 7, L20).
+      C('🥾 Travel on elsewhere', 'playSetOut()', 'Set out for another place before you go home.'),
       C('✅ Our business here is done', "playGoStep('home')", '')
     ];
     case 'home': return (char.journey && char.journey.active)
@@ -5506,7 +5589,8 @@ function _playStepChoices() {
         ...endMis
       ];
     case 'fellowship': return [
-      C('🌿 Take a Fellowship Phase', 'playFellowship()', 'Rest, recover Hope, spend experience.'),
+      // Once taken, it is not offered again until the next adventure ends (playtest 7, L18).
+      ...(sagaState().fpTaken ? [] : [C('🌿 Take a Fellowship Phase', 'playFellowship()', 'Rest, recover Hope, spend experience.')]),
       ...endMis,
       C('▶ Begin the next adventure', 'playNextAdventure()', 'Back to the haven, with a new reason to leave.')
     ];
@@ -5793,6 +5877,14 @@ async function playSetOut() {
   if (!await moriaReadyToTravel()) return;
   const dest = await promptStyled('Where are you going?', '', '🥾 Set out', 'e.g. the ruined watchtower');
   if (dest === null) return;
+  // A Ranger's home is Bree: "Set out → Bree" made a four-day road from Bree to Bree (playtest 7, L2).
+  // From where you stand: home, or the place an adventure took you (Travel on elsewhere, L20).
+  const here = (sagaState().step === 'location' && char.journey && char.journey.destination) || (typeof homePlaceName === 'function' && homePlaceName()) || char.safeHaven || 'home';
+  { const norm = x => String(x || '').toLowerCase().replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    if (here && norm(dest) && norm(dest) === norm(here)) {
+      alertStyled(`You are in ${escapeHtml(here)} already. Name the place you are going to.`, 'You are here');
+      return;
+    } }
   const far = await showModal({
     title: 'How far is it?',
     message: 'Roughly. This only sets how many times you travel before you arrive.',
@@ -5801,7 +5893,8 @@ async function playSetOut() {
       { label: 'A fair way — several days', value: 9 },
       { label: 'Far — a long road', value: 18 },
       // Moria's journeys are measured in the dark, not on the map of Middle-earth.
-      ...((typeof isMoria === 'function' && isMoria()) ? [] : [{ label: '🗺 Plan it in full — map, mount, lands, peril', value: 'plan' }])
+      ...((typeof isMoria === 'function' && isMoria()) ? [] : [{ label: '🗺 Plan it in full — map, mount, lands, peril', value: 'plan' }]),
+      { label: 'Cancel', value: null, cancel: true }
     ]
   });
   if (!far) return;
@@ -5816,8 +5909,7 @@ async function playSetOut() {
   const kind = await _askRoadKind();
   if (!kind) return;
   if (kind === 'roll' || kind === 'safe') {
-    const from0 = (typeof homePlaceName === 'function' && homePlaceName()) || char.safeHaven || 'home';
-    return playQuickRoad(from0, String(dest).trim() || 'somewhere', far, kind, false);
+    return playQuickRoad(here, String(dest).trim() || 'somewhere', far, kind, false);
   }
   let deeps = false;
   if (typeof isMoria === 'function' && isMoria()) {
@@ -5831,7 +5923,7 @@ async function playSetOut() {
   }
   // The same journey record the Journey tab keeps: it travels in the calendar's season and sets out
   // from the hero's home, so both tabs describe one road.
-  const fromHere = (typeof homePlaceName === 'function' && homePlaceName()) || char.safeHaven || 'home';
+  const fromHere = here;
   char.journey = { active: true, origin: fromHere, destination: String(dest).trim() || 'somewhere',
     totalHexes: far, hardTerrainHexes: 0, currentHex: 0, season: calendarSeason(), region: _regionLabel(char.huntRegion || 'wild'),
     forcedMarch: false, mounted: false, deeps, roles: {}, travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null };
@@ -5855,7 +5947,9 @@ async function playArrive() {
     let call = 0;
     window.confirmStyled = async () => (++call === 1);
     const origAlert = window.alert; window.alert = () => {};
-    try { await arriveAtDestination(); } finally { window.confirmStyled = orig; window.alert = origAlert; }
+    let arrived;
+    try { arrived = await arriveAtDestination(); } finally { window.confirmStyled = orig; window.alert = origAlert; }
+    if (arrived === false) return;
   }
   sagaState().step = 'location';
   saveCharacter();
@@ -5886,9 +5980,11 @@ async function playArriveHome() {
     let call = 0;
     window.confirmStyled = async () => (++call === 1);     // yes to arrive, no to the Chronicle jump
     const origAlert = window.alert; window.alert = () => {};
-    try { await arriveAtDestination(); } finally { window.confirmStyled = orig; window.alert = origAlert; }
+    let arrived;
+    try { arrived = await arriveAtDestination(); } finally { window.confirmStyled = orig; window.alert = origAlert; }
+    if (arrived === false) return;
   }
-  sagaState().step = 'fellowship';
+  sagaState().step = 'fellowship'; sagaState().fpTaken = false;
   saveCharacter();
   playClearFeed();
   playScene(`Home at ${home}`);
@@ -5913,7 +6009,8 @@ async function _askRoadKind() {
     buttons: [
       { label: 'Dangerous lands — the full journey', value: 'full' },
       { label: 'Some risk — one Travel roll', value: 'roll' },
-      { label: 'Safe lands — no rolls', value: 'safe' }
+      { label: 'Safe lands — no rolls', value: 'safe' },
+      { label: 'Cancel', value: null, cancel: true }
     ]
   });
 }
@@ -5965,7 +6062,7 @@ function playQuietHome(home, from) {
   const woundBefore = !!char.wounded;
   if (days > 0) advanceDays(days);
   const mended = woundBefore && !char.wounded;
-  sagaState().step = 'fellowship';
+  sagaState().step = 'fellowship'; sagaState().fpTaken = false;
   // Home is home, however you got there: the patron's errand is done (the road with rolls offered it).
   if (char.patron) offerMilestone('Complete a patron\'s mission', null);
   if (typeof logTimeline === 'function') logTimeline('journey', `Went home from ${from} to ${home} by the same road (${days} day${days === 1 ? '' : 's'})`);
@@ -5993,7 +6090,8 @@ async function playSetOutHome() {
       { label: 'The way we came', value: 'same' },
       { label: 'Close by — a stretch of road', value: 4 },
       { label: 'A fair way — several days', value: 9 },
-      { label: 'Far — a long road', value: 18 }
+      { label: 'Far — a long road', value: 18 },
+      { label: 'Cancel', value: null, cancel: true }
     ]
   });
   if (!far) return;
@@ -6126,7 +6224,7 @@ function _chamberBandSettled(ch) {
 function _playRoadChamberChoices(C) {
   const ch = (char.journey || {}).pendingChamber;
   if (!ch || ch.met) return null;
-  const pass = C('↷ Pass it by', 'playChamberPass()', 'Leave it be and take what comes of that.');
+  const pass = C('↷ Pass it by', 'playChamberPass()', 'Leave it untested and go on.');
   if (_chamberBandOpen(ch)) return [
     C('⚔️ Fight the orc-band', 'playChamberFight()', _orcBandSummary(ch.band) + ' — in the chamber ahead.'),
     ...(_bandBattleOk(ch.band) ? [C('🛡️ Fight it as a Battle, with your Band', 'playChamberBattle()', 'A band this size is a lot for one hero.')] : []),
@@ -6286,6 +6384,7 @@ async function playFellowship() {
 async function playNextAdventure() {
   if (_playDownGuard()) return;
   const s = sagaState();
+  s.fpTaken = false;
   // The button promises "Back to the haven, with a new reason to leave" — so ask for one.
   // Without this the Play tab went on restating the old, already-resolved premise as the
   // hero's motive for the next adventure.
@@ -6365,6 +6464,9 @@ function advanceDays(n) {
   _syncJourneySeason();
   char.dayCount = (parseInt(char.dayCount) || 1) + days;
   char.shortRestUsedToday = false;
+  // A Moderate Injury closes "in a few hours": a day that passes closes it, however the day was spent
+  // (a road home, a Fellowship Phase). Only a night's Sleep used to (playtest 7, M2). Never a Dying hero.
+  if (char.wounded && char.injuryKind === 'moderate' && !char.dying) mendWound();
   if (char.wounded && (parseInt(char.injuryDays) || 0) > 0) {
     const before = parseInt(char.injuryDays) || 0;
     char.injuryDays = Math.max(0, before - days);

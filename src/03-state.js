@@ -894,7 +894,9 @@ function renderCampaign() {
         <label for="camp-code">The code on the Loremaster's screen</label>
         <input type="text" id="camp-code" data-bot="camp-code" placeholder="e.g. LONELY-RAVEN-30" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button type="button" class="btn btn-block" id="camp-join-btn" data-bot="camp-join" onclick="campaignJoin()">Join the table</button>
-        <p class="hint">Your hero comes with you: <strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'your hero'))}</strong>. Switch heroes first in <em>Menu → Your heroes</em> if you want another.</p>
+        <p class="hint">${(typeof isUnbuiltHero === 'function' && isUnbuiltHero(char))
+          ? 'You have no hero yet: you choose one as soon as you join.'
+          : `Your hero comes with you: <strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'your hero'))}</strong>. Switch heroes first in <em>Menu → Your heroes</em> if you want another.`}</p>
         <details class="camp-more"><summary>I am a second Loremaster</summary>
           <select id="camp-role" data-native><option value="player">Join as a player</option><option value="loremaster">Join as a Loremaster</option></select>
         </details>

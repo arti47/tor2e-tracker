@@ -558,7 +558,7 @@ module.exports = {
       char.encounter.foes = [foe('a', 'Orc'), foe('b', 'Goblin')]; saveCharacter();
       await flyYouFools();
       out.twoLeft = char.encounter.foes.length === 2 && char.encounter.active === true;
-      char.encounter.foes = [foe('c', 'Orc')]; saveCharacter();
+      char.encounter.foes = [foe('c', 'Orc')]; char.encounter.turn = 'hero'; saveCharacter();
       await flyYouFools();
       out.oneEnded = !(char.encounter.foes || []).length;
       window._doInlineRoll = realRoll; window.showModal = realModal; window.alert = realAlert;
@@ -1078,7 +1078,7 @@ module.exports = {
       window.showModal = async () => 'rearward'; await flyYouFools();
       let slip = null; window.showModal = async (o) => { slip = (o.buttons || []).some(b => /Slip away/.test(b.label)); return null; };
       await flyYouFools();
-      out.m11 = slip === false && enc().turn !== 'hero';
+      out.m11 = slip !== true && enc().turn !== 'hero';
       char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.flyPending = false; char.stance = 'open';
       window.showModal = om; window.alert = oa; window.alertStyled = oas; window.confirmStyled = ocs;
       saveCharacter(); render();
@@ -2075,7 +2075,8 @@ module.exports = {
         char.band.allies = Array.from({ length: 6 }, (_, i) => ({ id: 'cs' + i, name: 'Dwarf ' + i, injury: '', fatigue: '', outOfAction: false }));
         char.band.dispositions = { expertise: 2, manoeuvre: 2, rally: 2, vigilance: 2, war: 3 };
         char.mission = Object.assign(char.mission || {}, { roster: [] });
-        char.battle = Object.assign(char.battle || {}, { active: true, foeMight: 1, foeResistance: 6, foeResMax: 6, archfoe: 'none', advantages: [], complications: [], leaderFocus: 'fight', bandStance: 'balanced', focusBonus: 0, fleeIll: false, round: 1, harried: 0, log: [], cutOff: false, duelNoClash: false, archfoeRampage: false });
+        char.battle = Object.assign(char.battle || {}, { active: true, foeMight: 1, foeResistance: 6, foeResMax: 6, archfoe: 'none', advantages: [], complications: [], leaderFocus: 'fight', bandStance: 'balanced', focusBonus: 0, fleeIll: false, round: 1, harried: 0, log: [], cutOff: false, duelNoClash: false, archfoeRampage: false, focusRound: 0 });
+        char.endCur = Math.max(1, parseInt(char.endCur) || 0);
         calls = []; bandOk = true;
       };
       try {
@@ -2083,7 +2084,9 @@ module.exports = {
         fresh(); setback(8); out.flee1 = char.battle.fleeIll; setback(8); out.tooMany = char.battle.complications.some(c => c.name === 'They Are Too Many');
         // 6: the next Leader Focus is Ill-favoured, once.
         fresh(); setback(6); out.cut = char.battle.cutOff; calls = [];
-        await resolveLeaderFocus(); out.cutFav = (calls[0] || {}).fav; out.cutCleared = !char.battle.cutOff;
+        { const rI = window._doInlineRoll; window._doInlineRoll = (d, fav, tn, l, o) => { calls.push({ d, fav }); return rI(d, fav, tn, l, o); };
+          try { await resolveLeaderFocus(); } finally { window._doInlineRoll = rI; } }
+        out.cutFav = (calls[0] || {}).fav; out.cutCleared = !char.battle.cutOff;
         // 6 in a Duel: no benefit from the next Clash roll.
         fresh(); char.battle.leaderFocus = 'duel'; setback(6); clashRoll(); out.duelSpend = char.battle._pendingSpend;
         // 10: an Archfoe appears (chosen), or rampages: -2d on the next Clash.
@@ -2159,6 +2162,103 @@ module.exports = {
     } catch (e) { ntUi = { err: String(e.message || e).slice(0, 200) }; }
     checks.push({ ok: !ntUi.err && ntUi.found && ntUi.parry === 2 && ntUi.end >= 60 && /:/.test(ntUi.fell || ''),
       msg: `Nameless Thing from the Add Adversary sheet: one tap and a Parry choice put it in the Encounter (${JSON.stringify(ntUi).slice(0, 200)})` });
+
+    // ---- Playtest 7 fixes ----
+    const p7 = await safe(`
+      const oA = window.alertStyled, oC = window.confirmStyled, oM = window.showModal, oI = window._doInlineRoll, oP = window.promptStyled, oAl = window.alert;
+      let said = []; window.alertStyled = async (m) => { said.push(String(m)); }; window.alert = (m) => { said.push(String(m)); };
+      const out = {};
+      const foe = (id, atk) => ({ id, name: 'Orc', endMax: 12, endCur: 12, parry: 1, armour: 1, might: 0, hateMax: 2, hateCur: 2, atkTN: 14,
+        attacks: [atk || { name: 'sword', dice: 2, dmg: 4, inj: 14 }], fell: '', engaged: true, wounded: false, slain: false, acted: false });
+      try {
+        // H1 — Arrive refuses inside a perilous area and with road still ahead.
+        char.journey = Object.assign(JSON.parse(JSON.stringify(DEFAULT_CHARACTER.journey)), { active: true, destination: 'Tharbad', totalHexes: 11, currentHex: 2, inPeril: 'Barrow-downs', perilEventsRemaining: 3, travelFatigue: 0, events: [] });
+        out.h1peril = (await arriveAtDestination()) === false && char.journey.active;
+        char.journey.inPeril = null; char.journey.perilEventsRemaining = 0;
+        out.h1road = (await arriveAtDestination()) === false && char.journey.active;
+        char.journey.currentHex = 11; window.confirmStyled = async () => true;
+        await arriveAtDestination(); out.h1end = !char.journey.active;
+        window.confirmStyled = oC;
+        // H2 + L10 — one Leader Focus a round, none while unconscious, and it is in the roll history.
+        char.endCur = Math.max(5, parseInt(char.endCur) || 0);
+        char.battle = Object.assign(char.battle || {}, { active: true, foeMight: 0, foeResistance: 9, foeResMax: 9, archfoe: 'none', advantages: [], complications: [], leaderFocus: 'fight', bandStance: 'balanced', focusBonus: 0, round: 3, focusRound: 0, log: [], cutOff: false });
+        const hist0 = history.length;
+        await resolveLeaderFocus(); await resolveLeaderFocus(); await resolveLeaderFocus();
+        out.h2once = history.length === hist0 + 1 && /Leader Focus/.test((history[0] || {}).label || '');
+        char.battle.round = 4; char.endCur = 0;
+        const hist1 = history.length; await resolveLeaderFocus(); out.h2down = history.length === hist1;
+        char.endCur = 10; char.battle.active = false; char.battle.focusRound = 0;
+        // M1 — no Flee on the foes' turn.
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true; char.encounter.turn = 'foes';
+        char.encounter.foes = [foe('m1')]; saveCharacter();
+        let asked = false; window.showModal = async () => { asked = true; return null; };
+        await flyYouFools(); out.m1 = !asked;
+        window.showModal = oM;
+        // Q4 — a lone hero in Rearward is out of a melee foe's reach; a foe with a bow shoots.
+        char.stance = 'rearward'; const end0 = parseInt(char.endCur);
+        await foeAttackHero('m1', 0); out.q4melee = parseInt(char.endCur) === end0 && /cannot reach/.test(_encResults.m1 || '');
+        char.encounter.turn = 'foes'; char.encounter.foes = [foe('m2', { name: 'bow', dice: 2, dmg: 4, inj: 14 })];
+        let rolled = false; window._doInlineRoll = (...a) => { rolled = true; return oI(...a); };
+        await foeAttackHero('m2', 0); out.q4bow = rolled;
+        window._doInlineRoll = oI; char.stance = 'open';
+        // M4 — the board waits for a Pierce after a hit with ✦ to spare.
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true; char.encounter.turn = 'hero';
+        char.encounter.foes = [foe('p1')]; char.encounter.foes[0].endMax = 40; char.encounter.foes[0].endCur = 40;
+        char.weapons = [{ name: 'Sword', dmg: 4, inj: '16', load: 2, prof: 'Swords' }]; char.profs = Object.assign(char.profs || {}, { Swords: 2 }); char.encounter.weaponIdx = 0;
+        saveCharacter();
+        window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? oI(d, fav, tn, l, o) : ({ total: 25, outcome: 'SUCCESS', icons: 2, featValue: 5, featSpecial: null, featLabel: '5', dice: [] });
+        await boardAttack('p1');
+        window._doInlineRoll = oI;
+        out.m4wait = !!_encPierceState.p1 && !char.encounter.foes[0].acted && encTurn() === 'foes';
+        const ft = _encPierceState.p1 && _encPierceState.p1.feat; boardPierce('p1');
+        out.m4pierce = !_encPierceState.p1 || _encPierceState.p1.feat > ft;
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); saveCharacter();
+        // M2 — a Moderate Injury closes when a day passes; never on a Dying hero.
+        char.wounded = true; char.injuryKind = 'moderate'; char.dying = false; char.injury = 'Moderate'; advanceDays(1);
+        out.m2 = !char.wounded;
+        // M3 — Thing of Terror is put in front of the player at round 1.
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true;
+        char.encounter.foes = [Object.assign(foe('t1'), { name: 'Nameless Thing', fell: 'Thing of Terror: ' + NAMELESS_FELL.eye[1] })];
+        said = []; await _encRoundFellPrompt(1); out.m3 = said.some(x => /Thing of Terror/.test(x));
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); saveCharacter();
+        // M5 — a Dying hero cannot rest death off in a Moria phase.
+        const wasM = char.moriaMode; char.moriaMode = true; char.culture = char.culture || 'Bardings';
+        char.endCur = 0; char.dying = true; char.wounded = true; char.injuryKind = 'severe'; char.injuryDays = 10; char.moriaFpRest = '';
+        await moriaFP('brief'); out.m5 = parseInt(char.endCur) === 0 && char.wounded && char.dying;
+        mendWound(); char.endCur = parseInt(char.endMax) || 20; char.moriaMode = wasM;
+        // M6 — leaving a page closes the roll drawer.
+        openRollDrawer(); const op = document.getElementById('roll-drawer').classList.contains('open');
+        openNavGroup('play'); out.m6 = op && !document.getElementById('roll-drawer').classList.contains('open');
+        // M7 — a table journey's days reach a player's calendar.
+        const oG = window.tableIsGm; window.tableIsGm = () => false; const d0 = parseInt(char.dayCount) || 1;
+        Table.state.journey = { id: 777, daysElapsed: 3 }; delete char._tjDays; _tjSyncDays();
+        Table.state.journey = { id: 777, daysElapsed: 5 }; _tjSyncDays();
+        out.m7 = (parseInt(char.dayCount) || 1) === d0 + 5; Table.state.journey = {}; window.tableIsGm = oG;
+        // L18 · L20 · L2
+        const sg = sagaState(); const st0 = sg.step;
+        sg.step = 'fellowship'; sg.fpTaken = true; out.l18 = !_playStepChoices().some(c => /playFellowship/.test(c.fn));
+        sg.fpTaken = false; out.l18b = _playStepChoices().some(c => /playFellowship/.test(c.fn));
+        sg.step = 'location'; out.l20 = _playStepChoices().some(c => c.fn === 'playSetOut()');
+        sg.step = 'haven'; char.journey = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.journey));
+        window.promptStyled = async () => homePlaceName(); said = [];
+        await playSetOut(); out.l2 = !char.journey.active && said.some(x => /already/.test(x));
+        sg.step = st0;
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.alertStyled = oA; window.confirmStyled = oC; window.showModal = oM; window._doInlineRoll = oI; window.promptStyled = oP; window.alert = oAl;
+      saveCharacter();
+      return out;`);
+    const p7k = (k) => !p7.err && p7[k] === true;
+    checks.push({ ok: p7k('h1peril') && p7k('h1road') && p7k('h1end'), msg: `playtest 7 H1: Arrive refuses inside a perilous area and with road still ahead; at the end it arrives (${JSON.stringify(p7)})` });
+    checks.push({ ok: p7k('h2once') && p7k('h2down'), msg: 'playtest 7 H2 + L10: one Leader Focus a round, none while unconscious, and it goes into the roll history' });
+    checks.push({ ok: p7k('m1'), msg: 'playtest 7 M1: Flee is not offered on the foes\' turn' });
+    checks.push({ ok: p7k('q4melee') && p7k('q4bow'), msg: 'rule (Core Rules, More Enemies than Heroes): a hero in Rearward cannot be engaged — a melee foe cannot strike, a foe with a bow shoots' });
+    checks.push({ ok: p7k('m4wait') && p7k('m4pierce'), msg: 'playtest 7 M4: on the battle board a hit with ✦ to spare waits for a Pierce before the foes strike' });
+    checks.push({ ok: p7k('m2'), msg: 'playtest 7 M2: a Moderate Injury closes once a day has passed' });
+    checks.push({ ok: p7k('m3'), msg: 'playtest 7 M3: a Nameless Thing\'s Thing of Terror is announced at the start of round 1' });
+    checks.push({ ok: p7k('m5'), msg: 'playtest 7 M5: a Dying hero cannot rest death off in a Moria Fellowship Phase' });
+    checks.push({ ok: p7k('m6'), msg: 'playtest 7 M6: leaving a page closes the dice result drawer' });
+    checks.push({ ok: p7k('m7'), msg: 'playtest 7 M7: a table journey\'s days move a player\'s own calendar' });
+    checks.push({ ok: p7k('l18') && p7k('l18b') && p7k('l20') && p7k('l2'), msg: 'playtest 7 L18/L20/L2: no second Fellowship Phase offer, a way on from a location, and no road to where you already are' });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

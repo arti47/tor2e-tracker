@@ -1298,7 +1298,7 @@ function resetEyeAwarenessToStarting(quiet) {
   saveCharacter();
   render();
   if (quiet) return ea;
-  alert(`Eye Awareness reset to starting value: ${ea}.\n\n` + (
+  (typeof tellPlayer === 'function' ? tellPlayer : alert)(`Eye Awareness is back to its starting value: ${ea}.\n\n` + (
     (char.culture && char.culture.startsWith('Dwarves')) ? '+1 culture (Dwarves), ' :
     (char.culture && (char.culture.startsWith('Rangers of the North') || char.culture.startsWith('Elves'))) ? '+2 culture, ' : '+0 culture, '
   ) + `+${(parseInt(char.valour) || 0) >= 4 ? 1 : 0} Valour ≥ 4, +${(char.magicalItems || []).filter(mi => mi.type === 'Famous Weapon' || mi.type === 'Famous Armour').length} Famous item(s).`);
