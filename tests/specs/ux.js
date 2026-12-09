@@ -1887,7 +1887,7 @@ module.exports = {
       await heroAttackFoe('p1');
       window._doInlineRoll = realInline3;
       renderEncounter();
-      out.pierceOffered = /encPierce\('p1'\)/.test(document.getElementById('encounter-card').innerHTML);
+      out.pierceOffered = /encSpecial\('p1','pierce'\)/.test(document.getElementById('encounter-card').innerHTML);
       const featBefore = (_encPierceState['p1'] || {}).feat;
       encPierce('p1');
       out.pierceApplies = featBefore === 8 && !(_encPierceState['p1'] || {}).canPierce

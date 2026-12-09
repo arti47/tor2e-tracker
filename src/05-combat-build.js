@@ -4586,7 +4586,6 @@ function boardSpecial(id, kind) {
   if (typeof renderPlay === 'function') renderPlay();
   renderBattleBoard();
 }
-function boardPierce(id) { return boardSpecial(id, 'pierce'); }
 async function boardSkip() {
   if (_bbBusy || encTurn() !== 'hero') return;
   await encHeroPass();

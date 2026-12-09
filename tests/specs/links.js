@@ -2216,7 +2216,7 @@ module.exports = {
         await boardAttack('p1');
         window._doInlineRoll = oI;
         out.m4wait = !!_encPierceState.p1 && !char.encounter.foes[0].acted && encTurn() === 'foes';
-        const ft = _encPierceState.p1 && _encPierceState.p1.feat; boardPierce('p1');
+        const ft = _encPierceState.p1 && _encPierceState.p1.feat; boardSpecial('p1', 'pierce');
         out.m4pierce = !_encPierceState.p1 || _encPierceState.p1.feat > ft;
         char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); saveCharacter();
         window._p7step = 'M2';
