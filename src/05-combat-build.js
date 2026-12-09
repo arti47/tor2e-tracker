@@ -53,7 +53,7 @@ function fortuneTableRoll(isIll) {
       if (typeof refreshEyeOfMordor === 'function') refreshEyeOfMordor();
     }
   }
-  logOracleRoll(isIll ? 'Ill-Fortune (auto)' : 'Fortune (auto)', entry.text.substring(0, 80));
+  logOracleRoll(isIll ? 'Ill-Fortune (auto)' : 'Fortune (auto)', entry.text.substring(0, 80), `${isIll ? 'Ill-Fortune' : 'Fortune'} (Feat ${r.label}): ${entry.text}`);
   return { r, entry };
 }
 
@@ -4554,7 +4554,7 @@ async function _boardFoesTurn() {
     await _bbSleep(650);
     for (const f of _encFoesToAct()) {
       if (!battleBoardOn()) break;
-      await foeAttackHero(f.id, 0); _bbSay(f.id);
+      await playTells(() => foeAttackHero(f.id, 0)); _bbSay(f.id);
       if (typeof renderPlay === 'function') renderPlay();
       renderBattleBoard(); await _bbSleep(600);
     }
@@ -4572,7 +4572,7 @@ function _bbSay(id) {
 async function boardAttack(id) {
   if (_bbBusy || encTurn() !== 'hero') return;
   _bbBusy = true;
-  try { await heroAttackFoe(id, { bare: true }); _bbSay(id); } finally { _bbBusy = false; }
+  try { await playTells(() => heroAttackFoe(id, { bare: true })); _bbSay(id); } finally { _bbBusy = false; }
   if (typeof renderPlay === 'function') renderPlay();
   // A hit with ✦ to spare can Pierce (Core Rules p.99): the board waits for that choice instead of
   // letting the foes strike at once. Every ✦ on the board used to go to waste (playtest 7, M4).
@@ -4582,7 +4582,7 @@ async function boardAttack(id) {
 /** Spend one ✦ of the blow just struck, on the board. */
 function boardSpecial(id, kind) {
   if (_bbBusy || !_encPierceState[id]) return;
-  encSpecial(id, kind); _bbSay(id);
+  playTells(() => encSpecial(id, kind)); _bbSay(id);
   if (typeof renderPlay === 'function') renderPlay();
   renderBattleBoard();
 }

@@ -229,8 +229,14 @@ function routeMap(cur, total, nextEvent, from, to, terrain, opts) {
       : `<path class="rm-past" d="M${x.toFixed(1)} ${(y - 12).toFixed(1)} l4 5 -4 5 -4-5 z"><title>${escapeHtml(txt.replace(/<[^>]+>/g, '').slice(0, 80))}</title></path>`;
   });
   const dayTag = opts.days ? `<text x="${Math.min(x1 - 20, Math.max(x0 + 20, hx)).toFixed(1)}" y="${Math.max(10, hy - 24).toFixed(1)}" class="rm-day" text-anchor="middle">Day ${opts.days}</text>` : '';
-  const lab = s => escapeHtml(String(s || '').slice(0, 22));
-  return `<div class="route" role="img" aria-label="${cur} of ${total} stretches travelled${to ? ' toward ' + lab(to) : ''}">
+  // A place name that does not fit is shortened at a word, with an ellipsis, never cut mid-word
+  // ("the Bridge of Khazad-d"); a leading "the" and an alias in brackets go first.
+  const lab = s => {
+    let t = String(s || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^the\s+/i, '').trim();
+    if (t.length > 22) { const cut = t.slice(0, 21); const sp = cut.lastIndexOf(' '); t = (sp > 8 ? cut.slice(0, sp) : cut).replace(/[\s,;:–—-]+$/, '') + '…'; }
+    return escapeHtml(t);
+  };
+  return `<div class="route" role="img" aria-label="${cur} of ${total} stretches travelled${to ? ' toward ' + escapeHtml(String(to)) : ''}">
     <svg viewBox="0 0 ${W} ${H}" class="route-svg">
       <g class="rm-land">${marks.join('')}</g>
       <path d="${d(pts.slice(k))}" class="rm-ahead"/>

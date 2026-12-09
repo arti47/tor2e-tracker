@@ -435,8 +435,11 @@ function tablePostRoll(r) {
 }
 function tablePostLine(text) {
   if (!tableActive()) return;
-  const entry = { uid: Sync.uid, name: _tblMyName(), text: String(text).slice(0, 300), ts: _TS() };
-  if (Table._answering) entry.callId = Table._answering;
+  // The feed puts the hero's name first, so a line about "You · Long-hafted Axe at…" read
+  // "Regin You · Long-hafted Axe…" on every phone and the big screen.
+  const t = String(text).replace(/^\s*You\s*·\s*/, '');
+  const entry = { uid: Sync.uid, name: _tblMyName(), text: t.slice(0, 300), ts: _TS() };
+  if (Table._answering) { entry.callId = Table._answering; (Table._posted || (Table._posted = {}))[Table._answering] = true; }
   return Table._ref('feed').push(entry).catch(() => {});
 }
 function _tblFeedHtml(n) {
@@ -883,7 +886,9 @@ async function _tcRunFoeAttacks() {
     Table._answering = id;
     try { await foeAttackHero(c.foeId, parseInt(c.attackIdx) || 0); }
     finally { Table._answering = null; }
-    if (!Table.feed.some(f => f.callId === id)) { Table._answering = id; tablePostLine(`faced ${c.skill}'s attack.`); Table._answering = null; }
+    // Only when the attack left no line of its own (the feed arrives later than our own push, so it
+    // cannot be asked: both lines used to show, side by side, on every phone and the big screen).
+    if (!(Table._posted && Table._posted[id]) && !Table.feed.some(f => f.callId === id)) { Table._answering = id; tablePostLine(`faced ${c.skill}'s attack.`); Table._answering = null; }
   }
 }
 function _tcFoesHtml() {

@@ -2309,6 +2309,110 @@ module.exports = {
       && sd.foe && sd.foe.tn === 14 + 2 + 2 && sd.foe.d === 2 && !/thrust/.test(sd.kinds2 || 'thrust'),
       msg: `Core Rules, Special Damage: a ✦ buys Heavy Blow (+Strength), Fend Off (Parry +2 with a sword), Pierce or Shield Thrust (the foe −1d, only when Strength beats its Attribute Level), and the foe's attack feels them (${JSON.stringify(sd)})` });
 
+    // ---- Playtest 7 leftovers: L6, L13, L16, L19 and the council Ill-Fortune offer ----
+    const p8 = await Promise.race([safe(reset + `
+      const out = {}; window._p8step = 'start';
+      const oP = window.promptStyled, oI = window._doInlineRoll, oA = window.alertStyled;
+      const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      try {
+        // L6a: a journey event's roll on Play writes one journal line for the result, not two.
+        window._p8step = 'l6event';
+        char.journey = { active: true, origin: 'Bree', destination: 'Rivendell', totalHexes: 9, currentHex: 3, daysElapsed: 3, events: [], region: 'wild', season: 'spring',
+          pendingEventRoll: { skill: 'Awareness', eventName: 'Ill Choices', eventKey: 'illchoices' } };
+        saveCharacter();
+        let n0 = journal.entries.length;
+        await playEventRoll();
+        out.l6event = journal.entries.length - n0;
+        // L6b: Fortune on Play: one line.
+        window._p8step = 'l6fortune';
+        char.saga.fortuneOffer = 'rune'; saveCharacter();
+        n0 = journal.entries.length; playFortune(true); out.l6fortune = journal.entries.length - n0;
+        // L6c: a board blow and the foe's blow: one line each.
+        window._p8step = 'l6board';
+        char.journey = { active: false };
+        char.encounter = { active: true, round: 1, turn: 'hero', weaponIdx: 0, adv: {}, foes: [{ id: 'p8f', name: 'Orc Soldier', source: 't', endMax: 30, endCur: 30, might: 1, hateMax: 3, hateCur: 3, parry: 1, armour: 2, atkTN: 13,
+          attacks: [{ name: 'Blade', dice: 2, dmg: 3, inj: 14, special: '' }], engaged: true, wounded: false, slain: false }] };
+        saveCharacter();
+        window._doInlineRoll = () => ({ featValue: 1, featSpecial: null, featLabel: '1', total: 2, icons: 0, outcome: 'FAIL', dice: [1] });
+        n0 = journal.entries.length;
+        await boardAttack('p8f');
+        out.l6board = journal.entries.slice(n0).filter(e => e.source !== 'manual' && !/^(A fight|The fight)/.test(e.text)).length;
+        window._doInlineRoll = oI;
+        char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} }; saveCharacter();
+        // L6d: "Adventure N begins" is written once.
+        window._p8step = 'l6adv';
+        window.promptStyled = async () => 'A letter from Rivendell';
+        char.saga.step = 'fellowship'; saveCharacter();
+        await playNextAdventure();
+        out.l6adv = journal.entries.filter(e => /Adventure \\d+ begins/.test(e.text)).length;
+        window.promptStyled = oP;
+        // L13: a long place name is shortened at a word; a map alias leaves the journey's name.
+        window._p8step = 'l13';
+        const rm = routeMap(1, 4, null, 'Dimrill Dale', 'the Bridge of Khazad-dûm', 'road', {});
+        const rm2 = routeMap(1, 4, null, 'Bree', 'The Ruined Watchtower of the Old North Road', 'road', {});
+        out.l13route = /Bridge of Khazad-dûm</.test(rm) && !/Khazad-d</.test(rm);
+        const full = 'Ruined Watchtower of the Old North Road';
+        const lab2 = ((rm2.match(/class="rm-place" text-anchor="end">([^<]*)</) || [])[1] || '');
+        const stem = lab2.replace(/…$/, '');
+        out.l13cut = lab2.endsWith('…') && stem.length > 8 && full.startsWith(stem) && full[stem.length] === ' ';
+        MapPick.fromName = 'Bree'; MapPick.toName = 'Weathertop (Amon Sûl)';
+        MapPick.result = { hexes: 5, hard: 0, destPeril: 0, lands: 'BBWWW', path: [[1, 1], [1, 2]] };
+        useMapRoute();
+        out.l13alias = document.getElementById('j-destination').value === 'Weathertop';
+        window._jPendingRoute = null; MapPick.result = null;
+        const card = document.createElement('div');
+        card.innerHTML = journeyEventCard({ ev: { name: 'Short Cut', peril: true, detail: '', skill: 'Explore', fatigue: 1 } });
+        out.l13peril = /Perilous area:\\s+Short Cut/.test(card.textContent);
+        // L16: a hero's line at the table has no "You", and an attack that left a line is not doubled.
+        window._p8step = 'l16';
+        const posted = [];
+        const oTA = window.tableActive, oRef = Table._ref, oCF = window._tblCallForMe, oFA = window.foeAttackHero, oToast = window.showToast;
+        const oCalls = Table.calls, oFeed = Table.feed;
+        try {
+          window.tableActive = () => true;
+          Table._ref = () => ({ push: e => { posted.push(e); return Promise.resolve(); } });
+          Table.calls = { c1: { kind: 'foe-attack', skill: 'Warg', who: 'me', foeId: 'x', attackIdx: 0 } }; Table.feed = [];
+          window._tblCallForMe = () => true;
+          window.showToast = () => {};
+          window.foeAttackHero = async () => { tablePostLine('You · Sword at Warg · 14 vs 15: miss'); };
+          try { localStorage.removeItem(HANDOUT_DONE_KEY); } catch (e) {}
+          await _tcRunFoeAttacks();
+        } finally {
+          window.tableActive = oTA; Table._ref = oRef; window._tblCallForMe = oCF; window.foeAttackHero = oFA; window.showToast = oToast;
+          Table.calls = oCalls; Table.feed = oFeed; Table._posted = {};
+        }
+        out.l16 = posted.length === 1 && /^Sword at Warg/.test(posted[0].text);
+        // L19: an orc-band met in the story: choose the War Party that fits it.
+        window._p8step = 'l19';
+        char.battle = Object.assign(char.battle || {}, { active: false });
+        prepBandBattle({ leader: 'Orc-chieftain', tally: { '2 Orc Soldiers': 4 }, n: 4, surprise: false }, 'chamber');
+        const bs = document.getElementById('b-band-scale');
+        out.l19offer = !!bs && !bs.hidden && bs.querySelectorAll('[data-bot="wp-scale"]').length === 4 && /9 foes/.test(bs.textContent);
+        pickWarParty(2);
+        out.l19pick = document.getElementById('b-scale').value === 'Warband' && document.getElementById('b-resistance').value === '9';
+        char.battle.fromBand = null; saveCharacter(); renderBattle();
+        out.l19gone = bs.hidden === true;
+        if (typeof closeTool === 'function') closeTool();
+        // The council Ill-Fortune offer shows during the council, not after it.
+        window._p8step = 'council';
+        if (typeof openNavGroup === 'function') openNavGroup('play');
+        char.saga.step = 'location'; saveCharacter();
+        playOpenScene('council');
+        char.saga.fortuneOffer = 'eye'; saveCharacter(); renderPlay();
+        const fb = document.querySelector('#panel-play .fortune-banner');
+        out.council = !!fb && fb.checkVisibility() && window._playSceneKind === 'council';
+        char.saga.fortuneOffer = null; playEndScene(); closeAll();
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.promptStyled = oP; window._doInlineRoll = oI; window.alertStyled = oA;
+      char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} }; saveCharacter();
+      return out;`), new Promise(r => setTimeout(() => r(null), 90000))]) || { err: 'hung at ' + await page.evaluate(() => window._p8step).catch(() => '?') };
+    const p8k = (k, v) => !p8.err && (v === undefined ? p8[k] === true : p8[k] === v);
+    checks.push({ ok: p8k('l6event', 1) && p8k('l6fortune', 1) && p8k('l6board', 2) && p8k('l6adv', 1), msg: `playtest 7 L6: the journal writes a journey roll, a Fortune, each blow and a new adventure once (${JSON.stringify(p8)})` });
+    checks.push({ ok: p8k('l13route') && p8k('l13cut') && p8k('l13alias') && p8k('l13peril'), msg: 'playtest 7 L13: route labels shortened at a word, no alias in a mapped journey, the peril tag read apart from the event' });
+    checks.push({ ok: p8k('l16'), msg: 'playtest 7 L16: the table feed has no "You" after the name and no second "faced" line' });
+    checks.push({ ok: p8k('l19offer') && p8k('l19pick') && p8k('l19gone'), msg: 'playtest 7 L19: a Battle against a known orc-band offers the War Party sizes to choose from' });
+    checks.push({ ok: p8k('council'), msg: 'playtest 7 L4: an Eye in a council offers Ill-Fortune during the council' });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

@@ -1758,7 +1758,6 @@ function _soloFortuneOffer(r) {
       if (go === 'roll' && typeof fortuneTableRoll === 'function') {
         const out = fortuneTableRoll(isIll);
         const label = isIll ? '🎲 Ill-Fortune' : '🎲 Fortune';
-        if (typeof journalAuto === 'function') journalAuto('ojc', 'oracle', `${label} (Feat ${out.r.label}): ${out.entry.text}`);
         alert(`${label} (Feat ${out.r.label})\n\n${out.entry.text}`);
         render();
       }
@@ -2261,6 +2260,28 @@ function rollWarParty() {
   // The numbers land in the fields below; a note says what was rolled (a "Got it" dialog was a dead end).
   showToast(`War Party: ${wp.scale} — Might ${wp.might}, Resistance ${wp.resistance}.` + (fav !== 'normal' ? ` (${fav === 'fav' ? 'your Band is small, so the roll was Favoured' : 'your Band is large, so the roll was Ill-Favoured'})` : ''));
 }
+/** The four War Party sizes, read off the War Party table itself (mapWarParty), smallest first. */
+function warPartyScales() {
+  return [mapWarParty({ special: 'rune' }), mapWarParty({ value: 5 }), mapWarParty({ value: 1 }), mapWarParty({ special: 'eye' })];
+}
+/** A band you have already met is not a stranger to roll for: choose the War Party that fits it
+    (a chamber's eight orcs and four Great Orc bodyguards rolled a Patrol of Resistance 3). */
+function pickWarParty(i) {
+  const wp = warPartyScales()[i]; if (!wp) return;
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  set('b-scale', wp.scale); set('b-might', wp.might); set('b-resistance', wp.resistance);
+  if (typeof showToast === 'function') showToast(`War Party: ${wp.scale} — Might ${wp.might}, Resistance ${wp.resistance}.`);
+  renderBattle();
+}
+function _bandScaleHtml(b) {
+  if (!b || b.active || !b.fromBand) return '';
+  const cur = String((document.getElementById('b-scale') || {}).value || '');
+  const n = parseInt(b.fromBand.count) || 0;
+  return `<p class="hint" style="text-align:left;margin:0 0 6px">You are fighting <strong>${escapeHtml(b.fromBand.summary)}</strong>${n ? ` — ${n} foes` : ''}. ` +
+    `You already know this band, so choose the War Party that fits it:</p>` +
+    `<div class="seg-btns" style="margin:0 0 8px">${warPartyScales().map((wp, i) =>
+      `<button type="button" class="seg-btn${cur === wp.scale ? ' active' : ''}" data-bot="wp-scale" onclick="pickWarParty(${i})">${wp.scale} <small>Might ${wp.might}, Resistance ${wp.resistance}</small></button>`).join('')}</div>`;
+}
 function rollArchfoe() {
   const v = Math.floor(Math.random() * 6) + 1;
   _setupArchfoe = v <= 3 ? 'none' : (v <= 5 ? 'lesser' : 'greater');
@@ -2283,7 +2304,7 @@ function prepBandBattle(band, from) {
   const b = char.battle = char.battle || {};
   if (!b.active) {
     Object.assign(b, { scale: '', objective: '', advantages: [], complications: [], log: [], round: 1, harried: 0 });
-    b.fromBand = { summary: _orcBandSummary(band), from: from || '' };
+    b.fromBand = { summary: _orcBandSummary(band), count: orcBandNames(band).length, from: from || '' };
   }
   saveCharacter();
   if (typeof openTool === 'function') openTool('battle');
@@ -2291,7 +2312,7 @@ function prepBandBattle(band, from) {
   const obj = document.getElementById('b-objective');
   if (obj && !b.active) obj.value = 'Break the orc-band: ' + b.fromBand.summary;
   if (typeof renderBattle === 'function') renderBattle();
-  showToast('Roll the War Party for this band, then Begin Battle.');
+  showToast('Choose the War Party that fits this band, then Begin Battle.');
 }
 function playChamberBattle() {
   if (_playDownGuard()) return;
@@ -2703,6 +2724,10 @@ function renderBattle() {
   document.getElementById('battle-setup-card').style.display = b.active ? 'none' : 'block';
   document.getElementById('battle-active-card').style.display = b.active ? 'block' : 'none';
   // Setup segs (transient module vars)
+  const bs = document.getElementById('b-band-scale');
+  if (bs) { const h = _bandScaleHtml(b); bs.innerHTML = h; bs.hidden = !h; }
+  const rw = document.getElementById('b-roll-wp');
+  if (rw) rw.textContent = (!b.active && b.fromBand) ? '🎲 Or roll the War Party' : '🎲 Roll the War Party';
   document.querySelectorAll('#b-archfoe-pick .seg-btn').forEach(x => { x.classList.toggle('active', x.dataset.archfoe === _setupArchfoe); x.onclick = () => { _setupArchfoe = x.dataset.archfoe; renderBattle(); }; });
   document.querySelectorAll('#b-objres-pick .seg-btn').forEach(x => { x.classList.toggle('active', (x.dataset.objres || '') === _setupObjres); x.onclick = () => { _setupObjres = x.dataset.objres || ''; renderBattle(); }; });
   if (b.active) {
@@ -3652,7 +3677,7 @@ function journeyEventCard(e) {
   if (v.fatigue) chips.push(`<span class="jev-chip">+${v.fatigue} Travel Fatigue</span>`);
   const st = v.stakes || {};
   return `<div class="jev${v.peril ? ' peril' : ''}">
-    <div class="jev-name">${v.peril ? '<span class="jev-tag">Perilous area</span>' : ''}${escapeHtml(v.name)}</div>
+    <div class="jev-name">${v.peril ? '<span class="jev-tag">Perilous area</span><span class="sr-only">: </span> ' : ''}${escapeHtml(v.name)}</div>
     ${v.detail ? `<div class="jev-what">${escapeHtml(_sentence(v.detail))}</div>` : ''}
     ${chips.length ? `<div class="jev-chips">${chips.join('')}</div>` : ''}
     ${v.noteworthy ? '<div class="jev-scene">No single roll decides this. Meet it as a scene: fight, talk, or overcome it — choose below.</div>'
@@ -5326,9 +5351,8 @@ function playFortune(roll) {
   const k = char.saga && char.saga.fortuneOffer; if (!k) return renderPlay();
   char.saga.fortuneOffer = null;
   if (roll && typeof fortuneTableRoll === 'function') {
-    const ill = k === 'eye', out = fortuneTableRoll(ill);
+    const ill = k === 'eye', out = playTells(() => fortuneTableRoll(ill));
     const label = ill ? 'Ill-Fortune' : 'Fortune';
-    if (typeof journalAuto === 'function') journalAuto('ojc', 'oracle', `🎲 ${label} (Feat ${out.r.label}): ${out.entry.text}`);
     playSay(`<strong>${label}:</strong> ${escapeHtml(out.entry.text)}`);
     render();
   }
@@ -5348,12 +5372,13 @@ function _playFoesStanding() {
 }
 function playRollNote(label, total, tn, outcome, icons) {
   const panel = document.getElementById('panel-play');
-  if (!panel || !panel.classList.contains('active') || !(char.saga && char.saga.started)) return;
-  if (typeof tableActive === 'function' && tableActive()) return;
+  if (!panel || !panel.classList.contains('active') || !(char.saga && char.saga.started)) return false;
+  if (typeof tableActive === 'function' && tableActive()) return false;
   const ok = /^SUCCESS/.test(String(outcome));
   playNote(`<strong>${escapeHtml(String(label).replace(/\s+[✨🌲★].*$/, ''))}</strong> — ${total} vs ${tn}: ` +
     (ok ? '<strong style="color:var(--success-text)">success</strong>' : '<strong style="color:var(--error-text)">failure</strong>') + (icons ? ` (${icons} ✦)` : '') + '.');
   if (typeof renderPlay === 'function') renderPlay();
+  return true;   // told in the story: that line is the journal's
 }
 function playGoTab(t) { if ((t === 'combat' || t === 'battle') && _playFightable()) t = 'play'; if (typeof _goTab === 'function') _goTab(t); }
 /* ---------- Fights and Battles on ▶ Play ----------
@@ -5756,7 +5781,7 @@ async function playEventRoll() {
   if (!j || !j.pendingEventRoll) return renderPlay();
   const before = (j.events || []).length;
   if (j.pendingEventRoll.skill) await storyHope(j.pendingEventRoll.skill);
-  await rollJourneyEvent();
+  await playTells(() => rollJourneyEvent());
   const line = (j.events || [])[(j.events || []).length - 1];
   if (line && (j.events || []).length > before) {
     const v = line.res;
@@ -5781,7 +5806,7 @@ function _playChamberAhead() {
 function playEventSkip() {
   if (_playDownGuard()) return;
   const pend = char.journey && char.journey.pendingEventRoll;
-  const applied = skipJourneyEventRoll();
+  const applied = playTells(() => skipJourneyEventRoll());
   playSay(pend ? `You let it pass without testing yourself against it — ${escapeHtml(/^the /i.test(pend.eventName || '') ? pend.eventName : 'the ' + (pend.eventName || 'event'))} takes its course${applied ? ': ' + _tidyApplied(applied) : ''}.`
                : 'You let it pass.');
   renderHud();
@@ -6410,9 +6435,6 @@ async function playNextAdventure() {
   playScene(`Adventure ${s.adventures}${newPremise ? ' — ' + newPremise : ''}`);
   playSay(`<strong>Adventure ${s.adventures} begins.</strong> You are back at ${escapeHtml(char.safeHaven || 'the haven')}.`);
   if (newPremise) playSay(`Why you are leaving again: <em>${escapeHtml(newPremise)}</em>`);
-  if (typeof pushBlock === 'function' && isSolo()) {
-    try { ensureActiveScene(); pushBlock('auto', 'milestone', `Adventure ${s.adventures} begins${newPremise ? ': ' + newPremise : ''}`, 'play'); } catch (e) {}
-  }
   renderPlay();
 }
 
@@ -7222,7 +7244,8 @@ function _renderPlayBody(host, s, pp) {
     const k = window._playSceneKind, sc = PLAY_SCENES[k];
     const feedS = _playFeed.slice(-6).map(f => _beatHtml(f, f.kind === 'aside' ? 'aside' : '')).join('');
     const done = sc.done();
-    host.innerHTML = _playConditionBanner() +
+    // A Rune or an Eye on a council or task roll is offered now, not after the scene ends.
+    host.innerHTML = _playConditionBanner() + playFortuneBanner() +
       teachCardHtml(false) + `<div class="card play-fight-log"><div class="eyebrow">${escapeHtml(sc.label)}</div>
         ${feedS ? `<div class="play-feed" aria-live="polite">${feedS}</div>` : ''}
         <button type="button" class="btn ${done ? '' : 'btn-secondary '}btn-block" data-bot="scene-act" data-bot-act="playEndScene" data-bot-done="${!!done}" onclick="playEndScene()">${done ? 'Back to the story' : 'Leave this for now — back to the story'}</button></div>
@@ -7232,7 +7255,7 @@ function _renderPlayBody(host, s, pp) {
   if (window._playFightPlaced) {
     const e = enc(), b = char.battle || {};
     const feedF = _playFeed.slice(-8).map(f => _beatHtml(f, f.kind === 'aside' ? 'aside' : '')).join('');
-    host.innerHTML = _playConditionBanner() + teachCardHtml(true) +
+    host.innerHTML = _playConditionBanner() + playFortuneBanner() + teachCardHtml(true) +
       `<div class="card play-fight-log"><div class="eyebrow">${b.active ? 'A battle' : 'A fight'}${_playFoesStanding() ? ` — round ${parseInt(e.round) || 1}` : ''}</div>
         <p class="hint" style="text-align:left;margin:0 0 6px">${b.active && !_playFoesStanding() ? 'Lead the Band through the Clash here. When the foe is broken, the story goes on.' : 'Fight it out here. When the last foe falls or you get away, the story goes on.'}</p>
         ${feedF ? `<div class="play-feed" aria-live="polite">${feedF}</div>` : ''}</div>

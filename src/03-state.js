@@ -1582,9 +1582,23 @@ function addProseToScene() {
  */
 function journalAuto(bucket, type, text) {
   if (!journal || !journal.settings || journal.settings[bucket] === false) return;
+  // ▶ Play tells this moment in its own words, and that sentence is the journal line: the roll or
+  // oracle line underneath it would write the same thing a second (and third) time.
+  if ((window._playTells || 0) > 0 && (bucket === 'ojc' || bucket === 'dice')) return;
   pushBlock('auto', type, text, 'auto:' + bucket);
   const panel = document.getElementById('panel-chronicle');
   if (panel && panel.classList.contains('active')) renderChronicle();
+}
+
+/** Run fn while ▶ Play is the one telling it: its roll and oracle lines stay out of the journal
+    (Play's own sentence goes in instead). Works for plain and async functions. */
+function playTells(fn) {
+  window._playTells = (window._playTells || 0) + 1;
+  let r;
+  try { r = fn(); } catch (e) { window._playTells--; throw e; }
+  if (r && typeof r.then === 'function') return r.finally(() => { window._playTells--; });
+  window._playTells--;
+  return r;
 }
 
 /* ----- block edit / delete ----- */

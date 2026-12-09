@@ -1952,7 +1952,8 @@
   <div class="card" id="battle-setup-card">
     <h3 class="card-title" data-hint="War Party (Battle)">Battle Setup</h3>
     <p class="hint" style="text-align:left;line-height:1.5">Set the enemy War Party, then begin. Clashes resolve the whole fight in rounds (your Band's <strong>War</strong> vs Readiness TN + foe <strong>Might</strong>); reduce the foe's <strong>Resistance</strong> to 0 to win.</p>
-    <button class="add-row-btn" onclick="rollWarParty()" style="width:100%;font-size:var(--fs-xs);background:var(--btn-secondary-bg);margin-bottom:8px">🎲 Roll the War Party</button>
+    <div id="b-band-scale" hidden></div>
+    <button class="add-row-btn" id="b-roll-wp" onclick="rollWarParty()" style="width:100%;font-size:var(--fs-xs);background:var(--btn-secondary-bg);margin-bottom:8px">🎲 Roll the War Party</button>
     <div class="field"><label style="flex:0 0 60px">Scale</label><input id="b-scale" readonly placeholder="— roll or type —"></div>
     <div class="row-2">
       <div class="field" style="margin:0"><label for="b-might" data-hint="Might (foe)" style="flex:0 0 50px">Might</label><input id="b-might" type="number" min="0" value="1"></div>

@@ -382,7 +382,10 @@ function mapChoosePlace(which, r, c, name) {
 function useMapRoute() {
   const R = MapPick.result; if (!R) return;
   const set = (id, v) => { const el = document.getElementById(id); if (el) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } };
-  set('j-origin', MapPick.fromName); set('j-destination', MapPick.toName);
+  // The journey is called by the place's own name; the alias in brackets is there for searching
+  // ("Weathertop (Amon Sûl)" became the journey's title).
+  const plain = n => String(n || '').replace(/\s*\([^)]*\)\s*$/, '');
+  set('j-origin', plain(MapPick.fromName)); set('j-destination', plain(MapPick.toName));
   set('j-totalHexes', R.hexes); set('j-hardTerrainHexes', R.hard);
   set('j-perilRating', R.destPeril || 0);
   // the Lands chip shows the land most of the road crosses; each event still uses its own hex
