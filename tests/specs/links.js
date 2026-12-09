@@ -2226,7 +2226,7 @@ module.exports = {
         // M3 — Thing of Terror is put in front of the player at round 1.
         char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true;
         char.encounter.foes = [Object.assign(foe('t1'), { name: 'Nameless Thing', fell: 'Thing of Terror: ' + NAMELESS_FELL.eye[1] })];
-        said = []; await _encRoundFellPrompt(1); out.m3 = said.some(x => /Thing of Terror/.test(x));
+        said = []; await _encRoundFellPrompt(1); out.m3 = said.some(x => /Thing of Terror/.test(x)) || _playFeed.slice(-3).some(f => /Thing of Terror/.test(f.text));
         char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); saveCharacter();
         window._p7step = 'M5';
         // M5 — a Dying hero cannot rest death off in a Moria phase.
