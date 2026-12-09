@@ -2252,7 +2252,7 @@ module.exports = {
         sg.fpTaken = false; out.l18b = _playStepChoices().some(c => /playFellowship/.test(c.fn));
         sg.step = 'location'; out.l20 = _playStepChoices().some(c => c.fn === 'playSetOut()');
         sg.step = 'haven'; char.journey = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.journey));
-        window.promptStyled = async () => homePlaceName(); said = [];
+        window.promptStyled = async () => homePlaceName(); window.showModal = async () => null; said = [];
         await playSetOut(); out.l2 = !char.journey.active && said.some(x => /already/.test(x));
         sg.step = st0;
       } catch (e) { out.err = String(e && e.message || e); }
