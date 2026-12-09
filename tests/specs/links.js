@@ -2421,6 +2421,103 @@ module.exports = {
     checks.push({ ok: p8k('l19offer') && p8k('l19pick') && p8k('l19gone'), msg: 'playtest 7 L19: a Battle against a known orc-band offers the War Party sizes to choose from' });
     checks.push({ ok: p8k('council'), msg: 'playtest 7 L4: an Eye in a council offers Ill-Fortune during the council' });
 
+    // ---- The owner's three decisions (2026-12-09): knock-back, Balin in Moria, roads ----
+    const dz = await Promise.race([safe(reset + `
+      const out = {}; window._dzstep = 'knock';
+      const oM = window.showModal, oI = window._doInlineRoll, oC = window.confirmStyled;
+      try {
+        // Knocked back: halve the loss (rounding up), once a round, and the next turn goes on finding your feet.
+        char.stance = 'open'; char.endCur = 20; char.endMax = Math.max(20, char.endMax || 20); char.knockBack = null; char.dying = false;
+        char.encounter = { active: true, round: 1, turn: 'foes', weaponIdx: 0, adv: {}, foes: [
+          { id: 'kz1', name: 'Orc', endMax: 30, endCur: 30, parry: 1, armour: 1, might: 1, hateMax: 3, hateCur: 3, atkTN: 13, attacks: [{ name: 'Blade', dice: 2, dmg: 5, inj: 0 }], engaged: true, slain: false },
+          { id: 'kz2', name: 'Orc two', endMax: 30, endCur: 30, parry: 1, armour: 1, might: 1, hateMax: 3, hateCur: 3, atkTN: 13, attacks: [{ name: 'Blade', dice: 2, dmg: 5, inj: 0 }], engaged: true, slain: false }] };
+        saveCharacter();
+        window._knockOff = false;
+        let asked = 0;
+        window.showModal = async (o) => { if (/hits you/.test(o.title || '')) { asked++; return 'knock'; } return null; };
+        window._doInlineRoll = (d, fav, tn, l, o) => ({ featValue: 5, featSpecial: null, featLabel: '5', total: 30, icons: 0, outcome: 'SUCCESS', dice: [6, 6] });
+        await foeAttackHero('kz1', 0);
+        out.half = char.endCur === 20 - 3;
+        await foeAttackHero('kz2', 0);
+        out.once = asked === 1 && char.endCur === 17 - 5;
+        out.lost = enc().turn === 'foes' && enc().round === 2 && char.knockBack && char.knockBack.spent === true;
+        // Declined: the full blow.
+        window._dzstep = 'take';
+        char.knockBack = null; char.endCur = 20; enc().turn = 'foes'; enc().round = 5; enc().foes.forEach(f => { f.acted = false; }); saveCharacter();
+        window.showModal = async (o) => /hits you/.test(o.title || '') ? 'take' : null;
+        await foeAttackHero('kz1', 0);
+        out.take = char.endCur === 15;
+        // A blow of 1 asks nothing (halving changes nothing).
+        let asked1 = 0; char.knockBack = null; enc().foes[0].attacks[0].dmg = 1;
+        window.showModal = async (o) => { if (/hits you/.test(o.title || '')) asked1++; return 'knock'; };
+        await foeAttackHero('kz1', 0);
+        out.small = asked1 === 0;
+        window._doInlineRoll = oI; window.showModal = oM; window._knockOff = true;
+        char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} }; char.knockBack = null; char.endCur = char.endMax; saveCharacter();
+        // At a table, the next turn shows "Find my feet".
+        window._dzstep = 'table';
+        const oTA = window.tableActive, oPh = window._tblPhase, oNow = window.tableTurnNow, oOrd = window._tcOrderHtml, oFoes = window._tcFoesHtml, oFid = window.tableFightId;
+        try {
+          window.tableActive = () => true; window._tblPhase = () => 'combat'; window.tableTurnNow = () => ({ uid: Sync.uid });
+          window._tcOrderHtml = () => ''; window._tcFoesHtml = () => ''; window.tableFightId = () => 'fz';
+          char.encounter = { active: true, round: 3, foes: [], weaponIdx: 0, adv: {} };
+          char.knockBack = { round: 2, spent: false, fight: 'fz' };
+          out.table = /Find my feet/.test(_tblCombatPlayerHtml());
+          char.knockBack = { round: 2, spent: false, fight: 'old' };
+          out.tableOld = !/Find my feet/.test(_tblCombatPlayerHtml());
+        } finally {
+          window.tableActive = oTA; window._tblPhase = oPh; window.tableTurnNow = oNow; window._tcOrderHtml = oOrd; window._tcFoesHtml = oFoes; window.tableFightId = oFid;
+          char.knockBack = null; char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} }; saveCharacter();
+        }
+        // Ready-made Balin in Moria leads the expedition: no Patron, no Balin bonus, his own missions.
+        window._dzstep = 'balin';
+        const bi = PREGENS.findIndex(p => /^Balin/.test(p.name));
+        loadPregen(bi); document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        window.confirmStyled = async () => true;
+        const hasTiC = hasVirtue('Three is Company') ? 1 : 0;
+        await toggleMoriaMode();
+        out.balinPatron = char.patron === '' && char.fellowshipRating === 3 + hasTiC && isBalinHimself();
+        char.saga = Object.assign(char.saga || {}, { started: true, step: 'haven' }); char.mission = Object.assign(char.mission || {}, { objective: 'Find the lost forge' }); saveCharacter();
+        const sit = _playSituation();
+        out.balinWords = /Your mission/.test(sit.text || '') && !/Balin's mission/.test(sit.text || '');
+        await toggleMoriaMode();
+        window.confirmStyled = oC;
+        // Roads: "along a road, the Player-hero gains (1d)".
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.showModal = oM; window._doInlineRoll = oI; window.confirmStyled = oC; window._knockOff = true;
+      return out;`), new Promise(r => setTimeout(() => r(null), 90000))]) || { err: 'hung at ' + await page.evaluate(() => window._dzstep).catch(() => '?') };
+    const road = await Promise.race([safe(reset + `
+      const out = {}; const oM = window.showModal, oI = window._doInlineRoll;
+      try {
+        const sk = _heroSkill('Awareness');
+        let dice = null; window._doInlineRoll = (d) => { dice = d; return { featValue: 5, featSpecial: null, featLabel: '5', total: 20, icons: 0, outcome: 'SUCCESS', dice: [] }; };
+        const arm = (road) => { char.journey = { active: true, destination: 'Bree', totalHexes: 6, currentHex: 2, hardTerrainHexes: 0, road, events: [], region: 'Wild',
+          pendingEventRoll: { skill: 'Awareness', eventKey: 'illchoices', eventName: 'Ill Choices', hard: false, road: journeyHexRoad({ road }) } }; saveCharacter(); };
+        arm('all'); await rollJourneyEvent(); out.all = dice === sk.rating + 1;
+        arm('none'); await rollJourneyEvent(); out.none = dice === sk.rating;
+        window._storyHopeOff = false; let asked = 0;
+        window.showModal = async (o) => { if (/on the road/i.test(o.message || '')) { asked++; return 'road'; } return null; };
+        arm('some'); await rollJourneyEvent(); out.some = dice === sk.rating + 1 && asked === 1;
+        window.showModal = async (o) => /Is there a road/.test(o.title || '') ? 'some' : null;
+        out.ask = (await _askRoadAlong()) === 'some';
+        window._storyHopeOff = true;
+        // The Journey tab's road field reaches the journey.
+        const r = document.getElementById('j-road'); r.value = 'all';
+        document.getElementById('j-totalHexes').value = 5;
+        char.journey = { active: false }; saveCharacter();
+        await startJourney();
+        out.tab = char.journey.road === 'all';
+        r.value = 'none';
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.showModal = oM; window._doInlineRoll = oI; window._storyHopeOff = true;
+      char.journey = { active: false }; saveCharacter();
+      return out;`), new Promise(r => setTimeout(() => r({ err: 'hung' }), 60000))]);
+    const dzk = (o, k) => !o.err && o[k] === true;
+    checks.push({ ok: dzk(dz, 'half') && dzk(dz, 'once') && dzk(dz, 'lost') && dzk(dz, 'take') && dzk(dz, 'small'), msg: `Knocked back (Core Rules, Special Damage): half the loss rounding up, once a round, the next turn spent finding your feet; declined is the full blow; a 1-point blow asks nothing (${JSON.stringify(dz)})` });
+    checks.push({ ok: dzk(dz, 'table') && dzk(dz, 'tableOld'), msg: 'At a table a knocked-back hero\'s next turn is "Find my feet" (and only in the fight it happened in)' });
+    checks.push({ ok: dzk(dz, 'balinPatron') && dzk(dz, 'balinWords'), msg: 'The ready-made Balin leads the Moria expedition: no Patron, Fellowship 3, the mission is his own' });
+    checks.push({ ok: dzk(road, 'all') && dzk(road, 'none') && dzk(road, 'some') && dzk(road, 'ask') && dzk(road, 'tab'), msg: `Roads (Core Rules, journey events): +1d along a road — all the way, never, or asked at the roll for part of the way (${JSON.stringify(road)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

@@ -1781,6 +1781,7 @@ async function startJourney() {
     destination: document.getElementById('j-destination').value,
     totalHexes: total,
     hardTerrainHexes: parseInt(document.getElementById('j-hardTerrainHexes').value) || 0,
+    road: (document.getElementById('j-road') || {}).value || 'none',
     currentHex: 0,
     season: document.getElementById('j-season').value,
     region: document.getElementById('j-region').value,
@@ -2001,6 +2002,29 @@ function journeyHexHard(j, hex) {
   return null;
 }
 
+/** A road along the way (Core Rules, journey events: "along a road, the Player-hero gains (1d)").
+    The map holds no roads, so the journey records how much of the way follows one: none, some or
+    all. With "some", the player is asked at the roll (the owner's choice, 2026-12-09). */
+function journeyHexRoad(j) {
+  const r = j && j.road;
+  if (r === 'all') return true;
+  if (r === 'some') return null;
+  return false;
+}
+const ROAD_CHOICES = [
+  { label: 'No road', value: 'none' },
+  { label: 'Part of the way', value: 'some' },
+  { label: 'All the way', value: 'all' }
+];
+/** Asked once when a full journey sets out on ▶ Play. Not in Moria (no roads under the mountain). */
+async function _askRoadAlong() {
+  if ((typeof isMoria === 'function' && isMoria()) || window._storyHopeOff) return 'none';
+  return await showModal({
+    title: 'Is there a road?',
+    message: 'A journey event that happens on a road gives your roll 1 more die.',
+    buttons: ROAD_CHOICES.concat([{ label: 'Cancel', value: null, cancel: true }])
+  });
+}
 async function rollJourneyEvent() {
   const j = char.journey;
   const pend = j && j.pendingEventRoll;
@@ -2014,7 +2038,14 @@ async function rollJourneyEvent() {
       buttons: [{ label: 'Rough ground (−1d)', value: 'hard' }, { label: 'Not rough here', value: 'no' }]
     })) === 'hard';
   }
-  const dice = Math.max(0, sk.rating - (pend.hard ? 1 : 0));
+  if (pend.road === null) {
+    pend.road = window._storyHopeOff ? false : (await showModal({
+      title: `Roll ${pend.skill}`,
+      message: 'Is this on the road? There the roll gains a die (Core Rules: an event along a road).',
+      buttons: [{ label: 'On the road (+1d)', value: 'road' }, { label: 'Off the road', value: 'no' }]
+    })) === 'road';
+  }
+  const dice = Math.max(0, sk.rating - (pend.hard ? 1 : 0) + (pend.road ? 1 : 0));
   const r = _doInlineRoll(dice, sk.favoured ? 'fav' : 'normal', sk.tn, `${pend.skill} · ${pend.eventName || 'Journey event'}`);
   let ok = String(r.outcome).startsWith('SUCCESS');
   if (heroIsMiserable() && r.featSpecial === 'eye') ok = false;
@@ -2875,7 +2906,7 @@ async function rollFPInterruption(duration) {
     const key = ev.special === 'eye' ? 'eye' : (ev.special === 'rune' ? 'rune' : ev.value);
     tellPlayer(`<strong>Fellowship Interruption:</strong> ${FP_INTERRUPTIONS[key]} You lose <strong>one undertaking</strong> to it. Play out the crisis as a scene if you wish.`, { html: true, title: 'Interruption' });
   } else {
-    tellPlayer('No interruption. Your rest in Balin\'s camp is undisturbed.', { title: 'Fellowship Phase' });
+    tellPlayer(`No interruption. Your rest in ${balinWord('Balin\'s camp', 'your camp')} is undisturbed.`, { title: 'Fellowship Phase' });
   }
 }
 
@@ -3673,7 +3704,7 @@ function journeyEventCard(e) {
   if (!v) return `<div class="jev-legacy">${e && e.text || ''}</div>`;
   const chips = [];
   if (v.noteworthy) chips.push('<span class="jev-chip warn">Noteworthy encounter — play it out as a scene</span>');
-  else if (v.skill) chips.push(`<span class="jev-chip">Roll ${escapeHtml(v.skill)}${v.hard ? ' (−1d, rough ground)' : v.hard === null ? ' (−1d if rough ground)' : ''}</span>`);
+  else if (v.skill) chips.push(`<span class="jev-chip">Roll ${escapeHtml(v.skill)}${v.hard ? ' (−1d, rough ground)' : v.hard === null ? ' (−1d if rough ground)' : ''}${v.road ? ' (+1d, on the road)' : v.road === null ? ' (+1d if on the road)' : ''}</span>`);
   if (v.fatigue) chips.push(`<span class="jev-chip">+${v.fatigue} Travel Fatigue</span>`);
   const st = v.stakes || {};
   return `<div class="jev${v.peril ? ' peril' : ''}">
@@ -3834,6 +3865,7 @@ function resolveJourneyEvent(isPeril) {
 
   const evHex = isPeril ? j.currentHex : j.nextEventHex;
   const evHard = journeyHexHard(j, evHex);
+  const evRoad = journeyHexRoad(j);
   const terrainHint = evHard ? ' (hard terrain hex: −1d)' : '';
   let playerHint, rollClause;
   if (solo) {
@@ -3863,7 +3895,7 @@ function resolveJourneyEvent(isPeril) {
     day: j.daysElapsed,
     hex: isPeril ? j.currentHex : j.nextEventHex,
     ev: { name: String(event.name).replace(/\s*[👁ᚱ]\s*$/u, ''), key: event.key, peril: !!isPeril, fatigue: event.fatigue,
-          skill: noteworthy ? null : (targetSkill || null), hard: evHard, noteworthy,
+          skill: noteworthy ? null : (targetSkill || null), hard: evHard, road: evRoad, noteworthy,
           detail: detailRec ? (noteworthy ? detailRec.event : `${detailRec.event} — ${detailRec.outcome}`) : '',
           chamber: chamberRec ? { appr: chamberRec.appr, type: chamberRec.type, cond: chamberRec.cond, chal: chamberRec.chal } : null,
           stakes: _eventStakes(event.effect, solo), feat: featSym, land: region },
@@ -3880,7 +3912,7 @@ function resolveJourneyEvent(isPeril) {
   // skill in place, and the journey log was the one place that asked and then offered nothing.
   const mine = solo || !!(j.roles && j.roles[roleKey]);
   j.pendingEventRoll = (targetSkill && mine && !noteworthy)
-    ? { skill: targetSkill, eventKey: event.key, eventName: event.name, hard: evHard }
+    ? { skill: targetSkill, eventKey: event.key, eventName: event.name, hard: evHard, road: evRoad }
     : null;
   // A Noteworthy Encounter is played out as a scene — fight, council or endeavour. It used to arm
   // nothing and print the parent event's "If it fails", with no roll anywhere to fail.
@@ -4809,7 +4841,7 @@ async function sagaBegin() {
   const seed = moria ? _moriaMissionSeed() : _patronQuestSeed();
   const premise = await promptStyled(
     'What sends your hero out?<br><br>' +
-    (moria && seed ? `<strong>Balin</strong> sends you out. The mission he gives you (rolled on the Mission Objective table):<br><em>${escapeHtml(seed)}</em><br><br>Keep it, or write your own.`
+    (moria && seed ? `${balinWord('<strong>Balin</strong> sends you out. The mission he gives you', 'You lead the expedition. The mission you set yourself')} (rolled on the Mission Objective table):<br><em>${escapeHtml(seed)}</em><br><br>Keep it, or write your own.`
       : seed ? `Your ${plainTerm('patron', 'the one who sends you on errands')}, <strong>${escapeHtml(char.patron)}</strong>, suggests:<br><em>${escapeHtml(seed)}</em><br><br>Keep it, or write your own.`
           : 'One sentence is enough — a rumour, a debt, a summons, a threat to somewhere you love.'),
     seed, '🗺️ Begin your saga', 'e.g. Word came that the road east is no longer safe…', 'Begin the saga');
@@ -5229,8 +5261,8 @@ function _playSituation() {
                     : 'You have no Band yet. In Moria nobody goes into the dark alone. ')
                 : '') +
               (typeof isMoria === 'function' && isMoria()
-                ? ((char.mission && char.mission.objective) ? 'Balin\'s mission for you: <em>' + escapeHtml(char.mission.objective) + '</em>'
-                    : 'Balin has no mission for you yet — plan one, and it will be rolled for you.')
+                ? ((char.mission && char.mission.objective) ? balinWord('Balin\'s mission for you: ', 'Your mission: ') + '<em>' + escapeHtml(char.mission.objective) + '</em>'
+                    : balinWord('Balin has no mission for you yet — plan one, and it will be rolled for you.', 'You have set no mission yet — plan one, and it will be rolled for you.'))
                 : (s.premise ? 'Your errand: <em>' + escapeHtml(s.premise) + '</em>' : 'No errand yet. Ask around.')) };
     }
     case 'journey':
@@ -5823,7 +5855,7 @@ async function moriaReadyToTravel() {
   if (!moriaBandReady()) {
     const go = await showModal({
       title: 'Your Band comes first',
-      message: 'In Moria you never go into the dark alone. Before any journey you gather your <strong>Band</strong> — dwarves of Balin\'s company who travel and fight beside you, and who suffer the road with you.<br><br>Roll a Band of six now? You can rename them and see their Gifts on the Band tab.',
+      message: 'In Moria you never go into the dark alone. Before any journey you gather your <strong>Band</strong> — dwarves of ' + balinWord('Balin\'s company', 'your company') + ' who travel and fight beside you, and who suffer the road with you.<br><br>Roll a Band of six now? You can rename them and see their Gifts on the Band tab.',
       buttons: [
         { label: 'Roll my Band of six', value: 'roll' },
         { label: 'Take me to the Band tab', value: 'band' },
@@ -5935,6 +5967,8 @@ async function playSetOut() {
   if (kind === 'roll' || kind === 'safe') {
     return playQuickRoad(here, String(dest).trim() || 'somewhere', far, kind, false);
   }
+  const road = await _askRoadAlong();
+  if (!road) return;
   let deeps = false;
   if (typeof isMoria === 'function' && isMoria()) {
     const where = await showModal({
@@ -5949,7 +5983,7 @@ async function playSetOut() {
   // from the hero's home, so both tabs describe one road.
   const fromHere = here;
   char.journey = { active: true, origin: fromHere, destination: String(dest).trim() || 'somewhere',
-    totalHexes: far, hardTerrainHexes: 0, currentHex: 0, season: calendarSeason(), region: _regionLabel(char.huntRegion || 'wild'),
+    totalHexes: far, hardTerrainHexes: 0, road, currentHex: 0, season: calendarSeason(), region: _regionLabel(char.huntRegion || 'wild'),
     forcedMarch: false, mounted: false, deeps, roles: {}, travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null };
   sagaState().step = 'journey';
   saveCharacter();
@@ -6121,10 +6155,14 @@ async function playSetOutHome() {
   if (!far) return;
   if (far === 'quiet') return playQuietHome(home, from);
   const hexes = (far === 'same') ? (parseInt((char.journey || {}).totalHexes) || 9) : far;
+  // The way you came keeps its road; a new road asks.
+  let road = (far === 'same') ? ((char.journey || {}).road || 'none') : 'none';
   if (far !== 'same') {
     const kind = await _askRoadKind();
     if (!kind) return;
     if (kind === 'roll' || kind === 'safe') return playQuickRoad(from, home, hexes, kind, true);
+    road = await _askRoadAlong();
+    if (!road) return;
   }
   // "The way we came" means the same road: keep the outbound region rather than silently
   // re-rolling the hero into whatever their Hunt region happens to be. The Journey tab renders
@@ -6132,7 +6170,7 @@ async function playSetOutHome() {
   const outboundRegion = (char.journey || {}).region;
   const region = (far === 'same' && outboundRegion) ? outboundRegion : _regionLabel(char.huntRegion || 'wild');
   char.journey = { active: true, origin: from, destination: home,
-    totalHexes: hexes, hardTerrainHexes: 0, currentHex: 0, season: calendarSeason(),
+    totalHexes: hexes, hardTerrainHexes: 0, road, currentHex: 0, season: calendarSeason(),
     region: region, forcedMarch: false, mounted: false, roles: {},
     travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null };
   saveCharacter();
@@ -6418,7 +6456,7 @@ async function playNextAdventure() {
   const seed = moria ? _moriaMissionSeed() : _patronQuestSeed();
   const reason = await promptStyled(
     'What sends your hero out this time?<br><br>One line is enough — an errand, a rumour, a threat to someone they care about. ' +
-    (moria && seed ? `Balin's next mission for you: <em>${escapeHtml(seed)}</em>` : seed ? `Your Patron suggests: <em>${escapeHtml(seed)}</em>` : 'Leave it blank to keep the old reason.'),
+    (moria && seed ? `${balinWord('Balin\'s next mission for you', 'Your next mission')}: <em>${escapeHtml(seed)}</em>` : seed ? `Your Patron suggests: <em>${escapeHtml(seed)}</em>` : 'Leave it blank to keep the old reason.'),
     seed || '', '▶ The next adventure', 'e.g. word came that the road east is closed');
   if (reason === null) return;  // cancelled — stay where you are
   const newPremise = String(reason).trim();

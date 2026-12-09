@@ -45,7 +45,7 @@ module.exports = [
     rule: "Each ✦ on a successful attack buys one result: Heavy Blow (extra Endurance loss equal to Strength, +1 two-handed), Fend Off, Pierce (Swords +1, Bows +2, Spears +3 to the Feat die, up to 10) or Shield Thrust (Strength above the foe's Attribute Level: the foe loses 1d for the round, once per foe).",
     why: "the bots do not spend ✦ yet; the harness (links spec) checks each result" },
   { id: "foe-damage", status: "checked", cite: "Core Rules, Combat",
-    rule: "An adversary's hit costs the hero its Damage in Endurance (never below 0)." },
+    rule: "An adversary's hit costs the hero its Damage in Endurance (never below 0); a hero who chooses to be knocked back (once a round, Core Rules, Special Damage) loses half, rounding up." },
   { id: "lone-hero-falls", status: "checked", cite: "Owner's ruling 2026-11-29 (after Moria p.212)",
     rule: "When a lone hero drops to 0 Endurance in a fight, the fight ends with them." },
   { id: "piercing-blow", status: "gap", cite: "Core Rules, Combat",

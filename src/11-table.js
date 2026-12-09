@@ -838,6 +838,13 @@ function tableEndTurn() {
   tableRefresh();
   return Table._ref('members/' + Sync.uid + '/turnDone').set(_tcTurnVal(r)).catch(() => {});
 }
+/** Knocked back last round (Core Rules, Special Damage): this turn is the action it cost. */
+function tableKnockRecover() {
+  if (!tableActive()) return;
+  if (typeof knockBackSpend === 'function') knockBackSpend();
+  tablePostLine('spends this turn finding their feet after being knocked back.');
+  return tableEndTurn();
+}
 /** One action a round: an attack ends your turn. */
 async function tableAttack(foeId) {
   await heroAttackFoe(foeId);
@@ -929,7 +936,10 @@ function _tblCombatPlayerHtml() {
   const acted = _tcActed(Object.assign({ uid: Sync.uid }, me), r);
   const stances = TC_STANCES.map(([k, l, d]) => `<button type="button" class="tbl-role${char.stance === k ? ' on' : ''}" data-bot="tstance" data-bot-stance="${k}" aria-pressed="${char.stance === k}" onclick="tableSetStance('${k}')">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[k] ? `<svg class="ic st-ic" aria-hidden="true"><use href="#${STANCE_GLYPH[k]}"/></svg>` : ''}<strong>${l}</strong><small>${d}</small></button>`).join('');
   let turn;
-  if (mine) turn = `<div class="tbl-turn now"><strong>Your turn</strong><p>One action this round. Attack a foe, or do something else and tell the table.</p>
+  const kb = char.knockBack;
+  if (mine && kb && !kb.spent && parseInt(kb.round) < r && String(kb.fight || '') === String(tableFightId() || '')) turn = `<div class="tbl-turn now"><strong>Your turn — finding your feet</strong><p>You were knocked back last round, so this action goes on recovering your fighting position.</p>
+      <button type="button" class="btn btn-block" data-bot="tknock" onclick="tableKnockRecover()">Find my feet</button></div>`;
+  else if (mine) turn = `<div class="tbl-turn now"><strong>Your turn</strong><p>One action this round. Attack a foe, or do something else and tell the table.</p>
       ${_tcFoes().filter(f => f.engaged !== false).map(f => `<button type="button" class="btn btn-block tbl-call-btn" data-bot="tattack" data-bot-foe="${f.id}" onclick="tableAttack('${f.id}')">Attack ${escapeHtml(f.name)}</button>`).join('')}
       <button type="button" class="btn btn-secondary btn-block" data-bot="tend-turn" onclick="tableEndTurn()">Skip my attack this turn</button></div>`;
   else if (acted) turn = `<div class="tbl-turn">You have acted this round.${now ? ` Now: <strong>${escapeHtml((now.vitals || {}).name || 'Hero')}</strong>.` : ' The foes attack next.'}</div>`;

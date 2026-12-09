@@ -1226,9 +1226,15 @@ async function _encNewRound() {
   e.round = (parseInt(e.round) || 1) + 1;
   _encPierceState = {};   // a Pierce is spent on the blow just struck, not a round later (playtest 7, M4)
   encEngageCap();   // a foe that was waiting steps in where one fell
-  e.turn = heroDown() ? 'foes' : 'hero'; (e.foes || []).forEach(f => { f.acted = false; });
+  const recovering = !heroDown() && knockBackSpend();
+  e.turn = (heroDown() || recovering) ? 'foes' : 'hero'; (e.foes || []).forEach(f => { f.acted = false; });
   saveCharacter(); render(); renderEncounter();
-  if (typeof showToast === 'function') showToast(heroDown() ? `Round ${e.round} — you lie senseless; the foes act` : `Round ${e.round} — your turn`);
+  if (recovering) {
+    const line = '<strong>You</strong> · knocked back last round — you spend this turn finding your feet';
+    if (typeof encLogRoll === 'function') encLogRoll(line);
+    if (typeof playNote === 'function') playNote('You were knocked back: this turn goes on finding your feet. Now the foes act.');
+  }
+  if (typeof showToast === 'function') showToast(heroDown() ? `Round ${e.round} — you lie senseless; the foes act` : recovering ? `Round ${e.round} — you find your feet; the foes act` : `Round ${e.round} — your turn`);
   await _encRoundFellPrompt(e.round);
 }
 /** The lone hero falls: the fight ends with them (the owner's ruling, 2026-11-29, after Moria's
@@ -1291,6 +1297,7 @@ async function endEncounter(opts) {
   opts = opts || {};
   const e = enc();
   if (e.foes.length && !opts.fled && !opts.fell && !opts.won && !opts.ended && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
+  char.knockBack = null;   // a knock-back's lost action belongs to this fight only
   // A whole fight used to leave no mark on the Campaign Timeline; record it before it is cleared.
   if (typeof logTimeline === 'function' && e.foes.length) {
     const slain = e.foes.filter(f => f.slain).length;
@@ -2055,16 +2062,27 @@ async function foeAttackHero(foeId, attackIdx) {
   const score = roll.featSpecial === 'eye' ? '👁' : roll.total;
   let line = `<strong>${escapeHtml(f.name)}</strong> · ${escapeHtml(atk.name)} · ${score} vs your Parry ${tn}${stanceNote} → `;
   let said;
+  let knock = false;
   if (hit) {
-    const dmg = parseInt(atk.dmg) || 0;
+    let dmg = parseInt(atk.dmg) || 0;
+    // Core Rules, Special Damage: "Once each round, Player-heroes can halve the Endurance loss caused
+    // by a successful attack (rounding up) by choosing to be knocked back: they spend their next main
+    // action recovering their fighting position." Asked only when halving changes something.
+    if (await _knockBackAsk(f, atk, dmg, round)) {
+      knock = true;
+      const full = dmg; dmg = Math.ceil(dmg / 2);
+      char.knockBack = { round, spent: false, fight: _kbFight() };
+      stanceNote += ` · knocked back: −${dmg} instead of −${full}`;
+    }
     char.endCur = Math.max(0, (parseInt(char.endCur) || 0) - dmg);
-    line += `it hits you · −${dmg} End → ${char.endCur}/${char.endMax}`;
+    line += `it hits you${knock ? ' (knocked back)' : ''} · −${dmg} End → ${char.endCur}/${char.endMax}`;
     said = [`You lose ${dmg} Endurance — ${char.endCur} left.`];
+    if (knock) said.push('You are knocked back: your next action goes on finding your feet.');
     if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> The fight ends with you.'); }
     saveCharacter();
   } else { line += `miss`; said = []; }
   botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, fend, thrust: parseInt(f.thrustRound) === round, diceN: atkDice, baseDice: parseInt(atk.dice) || 0,
-    stance: char.stance || '', dmg: parseInt(atk.dmg) || 0, foe: f.name, heroEndBefore: _botBefore, heroEndAfter: parseInt(char.endCur) || 0, hit });
+    stance: char.stance || '', dmg: parseInt(atk.dmg) || 0, foe: f.name, heroEndBefore: _botBefore, heroEndAfter: parseInt(char.endCur) || 0, hit, knock });
   if (piercing && atk.inj && atk.inj !== '—' && parseInt(atk.inj) > 0) {
     const injTN = parseInt(atk.inj) || 14;
     if (await confirmStyled(`🗡️ <strong>Piercing Blow!</strong> ${escapeHtml(f.name)}'s ${escapeHtml(atk.name)} finds a gap.<br><br>Roll your Protection vs Injury <strong>${injTN}</strong>?`, 'Piercing Blow', {yes:'Roll Protection', no:'Take the blow'})) {
@@ -2088,6 +2106,34 @@ async function foeAttackHero(foeId, attackIdx) {
   render(); renderEncounter();
   if (await _encHeroFell()) return;
   await _encFoeDone(foeId);
+}
+/** Knocked back (Core Rules, Special Damage): offered once a round, when a blow would cost at least
+    2 Endurance (halving 1 changes nothing) and the hero still stands. The choice is the player's,
+    on their own phone at a table too. */
+function _kbFight() { return (typeof tableActive === 'function' && tableActive() && typeof tableFightId === 'function') ? String(tableFightId() || '') : ''; }
+function knockBackAvailable(round, dmg) {
+  if (heroDown() || (parseInt(dmg) || 0) < 2) return false;
+  const kb = char.knockBack;
+  return !(kb && parseInt(kb.round) === parseInt(round) && String(kb.fight || '') === _kbFight());
+}
+async function _knockBackAsk(f, atk, dmg, round) {
+  if (!knockBackAvailable(round, dmg) || window._knockOff) return false;
+  const half = Math.ceil(dmg / 2);
+  const go = await showModal({
+    title: `${f.name}'s ${atk.name} hits you`,
+    message: `It costs you <strong>${dmg} Endurance</strong> (you have ${parseInt(char.endCur) || 0}).<br><br>` +
+      `You can be <strong>knocked back</strong> instead: lose only <strong>${half}</strong>, and spend your next action finding your feet. Once a round.`,
+    buttons: [{ label: `Take it (−${dmg})`, value: 'take' }, { label: `Knocked back (−${half})`, value: 'knock' }]
+  });
+  return go === 'knock';
+}
+/** The action a knock-back costs: the hero's next turn passes while they recover. Returns true
+    when it took this turn. */
+function knockBackSpend() {
+  const kb = char.knockBack;
+  if (!kb || kb.spent) return false;
+  kb.spent = true; saveCharacter();
+  return true;
 }
 async function allFoesAttack() {
   const foes = encTurnsOn() ? _encFoesToAct() : encEngagedFoes();

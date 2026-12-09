@@ -41,6 +41,7 @@ async function setOut(u, where = "Bree") {
     { see: "Continue", do: async () => { await u.type("#styled-modal-overlay input", where); await u.tap("Continue"); } },
     { see: "Close by", do: () => u.tap("Close by") },
     { see: "Dangerous lands — the full journey", do: () => u.tap("Dangerous lands — the full journey", { why: "Only dangerous lands need the full journey rules" }) },
+    { see: "Part of the way", do: () => u.tap("No road", { why: "The app asks once whether a road runs along the way" }) },
   ], () => u.sees("Travel onward"));
 }
 
@@ -128,7 +129,7 @@ module.exports = {
         await u.tap("Set out on the road", { why: "After the roll, the story's choices are still there" });
         await u.expect("Where are you going?", "Carrying on leads into the journey");
       } },
-    { id: "journey", goal: "Set out on a journey and travel the first stretch", budget: { taps: 9, seconds: 50 },
+    { id: "journey", goal: "Set out on a journey and travel the first stretch", budget: { taps: 10, seconds: 50 },
       async run(u) {
         await begin(u);
         await setOut(u);
@@ -136,7 +137,7 @@ module.exports = {
         await noHope(u, { result: true });
         await u.expect("stretches", "The road shows how far you have come");
       } },
-    { id: "fight", goal: "Something attacks on the road: pick the foe, strike once, and see the foes answer", budget: { taps: 12, seconds: 60 },
+    { id: "fight", goal: "Something attacks on the road: pick the foe, strike once, and see the foes answer", budget: { taps: 13, seconds: 60 },
       async run(u) {
         await begin(u);
         await setOut(u);
@@ -221,13 +222,13 @@ module.exports = {
         ], () => u.sees("Roll a skill"));
         await u.expect("Set out on the road", "Your own hero is in the story");
       } },
-    { id: "arrive", goal: "Travel all the way to where the errand leads, whatever happens on the road", budget: { taps: 32, seconds: 160 },
+    { id: "arrive", goal: "Travel all the way to where the errand leads, whatever happens on the road", budget: { taps: 33, seconds: 160 },
       async run(u) {
         await arrive(u);
         if (!(await u.sees("Win someone over")) && (await u.sees("More choices"))) await u.tap("More choices");
         await u.expect("Win someone over", "You have arrived, and the place offers what to do here");
       } },
-    { id: "council", goal: "Arrive somewhere and try to win someone over in a council: make the first roll", budget: { taps: 38, seconds: 190 },
+    { id: "council", goal: "Arrive somewhere and try to win someone over in a council: make the first roll", budget: { taps: 39, seconds: 190 },
       async run(u) {
         await arrive(u);
         await choice(u, "Win someone over", { why: "A council is how you win people over" });
@@ -236,7 +237,7 @@ module.exports = {
         await keepHope(u);
         await u.expect(".roll-pill, #c-log-card", "The introduction's result shows");
       } },
-    { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 38, seconds: 190 },
+    { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 39, seconds: 190 },
       async run(u) {
         await arrive(u);
         await choice(u, "A long, hard task");

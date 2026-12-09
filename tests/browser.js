@@ -67,7 +67,7 @@ async function newPage(browser, url) {
   await context.addInitScript(() => { try { localStorage.setItem('tor2e-tutorial', JSON.stringify({ offered: true })); } catch (e) {} });
   // Play asks "Spend 1 Hope?" before each story roll; specs drive those rolls directly and must not
   // wait on a dialog nobody answers (GOTCHA 47). The check for the question turns this off itself.
-  await context.addInitScript(() => { window._storyHopeOff = true; });
+  await context.addInitScript(() => { window._storyHopeOff = true; window._knockOff = true; });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));

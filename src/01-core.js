@@ -423,11 +423,19 @@ function setStriderMode(on) {
 // Moria Solo Mode (Moria — Through the Doors of Durin solo campaign). Self-contained solo
 // mode that takes precedence over Strider on shared surfaces. Independent boolean — can be
 // on alongside Strider (for overland travel outside Moria).
+/** The ready-made Balin (a Dwarf named Balin) leads the expedition himself: in Moria he has no Patron
+    — he cannot be his own — and the missions are his own (the owner's ruling, 2026-12-09). */
+function isBalinHimself(h) {
+  h = h || char;
+  return typeof isDwarfCulture === 'function' && isDwarfCulture(h.culture) && /^balin\b/.test(_foldName(h.name));
+}
+/** Moria wording that names Balin, or speaks to Balin himself. */
+function balinWord(other, self) { return isBalinHimself() ? self : other; }
 async function toggleMoriaMode() {
   document.getElementById('menu-overlay').classList.remove('show');  // close menu so the dialog + result are visible
   const turningOn = !char.moriaMode;
   const msg = turningOn
-    ? `<strong>Play the Moria campaign on your own?</strong><br><br>A second solo mode — no Game Master needed. You lead a <strong>Band</strong> of dwarf allies into Moria under Balin's expedition, with its own journey, battle and oracle tables.<br><br>New to solo play? Read <em>How a solo session runs</em> in the <strong>Rules</strong> tool (Menu → Tools) first.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>More experience to build your hero with: <strong>15</strong> points, not 10</li><li><strong>+5 max Hope</strong> (support of your Band)</li><li>Patron becomes <strong>Balin</strong> — <em>Balin's Counsel</em>: spend Fellowship to make a combat/battle roll Favoured. Your current Patron is remembered and restored if you switch back.</li><li>Fellowship Rating starts at <strong>3</strong> (+1 from Balin)</li><li>Safe Haven → <strong>Moria — First Hall</strong> (likewise restored)</li><li>Journeys use the <strong>Moria</strong> event table (Dark Land, Ill-Favoured)</li><li>Opens the <strong>Oracle</strong> and the <strong>Eye of Mordor</strong> (how close the Enemy is to noticing you)</li><li>Adds <strong>The Band</strong> and <strong>Battle</strong> to Menu → Tools, and Moria's own oracle tables (chambers, orc-bands, Moria Lore)</li></ul>You can switch back any time.`
+    ? `<strong>Play the Moria campaign on your own?</strong><br><br>A second solo mode — no Game Master needed. You lead a <strong>Band</strong> of dwarf allies into Moria under Balin's expedition, with its own journey, battle and oracle tables.<br><br>New to solo play? Read <em>How a solo session runs</em> in the <strong>Rules</strong> tool (Menu → Tools) first.<br><br>Rules changes:<ul style="text-align:left;font-size:var(--fs-xs);padding-left:18px;margin:6px 0"><li>More experience to build your hero with: <strong>15</strong> points, not 10</li><li><strong>+5 max Hope</strong> (support of your Band)</li>${isBalinHimself() ? `<li>You <strong>lead the expedition</strong>: you have no Patron here, and the missions are your own. Your current Patron is remembered and restored if you switch back.</li><li>Fellowship Rating starts at <strong>3</strong></li>` : `<li>Patron becomes <strong>Balin</strong> — <em>Balin's Counsel</em>: spend Fellowship to make a combat/battle roll Favoured. Your current Patron is remembered and restored if you switch back.</li><li>Fellowship Rating starts at <strong>3</strong> (+1 from Balin)</li>`}<li>Safe Haven → <strong>Moria — First Hall</strong> (likewise restored)</li><li>Journeys use the <strong>Moria</strong> event table (Dark Land, Ill-Favoured)</li><li>Opens the <strong>Oracle</strong> and the <strong>Eye of Mordor</strong> (how close the Enemy is to noticing you)</li><li>Adds <strong>The Band</strong> and <strong>Battle</strong> to Menu → Tools, and Moria's own oracle tables (chambers, orc-bands, Moria Lore)</li></ul>You can switch back any time.`
     : `<strong>Disable Moria Solo Mode?</strong><br><br>Revert to standard play. The +5 Hope band bonus is removed; journeys/oracle return to normal (or Strider, if that's still on).`;
   if (!await confirmStyled(msg, turningOn ? '⛏️ Moria Solo Mode' : 'Disable Moria Solo Mode', {yes: turningOn ? 'Start the Moria campaign' : 'Turn Moria mode off', no: 'Cancel'})) return;
   char.moriaMode = turningOn;
@@ -442,7 +450,7 @@ async function toggleMoriaMode() {
     // Cultural Blessings, and your Patron" — 3 + Balin's +1 (+1 more with Three is Company). It
     // used to stop at 3, though the dialog promised "+1 from Balin". Restored on the way out.
     const frBefore = parseInt(char.fellowshipRating) || 0;
-    const balinFp = ((typeof PATRONS !== 'undefined' && PATRONS['Balin, son of Fundin']) || {}).fpBonus || 0;
+    const balinFp = isBalinHimself() ? 0 : (((typeof PATRONS !== 'undefined' && PATRONS['Balin, son of Fundin']) || {}).fpBonus || 0);
     const virtueFp = (typeof hasVirtue === 'function' && hasVirtue('Three is Company')) ? 1 : 0;
     char.fellowshipRating = 3 + virtueFp + balinFp;
     // The dialog promises Balin as Patron and the First Hall as Safe Haven. Deliver both —
@@ -450,7 +458,7 @@ async function toggleMoriaMode() {
     if (char._moriaPrev === undefined || char._moriaPrev === null) {
       char._moriaPrev = { patron: char.patron || '', safeHaven: char.safeHaven || '', huntRegion: char.huntRegion || '', fr: frBefore };
     }
-    char.patron = 'Balin, son of Fundin';   // the table's own key — 'Balin' matched nothing
+    char.patron = isBalinHimself() ? '' : 'Balin, son of Fundin';   // the table's own key — 'Balin' matched nothing; Balin is no one's patron but others'
     char.safeHaven = 'Moria — First Hall';
     char.huntRegion = 'dark';  // Moria is a Dark Land; huntBase() gives it Moria's own base, 14 (Moria p.201)
     if (!char.eyeAwareness) char.eyeAwareness = 0;
@@ -479,7 +487,7 @@ async function toggleMoriaMode() {
   render();
   refreshStriderUI();
   showToast(turningOn
-    ? 'The Moria campaign is on: +5 max Hope, Balin is your Patron. Gather your Band on ▶ Play.'
+    ? (isBalinHimself() ? 'The Moria campaign is on: +5 max Hope, and you lead the expedition. Gather your Band on ▶ Play.' : 'The Moria campaign is on: +5 max Hope, Balin is your Patron. Gather your Band on ▶ Play.')
     : 'The Moria campaign is off. The Band\'s Hope bonus is removed.');
 }
 
