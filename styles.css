@@ -3503,3 +3503,8 @@ body.hdr-slim .header #char-name { display: none !important; }
 .menu-gloss { display: block; font-size: var(--fs-xs); color: var(--text-muted); font-weight: 400; }
 /* Five stances on a small phone wrap to 3 + 2 so each stays finger-wide. */
 @media (max-width: 359px) { .bb-stances { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); } }
+
+/* Special damage: what a ✦ on the blow just struck can buy (Core Rules, Special Damage). */
+.enc-special { display: grid; gap: 6px; margin-top: 8px; }
+.enc-special small { color: var(--text-muted); font-size: var(--fs-xs); }
+.enc-special .btn { white-space: normal; text-align: left; }

@@ -2272,6 +2272,43 @@ module.exports = {
     checks.push({ ok: p7k('m7'), msg: 'playtest 7 M7: a table journey\'s days move a player\'s own calendar' });
     checks.push({ ok: p7k('l18') && p7k('l18b') && p7k('l20') && p7k('l2'), msg: 'playtest 7 L18/L20/L2: no second Fellowship Phase offer, a way on from a location, and no road to where you already are' });
 
+    // Core Rules, Special Damage (the owner's photo of the page): every ✦ on a hit buys Heavy Blow,
+    // Fend Off, Pierce or Shield Thrust, and the effects reach the foe's next attack.
+    const sd = await Promise.race([safe(`
+      const oI = window._doInlineRoll; const out = {};
+      try {
+        char.strRating = 5; char.parry = 14; char.shieldBase = 2; char.shieldTotal = 2; char.stance = 'open'; char.endCur = Math.max(20, parseInt(char.endCur) || 0);
+        char.weapons = [{ name: 'Sword', dmg: 5, inj: '16', load: 2, prof: 'Swords', grip: '1h' }];
+        char.profs = Object.assign(char.profs || {}, { Swords: 2 });
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true; char.encounter.turn = 'hero'; char.encounter.weaponIdx = 0;
+        char.encounter.foes = [{ id: 'sd1', name: 'Orc', endMax: 40, endCur: 40, parry: 1, armour: 1, might: 1, hateMax: 3, hateCur: 3, atkTN: 13, attributeLevel: 3,
+          attacks: [{ name: 'scimitar', dice: 3, dmg: 4, inj: 14 }], fell: '', engaged: true, wounded: false, slain: false }];
+        saveCharacter();
+        window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? oI(d, fav, tn, l, o) : ({ total: 25, outcome: 'SUCCESS', icons: 3, featValue: 5, featSpecial: null, featLabel: '5', dice: [] });
+        await heroAttackFoe('sd1');
+        window._doInlineRoll = oI;
+        out.kinds = encSpecialOptions('sd1').map(o => o.kind).join(',');
+        const f = getFoe('sd1'); const e0 = f.endCur;
+        encSpecial('sd1', 'heavy'); out.heavy = e0 - f.endCur;
+        encSpecial('sd1', 'fend'); out.fend = (char.fendOff || {}).bonus;
+        encSpecial('sd1', 'thrust'); out.thrust = f.thrustRound === (parseInt(enc().round) || 1);
+        out.spent = !_encPierceState.sd1;
+        let seen = null; window._doInlineRoll = (d, fav, tn, l, o) => { if (o && o.foe) seen = { d, tn }; return { total: 0, outcome: 'FAIL', icons: 0, featValue: 1, featSpecial: null, featLabel: '1', dice: [] }; };
+        await foeAttackHero('sd1', 0); out.foe = seen;
+        window._doInlineRoll = oI;
+        // Strength no greater than the foe's Attribute Level: no Shield Thrust.
+        char.strRating = 3; char.encounter.turn = 'hero'; char.encounter.round = 2; f.acted = false; f.thrustRound = null; saveCharacter();
+        window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? oI(d, fav, tn, l, o) : ({ total: 25, outcome: 'SUCCESS', icons: 1, featValue: 5, featSpecial: null, featLabel: '5', dice: [] });
+        await heroAttackFoe('sd1');
+        out.kinds2 = encSpecialOptions('sd1').map(o => o.kind).join(',');
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._doInlineRoll = oI;
+      char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.fendOff = null; saveCharacter();
+      return out;`), new Promise(r => setTimeout(() => r({ err: 'hung' }), 60000))]);
+    checks.push({ ok: !sd.err && sd.kinds === 'heavy,fend,pierce,thrust' && sd.heavy === 5 && sd.fend === 2 && sd.thrust === true && sd.spent
+      && sd.foe && sd.foe.tn === 14 + 2 + 2 && sd.foe.d === 2 && !/thrust/.test(sd.kinds2 || 'thrust'),
+      msg: `Core Rules, Special Damage: a ✦ buys Heavy Blow (+Strength), Fend Off (Parry +2 with a sword), Pierce or Shield Thrust (the foe −1d, only when Strength beats its Attribute Level), and the foe's attack feels them (${JSON.stringify(sd)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

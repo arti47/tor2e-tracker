@@ -106,9 +106,10 @@ function combat(r) {
   }
   if (r.ctx === "foe-attack") {
     k.ran("foe-attack-tn"); k.ran("foe-stance-dice"); k.ran("foe-damage");
-    const tn = r.parry + r.shield + (r.volley ? r.shield : 0);
-    if (r.tn !== tn) say("foe-attack-tn", `${r.foe}'s attack: TN ${r.tn}, but your Parry ${r.parry} + shield ${r.shield}${r.volley ? " (doubled, Opening Volley)" : ""} = ${tn}`);
-    const want = r.baseDice + (r.stance === "forward" ? 1 : r.stance === "defensive" ? -1 : 0);
+    const fend = Number(r.fend) || 0;
+    const tn = r.parry + r.shield + (r.volley ? r.shield : 0) + fend;
+    if (r.tn !== tn) say("foe-attack-tn", `${r.foe}'s attack: TN ${r.tn}, but your Parry ${r.parry} + shield ${r.shield}${r.volley ? " (doubled, Opening Volley)" : ""}${fend ? ` + Fend Off ${fend}` : ""} = ${tn}`);
+    const want = r.baseDice + (r.stance === "forward" ? 1 : r.stance === "defensive" ? -1 : 0) - (r.thrust ? 1 : 0);
     if (r.diceN !== Math.max(0, want) || r.dice.length !== Math.max(0, want)) say("foe-stance-dice", `${r.foe} rolled ${r.dice.length} dice against a hero in ${r.stance || "no"} stance; its ${r.baseDice} ${r.stance === "forward" ? "+1" : r.stance === "defensive" ? "−1" : ""} = ${Math.max(0, want)}`);
     const end = hit ? Math.max(0, r.heroEndBefore - r.dmg) : r.heroEndBefore;
     if (r.heroEndAfter !== end) say("foe-damage", `${r.foe} ${hit ? `hit you for ${r.dmg}` : "missed"}: your Endurance ${r.heroEndBefore} → ${r.heroEndAfter}, the rules say ${end}`);

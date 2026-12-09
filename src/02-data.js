@@ -687,7 +687,7 @@ function loremasterFoeToEncounter(a) {
   return {
     name: a.name, source: a.category || 'Adversary',
     end: a.endurance || 0, might: a.might || 0, hate: (a.hate != null ? a.hate : (a.resolve || 0)),
-    parry: a.parry || 0, armour: a.armour || 0, atkTN: 10 + (a.attributeLevel || 0),
+    parry: a.parry || 0, armour: a.armour || 0, atkTN: 10 + (a.attributeLevel || 0), attributeLevel: a.attributeLevel || 0,
     attacks: (a.profs || []).map(p => ({ name: p.name, dice: p.rating || 0, dmg: p.damage || 0, inj: p.injury || 0, special: p.special || '' })),
     fell
   };

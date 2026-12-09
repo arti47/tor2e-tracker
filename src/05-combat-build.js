@@ -1507,7 +1507,7 @@ function _pushFoe(b) {
   enc().foes.push({
     id: _newFoeId(), name: b.name, source: b.source,
     endMax: b.end, endCur: b.end, might: b.might, hateMax: b.hate, hateCur: b.hate,
-    parry: b.parry, armour: b.armour, atkTN: b.atkTN,
+    parry: b.parry, armour: b.armour, atkTN: b.atkTN, attributeLevel: b.attributeLevel != null ? b.attributeLevel : null,
     attacks: JSON.parse(JSON.stringify(b.attacks)), fell: b.fell,
     engaged: true, wounded: false, slain: false
   });
@@ -1579,7 +1579,7 @@ function rollNamelessThingData(parryMod) {
   return {
     rolls: { characteristics: _ntFeatLabel(ck), attacks: atk, fell: fellRolls },
     foe: { name: 'Nameless Thing', source: 'Nameless Thing (Tables 6–8)', end, might, hate: al, parry: pm, armour: arm,
-      atkTN: 10 + al, attacks, fell: fell.map(f => f.name + ': ' + f.desc).join(' · ') },
+      atkTN: 10 + al, attributeLevel: al, attacks, fell: fell.map(f => f.name + ': ' + f.desc).join(' · ') },
     al, fell
   };
 }
@@ -1836,11 +1836,15 @@ async function heroAttackFoe(foeId, opts) {
   // Pierce (Core Rules p.99): spend a remaining ✦ to push the Feat die toward the Piercing
   // window. It was injected only by the Dice tab's rollDice(), so the surface the app tells you
   // to fight on could not use a combat option the app implements.
+  // Special damage (Core Rules, Special Damage): each ✦ on a successful attack buys one result —
+  // Heavy Blow, Fend Off, Pierce or Shield Thrust, the same one more than once if you like. They are
+  // offered on the blow just struck, until the foes act (_encPierceState keeps its old name).
   delete _encPierceState[foeId];
-  const pierceBonus = { Swords: 1, Bows: 2, Spears: 3 }[prof];
-  if (hit && !f.slain && !piercing && pierceBonus && roll.icons > 0
-      && !roll.featSpecial && roll.featValue < 10 && w.inj && w.inj !== '—') {
-    _encPierceState[foeId] = { feat: roll.featValue, icons: roll.icons, bonus: pierceBonus, prof, weaponIdx: e.weaponIdx || 0 };
+  const pierceBonus = { Swords: 1, Bows: 2, Spears: 3 }[prof] || 0;
+  if (hit && !f.slain && roll.icons > 0) {
+    _encPierceState[foeId] = { feat: roll.featValue, icons: roll.icons, bonus: pierceBonus, prof, weaponIdx: e.weaponIdx || 0,
+      canPierce: !!pierceBonus && !piercing && !roll.featSpecial && roll.featValue < 10 && !!w.inj && w.inj !== '—',
+      ranged: isRanged, twoH: w.grip === '2h', inj: w.inj };
   }
   a.hope = false;
   _encStash(foeId, line, note, show);
@@ -1885,10 +1889,81 @@ function _encPiercingBlow(f, w) {
 
 /** Spend one ✦ to push the Feat die up (Swords +1 / Bows +2 / Spears +3, capped at 10).
     Reaching 10 opens the Piercing window and resolves it immediately. */
+/** The Attribute Level of a foe: kept from the bestiary when it has one, else read back from its
+    attack TN, which the app builds as 10 + Attribute Level (loremasterFoeToEncounter). */
+function foeAttrLevel(f) {
+  if (f && f.attributeLevel != null && !isNaN(parseInt(f.attributeLevel))) return parseInt(f.attributeLevel);
+  return Math.max(0, (parseInt(f && f.atkTN) || 10) - 10);
+}
+/** What one ✦ can buy on the blow just struck (Core Rules, Special Damage). */
+function encSpecialOptions(foeId) {
+  const st = _encPierceState[foeId], f = getFoe(foeId);
+  if (!st || !f || f.slain || st.icons <= 0) return [];
+  const round = parseInt(enc().round) || 1, str = parseInt(char.strRating) || 0;
+  const opts = [];
+  const heavy = str + (st.twoH ? 1 : 0);
+  opts.push({ kind: 'heavy', label: `Heavy Blow: it loses ${heavy} more Endurance`, title: 'Any weapon: extra Endurance loss equal to your Strength rating (+1 with a two-handed weapon).' });
+  if (!st.ranged) {
+    const fb = ({ Swords: 2, Spears: 3 })[st.prof] || 1;
+    opts.push({ kind: 'fend', label: `Fend Off: your Parry +${fb} this round`, title: 'Any close-combat weapon: Axes and Brawling +1, Swords +2, Spears +3, until the round ends.' });
+  }
+  if (st.canPierce) {
+    const nx = Math.min(10, st.feat + st.bonus);
+    opts.push({ kind: 'pierce', label: `Pierce: the Feat die ${st.feat} → ${nx}${nx === 10 ? ', a Piercing Blow' : ''}`, title: 'Swords +1, Bows +2, Spears +3 to the Feat die, up to 10.' });
+  }
+  const shield = (parseInt(char.shieldBase) || parseInt(char.shieldTotal) || 0) > 0 && !st.twoH;
+  if (shield && str > foeAttrLevel(f) && parseInt(f.thrustRound) !== round)
+    opts.push({ kind: 'thrust', label: 'Shield Thrust: it loses 1 die this round', title: 'With a shield, if your Strength is greater than its Attribute Level: it loses (1d) for the round. Once per foe.' });
+  return opts;
+}
+/** The special-damage buttons for one foe, on its card or on the battle board. */
+function encSpecialButtons(foeId, board) {
+  const st = _encPierceState[foeId], f = getFoe(foeId);
+  const opts = encSpecialOptions(foeId);
+  if (!opts.length) return '';
+  const cls = board ? 'btn btn-secondary btn-block bb-special' : 'btn btn-secondary foe-special';
+  const fn = board ? 'boardSpecial' : 'encSpecial';
+  return `<div class="enc-special" role="group" aria-label="Spend success icons on ${escapeHtml(f.name)}"><small>${st.icons} ✦ to spend on ${escapeHtml(f.name)}:</small>` +
+    opts.map(o => `<button type="button" class="${cls}" data-bot="special" data-bot-kind="${o.kind}" data-bot-id="${foeId}" title="${escapeHtml(o.title)}" onclick="${fn}('${foeId}','${o.kind}')">${escapeHtml(o.label)}</button>`).join('') + `</div>`;
+}
+/** Spend one ✦ of the blow just struck. */
+function encSpecial(foeId, kind) {
+  if (kind === 'pierce') return encPierce(foeId);
+  const st = _encPierceState[foeId], f = getFoe(foeId);
+  if (!st || !f || f.slain || st.icons <= 0) return;
+  if (!encSpecialOptions(foeId).some(o => o.kind === kind)) return;
+  const round = parseInt(enc().round) || 1;
+  let line = '', said = '';
+  if (kind === 'heavy') {
+    const n = (parseInt(char.strRating) || 0) + (st.twoH ? 1 : 0);
+    f.endCur = Math.max(0, (parseInt(f.endCur) || 0) - n);
+    line = ` · 💥 Heavy Blow: −${n} End → ${f.endCur}/${f.endMax}`;
+    said = `Heavy Blow: the ${escapeHtml(f.name)} loses ${n} more Endurance.`;
+    if (f.endCur === 0) { f.slain = true; f.engaged = false; line += ` · ⚔ <strong>${escapeHtml(f.name)} slain!</strong>`; said += ` <strong>It falls.</strong>`; }
+  } else if (kind === 'fend') {
+    const fb = ({ Swords: 2, Spears: 3 })[st.prof] || 1;
+    const cur = (char.fendOff && parseInt(char.fendOff.round) === round) ? (parseInt(char.fendOff.bonus) || 0) : 0;
+    char.fendOff = { round, bonus: cur + fb };
+    line = ` · 🛡 Fend Off: your Parry +${cur + fb} this round`;
+    said = `Fend Off: your Parry is ${cur + fb} higher until the round ends.`;
+  } else if (kind === 'thrust') {
+    f.thrustRound = round;
+    line = ` · Shield Thrust: ${escapeHtml(f.name)} loses 1 die this round`;
+    said = `Shield Thrust: you push the ${escapeHtml(f.name)} back — it rolls one die fewer this round.`;
+  } else return;
+  st.icons -= 1;
+  if (st.icons <= 0 || f.slain) delete _encPierceState[foeId];
+  _encResults[foeId] = (_encResults[foeId] || '') + line;
+  if (_encShows[foeId]) _encShows[foeId] += `<div class="fs-line">${said}</div>`;
+  encDeriveEngaged(); saveCharacter(); encLogRoll(`<strong>You</strong> · ${line.replace(/^ · /, '')}`);
+  render(); renderEncounter();
+  if (f.slain && encTurnsOn() && (enc().foes || []).every(x => x.slain)) setTimeout(() => _encWon(), 0);
+}
+
 function encPierce(foeId) {
   const st = _encPierceState[foeId];
   const f = getFoe(foeId);
-  if (!st || !f || f.slain) return;
+  if (!st || !f || f.slain || !st.canPierce) return;
   const wpns = _equippedWeapons();
   const w = wpns[Math.min(st.weaponIdx, Math.max(0, wpns.length - 1))] || wpns[0];
   if (!w) return;
@@ -1901,10 +1976,9 @@ function encPierce(foeId) {
   if (st.feat >= 10) {
     const pb = _encPiercingBlow(f, w);
     line += pb; said += ' ' + _encPierceSaid(pb, f);
-    delete _encPierceState[foeId];
-  } else if (st.icons <= 0) {
-    delete _encPierceState[foeId];
+    st.canPierce = false;            // the Piercing Blow is struck; any ✦ left buy something else
   }
+  if (st.icons <= 0 || f.slain) delete _encPierceState[foeId];
   _encResults[foeId] = line;
   if (_encShows[foeId]) _encShows[foeId] += `<div class="fs-line">${said}</div>`;
   encDeriveEngaged(); saveCharacter(); encLogRoll(line);
@@ -1940,9 +2014,14 @@ async function foeAttackHero(foeId, attackIdx) {
   // nowhere else, so the toggle changed a printed number and nothing about the fight.
   const ranged = _atkIsRanged(atk);
   const volley = !!char.openingVolley && ranged && shield > 0;
-  const tn = (parseInt(char.parry) || 0) + shield + (volley ? shield : 0);
+  _encPierceState = {};   // the foes are acting: the moment to spend ✦ on your blow has passed
+  const round = parseInt(enc().round) || 1;
+  const fend = (char.fendOff && parseInt(char.fendOff.round) === round) ? (parseInt(char.fendOff.bonus) || 0) : 0;
+  const tn = (parseInt(char.parry) || 0) + shield + (volley ? shield : 0) + fend;
   let atkDice = parseInt(atk.dice) || 0;
   let stanceNote = volley ? ' · 🏹 Opening Volley: shield Parry doubled' : '';
+  if (fend) stanceNote += ` · Fend Off: your Parry +${fend}`;
+  if (parseInt(f.thrustRound) === round) { atkDice = Math.max(0, atkDice - 1); stanceNote += ' · pushed back by your shield −1d'; }
   if (char.stance === 'forward') { atkDice += 1; stanceNote += ' · you Forward +1d'; }
   else if (char.stance === 'defensive') { atkDice = Math.max(0, atkDice - 1); stanceNote += ' · you Defensive −1d'; }
   if (heroDown()) {
@@ -1984,7 +2063,7 @@ async function foeAttackHero(foeId, attackIdx) {
     if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> The fight ends with you.'); }
     saveCharacter();
   } else { line += `miss`; said = []; }
-  botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, diceN: atkDice, baseDice: parseInt(atk.dice) || 0,
+  botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, fend, thrust: parseInt(f.thrustRound) === round, diceN: atkDice, baseDice: parseInt(atk.dice) || 0,
     stance: char.stance || '', dmg: parseInt(atk.dmg) || 0, foe: f.name, heroEndBefore: _botBefore, heroEndAfter: parseInt(char.endCur) || 0, hit });
   if (piercing && atk.inj && atk.inj !== '—' && parseInt(atk.inj) > 0) {
     const injTN = parseInt(atk.inj) || 14;
@@ -2154,12 +2233,7 @@ function _renderFoeCard(f, canGm = true, lead = true, turn = null) {
     const old = turn && (_encWhen[f.id] || 0) < (parseInt(enc().round) || 1);
     h += `<div class="foe-said${old ? ' old' : ''}">${old ? '<small class="foe-said-when">Last round</small>' : ''}${_encShows[f.id] || _encResults[f.id]}</div>`;
   }
-  const ps = _encPierceState[f.id];
-  if (ps && !f.slain) {
-    const next = Math.min(10, ps.feat + ps.bonus);
-    h += `<button onclick="encPierce('${f.id}')" aria-label="Spend one success icon to Pierce" style="margin-top:6px;width:100%;background:var(--warn-orange);color:white;border:none;border-radius:var(--r-sm);padding:8px;font-size:var(--fs-xs);font-weight:600;cursor:pointer">`
-      + `🗡️ Pierce: spend 1 ✦ (${ps.prof} +${ps.bonus}) → Feat ${ps.feat}→${next}${next === 10 ? ' = <strong>Piercing Blow!</strong>' : ''} · ${ps.icons} ✦ left</button>`;
-  }
+  if (_encPierceState[f.id] && !f.slain) h += encSpecialButtons(f.id, false);
   if (f._edit && canGm) h += _renderFoeEdit(f);
   return h + `</div>`;
 }
@@ -4464,8 +4538,7 @@ function renderBattleBoard() {
     <div class="bb-cue">${mine ? `Tap a foe to strike with <button type="button" class="bb-weapon" onclick="boardWeapon()" aria-label="Weapon: ${escapeHtml(w ? w.name : 'none')} — tap to change">${escapeHtml(w ? w.name : 'bare hands')}</button>` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong></div>
     <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small></button>`).join('')}</div>
-    ${!_bbBusy ? Object.keys(_encPierceState).map(id => { const ps = _encPierceState[id], pf = getFoe(id); if (!ps || !pf || pf.slain) return ''; const nx = Math.min(10, ps.feat + ps.bonus);
-      return `<button type="button" class="btn btn-block bb-pierce" data-bot="board-pierce" data-bot-id="${id}" onclick="boardPierce('${id}')">Pierce: spend 1 ✦ — the Feat die ${ps.feat} → ${nx}${nx === 10 ? ', a Piercing Blow' : ''} <small>(${ps.icons} ✦ left)</small></button>`; }).join('') : ''}
+    ${!_bbBusy ? Object.keys(_encPierceState).map(id => encSpecialButtons(id, true)).join('') : ''}
     ${turn === 'foes' && !_bbBusy ? `<button type="button" class="btn ${Object.keys(_encPierceState).length ? 'btn-secondary' : ''} btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">${Object.keys(_encPierceState).length ? 'Done — the foes strike' : 'The fight goes on'}</button>` : ''}
     <div class="bb-acts">
       <button type="button" class="btn btn-secondary" data-bot="board-skip" onclick="boardSkip()"${mine ? '' : ' disabled'}>Skip my attack</button>
@@ -4506,13 +4579,14 @@ async function boardAttack(id) {
   if (_encPierceState[id]) { renderBattleBoard(); return; }
   await _boardFoesTurn();
 }
-/** Spend one ✦ of the blow just struck to Pierce, on the board. */
-function boardPierce(id) {
+/** Spend one ✦ of the blow just struck, on the board. */
+function boardSpecial(id, kind) {
   if (_bbBusy || !_encPierceState[id]) return;
-  encPierce(id); _bbSay(id);
+  encSpecial(id, kind); _bbSay(id);
   if (typeof renderPlay === 'function') renderPlay();
   renderBattleBoard();
 }
+function boardPierce(id) { return boardSpecial(id, 'pierce'); }
 async function boardSkip() {
   if (_bbBusy || encTurn() !== 'hero') return;
   await encHeroPass();
