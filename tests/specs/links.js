@@ -2174,6 +2174,7 @@ module.exports = {
         window._p7step = 'H1';
         // H1 — Arrive refuses inside a perilous area and with road still ahead.
         char.journey = Object.assign(JSON.parse(JSON.stringify(DEFAULT_CHARACTER.journey)), { active: true, destination: 'Tharbad', totalHexes: 11, currentHex: 2, inPeril: 'Barrow-downs', perilEventsRemaining: 3, travelFatigue: 0, events: [] });
+        window.confirmStyled = async () => false;   // a refusal must not depend on the dialog being answered
         out.h1peril = (await arriveAtDestination()) === false && char.journey.active;
         char.journey.inPeril = null; char.journey.perilEventsRemaining = 0;
         out.h1road = (await arriveAtDestination()) === false && char.journey.active;
@@ -2202,7 +2203,7 @@ module.exports = {
         char.stance = 'rearward'; const end0 = parseInt(char.endCur);
         await foeAttackHero('m1', 0); out.q4melee = parseInt(char.endCur) === end0 && /cannot reach/.test(_encResults.m1 || '');
         char.encounter.turn = 'foes'; char.encounter.foes = [foe('m2', { name: 'bow', dice: 2, dmg: 4, inj: 14 })];
-        let rolled = false; window._doInlineRoll = (...a) => { rolled = true; return oI(...a); };
+        let rolled = false; window._doInlineRoll = () => { rolled = true; return { total: 0, outcome: 'FAIL', icons: 0, featValue: 1, featSpecial: null, featLabel: '1', dice: [] }; };   /* a miss: no wound, no dialog */
         await foeAttackHero('m2', 0); out.q4bow = rolled;
         window._doInlineRoll = oI; char.stance = 'open';
         window._p7step = 'M4';
