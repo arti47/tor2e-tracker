@@ -3486,9 +3486,10 @@ body.night .campaign-box > summary span { color: var(--gold); }
 .roll-moment .rm-tap { margin-top: 10px; }
 /* The weapon chip on the battle board is a finger-sized control. */
 .bb-weapon { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; vertical-align: middle; }
-/* Pinch-zoom is allowed: keep text boxes at 16px on touch screens so iOS does not zoom on focus,
-   and keep a double-tap from zooming the page. */
-html { touch-action: manipulation; }
+/* The page does not pinch-zoom or double-tap zoom (2026-12-09): pan only. Text size (Menu →
+   Appearance) is the way to bigger text. Text boxes stay at 16px on touch screens so iOS does not
+   zoom on focus. The map keeps its own pinch (touch-action: none on its svg). */
+html { touch-action: pan-x pan-y; }
 @media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }
 /* UX bots, round 2: every control a finger-sized target; nothing in the header before a hero exists. */
 body.no-hero #char-name, body.no-hero #hero-portrait { display: none !important; }
@@ -3508,3 +3509,8 @@ body.hdr-slim .header #char-name { display: none !important; }
 .enc-special { display: grid; gap: 6px; margin-top: 8px; }
 .enc-special small { color: var(--text-muted); font-size: var(--fs-xs); }
 .enc-special .btn { white-space: normal; text-align: left; }
+
+/* What to do next (2026-12-09): one line above the story's choice cards naming the gold card. */
+.play-next { margin: var(--sp-3) 2px var(--sp-2); font-size: var(--fs-md); line-height: 1.45; color: var(--text-muted); }
+.play-next .pn-lead { font-family: var(--font-display, serif); font-variant: small-caps; letter-spacing: .04em; color: var(--gold); }
+.play-next strong { color: var(--ink); }

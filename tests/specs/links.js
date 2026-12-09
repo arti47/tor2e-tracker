@@ -1586,7 +1586,9 @@ module.exports = {
       const wc = document.createElement('button'); wc.className = 'bb-weapon'; wc.textContent = 'Sword'; document.getElementById('play-body').appendChild(wc);
       out.chip = Math.round(wc.getBoundingClientRect().height); wc.remove();
       // 10. The page can be zoomed, and has a main region and a heading.
-      const vp = document.querySelector('meta[name=viewport]').content; out.zoom = !/user-scalable=no|maximum-scale=1/.test(vp);
+      // (2026-12-09) The page no longer pinch-zooms: pan only, and Safari's gesture is stopped. Text size is the way to bigger text.
+      const ge = new Event('gesturestart', { cancelable: true }); document.dispatchEvent(ge);
+      out.zoom = getComputedStyle(document.documentElement).touchAction === 'pan-x pan-y' && ge.defaultPrevented && typeof cycleTextSize === 'function';
       out.main = !!document.querySelector('main #panel-play') && !!document.querySelector('main h1');
       // 11. After the app reloads onto a new version, it says so.
       sessionStorage.setItem('tor2e-updated', '1'); out.updated = noteUpdated() && !!document.querySelector('#toast-wrap [data-bot=update-prompt]');
@@ -1617,7 +1619,7 @@ module.exports = {
     checks.push({ ok: !ux.err && ux.emptySummary === false, msg: `UX bots: on the road there is no empty, nameless "where you are" control` });
     checks.push({ ok: !ux.err && ux.quiet >= 4.5, msg: `UX bots: quiet buttons read at 4.5:1 or better in the Night theme (got ${ux.quiet}:1)` });
     checks.push({ ok: !ux.err && ux.chip >= 44, msg: `UX bots: the battle board's weapon chip is 44 px tall (got ${ux.chip})` });
-    checks.push({ ok: uxok('zoom') && uxok('main'), msg: `UX bots: the page can be pinch-zoomed and has a main region with a heading (${JSON.stringify({ z: ux.zoom, m: ux.main })})` });
+    checks.push({ ok: uxok('zoom') && uxok('main'), msg: `UX bots: the page does not pinch-zoom (pan only, Safari's gesture stopped; Text size instead) and has a main region with a heading (${JSON.stringify({ z: ux.zoom, m: ux.main })})` });
     checks.push({ ok: uxok('updated') && uxok('notTwice'), msg: `UX bots: after reloading onto a new version the app says so, once` });
     checks.push({ ok: uxok('blankSaid') && uxok('boxOpen'), msg: `UX bots: saving an empty journal line says so and keeps the box open` });
     checks.push({ ok: uxok('momentShown') && uxok('cardFree'), msg: `UX bots: the roll moment leaves the story's choices free to tap (${JSON.stringify({ s: ux.momentShown, f: ux.cardFree })})` });
@@ -2517,6 +2519,31 @@ module.exports = {
     checks.push({ ok: dzk(dz, 'table') && dzk(dz, 'tableOld'), msg: 'At a table a knocked-back hero\'s next turn is "Find my feet" (and only in the fight it happened in)' });
     checks.push({ ok: dzk(dz, 'balinPatron') && dzk(dz, 'balinWords'), msg: 'The ready-made Balin leads the Moria expedition: no Patron, Fellowship 3, the mission is his own' });
     checks.push({ ok: dzk(road, 'all') && dzk(road, 'none') && dzk(road, 'some') && dzk(road, 'ask') && dzk(road, 'tab'), msg: `Roads (Core Rules, journey events): +1d along a road — all the way, never, or asked at the roll for part of the way (${JSON.stringify(road)})` });
+
+    // ---- The home screen says what to tap first (2026-12-09, from the owner's phone) ----
+    const nx = await safe(`
+      const out = {}; const saved = JSON.stringify(char.saga || {}), jr = JSON.stringify(char.journey || {});
+      try {
+        const s = sagaState(); s.started = true; s.step = 'haven'; s.newsHeard = false; char.journey = { active: false }; saveCharacter();
+        openNavGroup('play'); renderPlay();
+        const shorts = () => [...document.querySelectorAll('#play-body .ccard .c-short')].map(e => e.textContent);
+        const hint = () => (document.querySelector('#play-body .play-next') || {}).textContent || '';
+        out.names = shorts().includes('Hear the news') && shorts().includes('Yes or no?') && !shorts().includes('Ask') && !shorts().includes('Ask around');
+        out.first = shorts()[0] === 'Hear the news' && /Try this first: Hear the news/.test(hint());
+        playAskAround();
+        out.after = shorts()[0] === 'Set out' && /Next: Set out/.test(hint());
+        s.step = 'location'; s.lookedAt = ''; char.journey = { active: false, destination: 'Bree' }; saveCharacter(); renderPlay();
+        out.loc = shorts()[0] === 'Look around' && /Try this first: Look around/.test(hint());
+        playLookAround();
+        out.locAfter = shorts()[0] === 'Try something' && /Next: Try something/.test(hint());
+        s.step = 'journey'; char.journey = { active: true, destination: 'Bree', totalHexes: 4, currentHex: 0 }; saveCharacter(); renderPlay();
+        out.noRoad = !document.querySelector('#play-body .play-next');
+      } catch (e) { out.err = String(e && e.message || e); }
+      char.saga = JSON.parse(saved); char.journey = JSON.parse(jr); saveCharacter(); renderPlay();
+      return out;`);
+    const nxk = k => !nx.err && nx[k] === true;
+    checks.push({ ok: nxk('names'), msg: `Play's cards say what they do: "Hear the news" and "Yes or no?", not two cards called Ask (${JSON.stringify(nx)})` });
+    checks.push({ ok: nxk('first') && nxk('after') && nxk('loc') && nxk('locAfter') && nxk('noRoad'), msg: `Play says what to tap first: the news, then Set out; at a new place Look around, then Try something; and no hint on the road (${JSON.stringify(nx)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

@@ -5602,9 +5602,11 @@ function _playStepChoices() {
         C('👂 Ask around for news', 'playAskAround()', 'The world tells you something you did not know.'),
         C('🌙 Rest here a while', 'playRest()', 'Recover Endurance and Hope before you go.')
       ];
+      // The first card is the one the hint above the cards names: the news first, then the road.
+      const news = C('👂 Ask around for news', 'playAskAround()', 'The world tells you something you did not know.'),
+        go = C('🥾 Set out on the road', 'playSetOut()', 'Begin the journey to wherever this takes you.');
       return [
-        C('👂 Ask around for news', 'playAskAround()', 'The world tells you something you did not know.'),
-        C('🥾 Set out on the road', 'playSetOut()', 'Begin the journey to wherever this takes you.'),
+        ...(s.newsHeard ? [go, news] : [news, go]),
         C('🌙 Rest here a while', 'playRest()', 'Recover Endurance and Hope before you go.')
       ];
     }
@@ -5624,10 +5626,13 @@ function _playStepChoices() {
         C('↩ Go back to the haven', "playGoStep('haven')", '')
       ];
     }
-    case 'location': return [
+    case 'location': {
+      // Look around first at a new place; once you have, the hint and the gold card move to Try something.
+      const look = C('👀 Look around', 'playLookAround()', 'What is here? The Oracle answers.'),
+        tryIt = C('🎯 Try something', 'playAttempt()', 'Search, climb, persuade, sneak — anything that could fail.');
+      return [
       ..._playMoriaChamberChoices(C),
-      C('👀 Look around', 'playLookAround()', 'What is here? The Oracle answers.'),
-      C('🎯 Try something', 'playAttempt()', 'Search, climb, persuade, sneak — anything that could fail.'),
+      ...(s.lookedAt && s.lookedAt === _playPlaceKey() ? [tryIt, look] : [look, tryIt]),
       C('🔮 Ask a yes/no question', 'playAsk()', 'When you need the world to decide something.'),
       C('🗣 Win someone over', "playCouncil('council')", 'A Council — when the stakes are social.'),
       C('🛠 A long, hard task', "playCouncil('endeavour')", 'A Skill Endeavour — search, build, mend over several tries.'),
@@ -5635,7 +5640,7 @@ function _playStepChoices() {
       // An errand can lead on from here: Bree → Sarn Ford used to mean going home first (playtest 7, L20).
       C('🥾 Travel on elsewhere', 'playSetOut()', 'Set out for another place before you go home.'),
       C('✅ Our business here is done', "playGoStep('home')", '')
-    ];
+    ]; }
     case 'home': return (char.journey && char.journey.active)
       ? _playRoadChoices(C, true)
       : [
@@ -5660,6 +5665,7 @@ async function playAskAround() {
   if (_playDownGuard()) return;
   const row = _randomLoreRow();
   const words = `${row.action} · ${row.aspect} · ${row.focus}`;
+  try { const sg = sagaState(); if (sg.step === 'haven') sg.newsHeard = true; } catch (e) {}
   playSay(`You listen at the fire and in the doorways. The ${plainTerm('Oracle', 'dice that answer questions about the world')} gives three words for the news you hear: <strong>${escapeHtml(words)}</strong>.`);
   playSay(`<em>Read those as a rumour. If they mean nothing to you, tap again — that is allowed.</em>`, 'aside');
   renderPlay();
@@ -5692,6 +5698,7 @@ async function playAsk() {
 async function playLookAround() {
   if (_playDownGuard()) return;
   const row = _randomLoreRow();
+  try { const sg = sagaState(); if (sg.step === 'location') sg.lookedAt = _playPlaceKey(); } catch (e) {}
   playSay(`You take the place in. The ${plainTerm('Oracle', 'dice that answer questions about the world')} gives three words for what stands out here: <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong>.`);
   playSay('<em>They are a prompt, not a rule: decide what they describe in this place, then act on it.</em>', 'aside');
   renderPlay();
@@ -6446,7 +6453,7 @@ async function playFellowship() {
 async function playNextAdventure() {
   if (_playDownGuard()) return;
   const s = sagaState();
-  s.fpTaken = false;
+  s.fpTaken = false; s.newsHeard = false; s.lookedAt = '';
   // The button promises "Back to the haven, with a new reason to leave" — so ask for one.
   // Without this the Play tab went on restating the old, already-resolved premise as the
   // hero's motive for the next adventure.
@@ -7095,6 +7102,25 @@ function playNextBeat() {
   if (typeof sfx === 'function') sfx('page');
   renderPlay();
 }
+/* ---------- What to do next (2026-12-09) ----------
+   A newcomer at home or at a new place did not know which card to tap. One line above the cards
+   names the first (gold) card and says what it is for. Only where the next step is not obvious. */
+const NEXT_HINT = {
+  playAskAround: ['Try this first', 'You get three words. Read them as a rumour about your errand.'],
+  playSetOut: ['Next', 'Head for the place your errand points to.'],
+  playLookAround: ['Try this first', 'See what is here before you act.'],
+  playAttempt: ['Next', 'Search, climb, sneak or persuade: anything that could fail is a roll.']
+};
+function _playPlaceKey() { return String((char.journey || {}).destination || 'here'); }
+function playNextHint(s, choices) {
+  if (!s || !['haven', 'location'].includes(s.step) || !choices || !choices.length || char.retired) return '';
+  const c = choices[0], act = (String(c.fn).match(/^[A-Za-z_$][\w$]*/) || [''])[0];
+  if (act === 'playSetOut' && s.step !== 'haven') return '';
+  const h = NEXT_HINT[act];
+  if (!h) return '';
+  const lbl = String(c.label).replace(/^(\p{Extended_Pictographic}️?|[▶↩✔✖🏁↷⏳✝])\s*/u, '');
+  return `<p class="play-next" data-bot="next-hint"><span class="pn-lead">${h[0]}:</span> <strong>${escapeHtml(choiceShort(lbl))}</strong>. ${escapeHtml(h[1])}</p>`;
+}
 /* ---------- Choice cards (storybook stage 2) ----------
    Two to four big picture cards with a few words each; anything beyond goes behind "More". The
    full wording stays in the button for screen readers and on hover; the card says it short. */
@@ -7103,8 +7129,8 @@ const CHOICE_SHORT = [
   [/^Fight the orc-band/, 'Fight them'], [/^Fight it as a Battle/, 'A Battle'], [/^Something attacks/, 'Attacked!'], [/^Something happens on the road/, 'Something happens'],
   [/^Go on to the next chamber/, 'Next chamber'], [/^Our business here is done/, 'Head home'], [/^They do not survive/, 'They fall'],
   [/^Face the Bout of Madness/, 'Face madness'], [/^Rest here a while/, 'Rest'], [/^Take a Fellowship Phase/, 'Fellowship'],
-  [/^We have arrived/, 'Arrive'], [/^We are safe again/, 'Home safe'], [/^The Eye finds you/, 'The Eye'], [/^Ask around for news/, 'Ask around'],
-  [/^Play someone else/, 'Switch hero'], [/^Read the ending/, 'The ending'], [/^Make camp/, 'Camp'], [/^Ask (?:a yes\/no question|the Oracle)/, 'Ask'],
+  [/^We have arrived/, 'Arrive'], [/^We are safe again/, 'Home safe'], [/^The Eye finds you/, 'The Eye'], [/^Ask around for news/, 'Hear the news'],
+  [/^Play someone else/, 'Switch hero'], [/^Read the ending/, 'The ending'], [/^Make camp/, 'Camp'], [/^Ask (?:a yes\/no question|the Oracle)/, 'Yes or no?'],
   [/^Back to the council/, 'The council'], [/^Win someone over/, 'Persuade'], [/^A long, hard task/, 'Hard task'], [/^Back to the task/, 'The task'],
   [/^Try to slip past them/, 'Slip past'], [/^Back to the road/, 'The road'], [/^Set out for home/, 'Head home'], [/^Set out on the road/, 'Set out'],
   [/^Set out somewhere else/, 'Elsewhere'], [/^Travel onward/, 'Travel on'], [/^Save your life/, 'Save yourself'], [/^Tend the wound/, 'Tend wound'],
@@ -7332,7 +7358,7 @@ function _renderPlayBody(host, s, pp) {
        ${road}
        ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Continue">${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
-     ${playFortuneBanner()}${playMilestoneBanner()}${playChoiceCards(choices)}${teachCardHtml(false)}
+     ${playFortuneBanner()}${playMilestoneBanner()}${playNextHint(s, choices)}${playChoiceCards(choices)}${teachCardHtml(false)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;
   // Round 8: when the story moves (home → road → place), the scene cross-fades and its heading writes in
   const key = (s.step || '') + '|' + terrain + '|' + (jr.active ? 1 : 0);

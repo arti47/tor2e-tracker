@@ -2181,6 +2181,15 @@ function overlayCloser(ov, loose) {
     || (loose ? btns.find(b => b.classList.contains('close') && seen(b)) : null) || null;
 }
 
+/* The page does not pinch-zoom (owner's decision, 2026-12-09): an accidental pinch made the
+   screen drift and grow mid-game. Text size (Menu → Appearance) is the way to bigger text. iOS
+   Safari ignores user-scalable=no, so the pinch itself is stopped: Safari's gesture events here,
+   and `touch-action: pan-x pan-y` on html for every other browser (styles.css). The map's own
+   pinch is pointer events on its svg, which this does not touch. */
+function initNoZoom() {
+  const stop = e => e.preventDefault();
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, stop, { passive: false }));
+}
 function initA11y() {
   const activeTab = document.querySelector('.tab.active');
   if (activeTab) activeTab.setAttribute('aria-current', 'page');
@@ -2254,6 +2263,7 @@ function initA11y() {
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof Sync !== 'undefined') Sync.init();   // P3: boot cloud sync if configured; else a no-op (stays local)
   initA11y();                                      // P8: dialog/focus/keyboard accessibility
+  initNoZoom();                                    // the page does not pinch-zoom (Menu → Text size instead)
   if (typeof pruneEmptyHeroes === 'function') pruneEmptyHeroes(activeCharId);   // blank heroes nobody started
   bindInputs();
   bindTabs();
