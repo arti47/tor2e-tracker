@@ -3475,7 +3475,13 @@ body.night .campaign-box > summary span { color: var(--gold); }
 .fortune-banner .fb-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: 0 var(--sp-3); }
 .fortune-banner .fb-acts .btn { min-width: 0; white-space: normal; }
 .ms-row small { display: block; color: var(--text-muted); }
-.ms-row .ms-claim { flex: 0 0 auto; min-height: 44px; padding: 0 var(--sp-4); }
+/* A milestone (2026-12-10): words, then Claim / Not this one under them, like the Fortune banner. */
+.ms-item { border: 1px dashed var(--gold); border-radius: var(--r-md); background: var(--gold-paler); padding-bottom: var(--sp-2); }
+.ms-item .ms-row { border: 0; background: none; }
+.ms-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: 0 var(--sp-3); }
+.ms-acts .btn { min-width: 0; min-height: 44px; white-space: normal; }
+/* A dice pill inside a line of story stays inside its line (it overlapped the next line in an aside). */
+.play-feed p .roll-pill, .play-feed div .roll-pill { vertical-align: middle; line-height: 1.2; margin: 1px 0; }
 /* The roll moment sits over the scene picture and leaves the choices free to tap. */
 .roll-moment { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
   align-items: flex-start; padding-top: calc(var(--safe-top, 0px) + 72px); }

@@ -981,6 +981,15 @@ function claimMilestone(i) {
   render(); if (typeof renderPlay === 'function') renderPlay();
 }
 
+/** Let a milestone go: the player judged it did not matter. It can be earned again next time. */
+function dismissMilestone(i) {
+  const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
+  if (!due[i]) return;
+  due.splice(i, 1);
+  saveCharacter();
+  render(); if (typeof renderPlay === 'function') renderPlay();
+}
+
 async function rollPatronQuest() {
   const patron = char.patron;
   const pk = (typeof patronKey === 'function') ? patronKey(patron) : patron;

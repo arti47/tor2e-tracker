@@ -5390,13 +5390,34 @@ function playFortune(roll) {
   }
   saveCharacter(); renderPlay();
 }
+/** What earned each milestone, in the story's words (the list name stays under it). */
+const MILESTONE_WHY = {
+  'Accept a mission from a patron': 'You took up your errand',
+  'Complete a patron\'s mission': 'Your errand is done',
+  'Complete a meaningful journey': 'You reached the end of the road',
+  'Face a Noteworthy Encounter (journey)': 'You met something on the road',
+  'Face a Noteworthy Encounter during a journey': 'You met something on the road',
+  'Participate in a Council': 'You held a council',
+  'Overcome a tricky obstacle': 'You overcame a hard task',
+  'Survive a dangerous combat': 'You won the fight',
+  'Defeat a notable foe': 'You won the fight',
+  'Face a Revelation Episode': 'The Eye found you, and you faced it',
+  'Reach or reveal a significant location': 'You reached the place',
+  'Achieve a mission or quest': 'The mission is achieved',
+  'Survive a dangerous battle': 'You survived the battle'
+};
 function playMilestoneBanner() {
   const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
   if (!due.length || char.retired) return '';
+  // Each milestone says what earned it, and can be claimed or let go: it used to wait with
+  // only a Claim button, so "Accept a mission from a patron", earned the moment the errand was
+  // taken, sat over the story from the first screen until claimed (owner, 2026-12-10).
   return `<div class="ms-banner" role="note">${due.map((m, i) => {
     const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
-    return `<div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>A milestone:</strong> ${escapeHtml(m.name)} <small>${escapeHtml(award)} — experience to spend on your hero, if it mattered to them</small></span>` +
-      `<button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim the milestone: ${escapeHtml(m.name)}">Claim</button></div>`;
+    const why = MILESTONE_WHY[m.name] || 'You reached a milestone';
+    return `<div class="ms-item"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>${escapeHtml(why)}.</strong> <small>A milestone: ${escapeHtml(m.name)}. Claim ${escapeHtml(award)} if it mattered to your hero.</small></span></div>` +
+      `<div class="ms-acts"><button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim the milestone: ${escapeHtml(m.name)}">Claim it</button>` +
+      `<button type="button" class="btn btn-quiet ms-skip" data-bot="milestone-skip" onclick="dismissMilestone(${i})" aria-label="Let the milestone go: ${escapeHtml(m.name)}">Not this one</button></div></div>`;
   }).join('')}</div>`;
 }
 function _playFoesStanding() {
@@ -7272,14 +7293,28 @@ function teachDone(k) {
 
 /* ---------- WELCOME BACK (storybook stage 5) ----------
    A returning player goes straight into the scene; the first beat says where the story left off. */
+function _recapLine(t) {
+  t = String(t || '')
+    .replace(/\s*\([^()]*\broll\b[^()]*\)/gi, '')
+    .replace(/\s*\bRoll [A-Z][A-Za-z]*\.?/g, '')
+    .replace(/\s*[+−-]\d+ (?:Travel )?Fatigue\.?/gi, '')
+    .replace(/\s+/g, ' ').trim();
+  if (t.length > 160) t = t.slice(0, 157).replace(/\s+\S*$/, '') + '…';
+  return t;
+}
 function playWelcomeBack() {
   const s = sagaState();
   if (!char.culture || !s.started || s.ended || char.retired) return false;
   if (typeof tableActive === 'function' && tableActive()) return false;
   if (_playFeed.length) return false;
-  const lines = ((typeof journal !== 'undefined' && journal && journal.entries) || [])
-    .filter(e => e && e.text && (e.kind === 'prose' || e.source === 'play') && String(e.text).trim() !== String(s.premise || '').trim())
-    .slice(-2).map(e => escapeHtml(String(e.text).slice(0, 220)));
+  // "Last time" quotes the player's own words when there are any; otherwise the last story line,
+  // with the roll in brackets and the rule bits ("Roll Hunting. +2 Travel Fatigue.") taken out —
+  // the raw lines put a dice pill and rules text into the first thing a returning player reads.
+  const ents = ((typeof journal !== 'undefined' && journal && journal.entries) || [])
+    .filter(e => e && e.text && String(e.text).trim() !== String(s.premise || '').trim());
+  const own = ents.filter(e => e.kind === 'prose');
+  const pick = own.length ? own.slice(-1) : ents.filter(e => e.source === 'play').slice(-1);
+  const lines = pick.map(e => _recapLine(e.text)).filter(Boolean).map(t => escapeHtml(t));
   const sit = _playSituation();
   if (s.lastLine) lines.splice(0, lines.length, escapeHtml(s.lastLine));
   playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.`, 'aside');

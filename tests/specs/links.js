@@ -2545,6 +2545,41 @@ module.exports = {
     checks.push({ ok: nxk('names'), msg: `Play's cards say what they do: "Hear the news" and "Yes or no?", not two cards called Ask (${JSON.stringify(nx)})` });
     checks.push({ ok: nxk('first') && nxk('after') && nxk('loc') && nxk('locAfter') && nxk('noRoad'), msg: `Play says what to tap first: the news, then Set out; at a new place Look around, then Try something; and no hint on the road (${JSON.stringify(nx)})` });
 
+    // ---- A milestone can be let go; "Welcome back" reads as story (2026-12-10, the owner's phone) ----
+    const msw = await safe(`
+      const out = {}; const saved = JSON.stringify(char.saga || {}), mode = char.experienceMode, ap = char.advPts, sp = char.skillPts;
+      const jr = JSON.stringify(journal.entries);
+      try {
+        char.experienceMode = 'milestone'; char.milestonesDue = [];
+        const s = sagaState(); s.started = true; s.step = 'haven'; s.lastLine = '';
+        offerMilestone('Accept a mission from a patron', null);
+        openNavGroup('play'); renderPlay();
+        const b = document.querySelector('#play-body .ms-banner');
+        out.why = !!b && /You took up your errand/.test(b.textContent);
+        const skip = b && [...b.querySelectorAll('button')].find(x => /Not this one/.test(x.textContent));
+        out.skipBtn = !!skip;
+        if (skip) skip.click();
+        out.gone = !(char.milestonesDue || []).length && !document.querySelector('#play-body .ms-banner') && char.advPts === ap && char.skillPts === sp;
+        // Welcome back: the last story line without its roll or its rule bits.
+        _playFeed.length = 0;
+        pushBlock('auto', 'note', 'You make good time: 4 stretches in 4 days. (Travel roll 15 vs 15 — success.)', 'play');
+        pushBlock('auto', 'note', 'Ill Choices — Lost quarry — follow its tracks. Roll Hunting. +2 Travel Fatigue.', 'play');
+        playWelcomeBack();
+        const w = (_playFeed[_playFeed.length - 1] || {}).text || '';
+        out.clean = /Lost quarry/.test(w) && !/roll \\d+ vs|Roll Hunting|Fatigue/.test(w);
+        // The player's own words come first.
+        _playFeed.length = 0; pushBlock('prose', 'note', 'I lost the trail in the rain.', 'manual');
+        pushBlock('auto', 'note', 'You make camp for the night.', 'play');
+        playWelcomeBack();
+        out.own = /I lost the trail in the rain/.test((_playFeed[_playFeed.length - 1] || {}).text || '');
+      } catch (e) { out.err = String(e && e.message || e); }
+      char.saga = JSON.parse(saved); char.experienceMode = mode; char.milestonesDue = []; journal.entries = JSON.parse(jr); _playFeed.length = 0;
+      saveCharacter(); renderPlay();
+      return out;`);
+    const mwk = k => !msw.err && msw[k] === true;
+    checks.push({ ok: mwk('why') && mwk('skipBtn') && mwk('gone'), msg: `A milestone says what earned it ("You took up your errand") and can be let go with "Not this one", giving nothing (${JSON.stringify(msw)})` });
+    checks.push({ ok: mwk('clean') && mwk('own'), msg: `"Welcome back" quotes your own words first, else the last story line without its roll or rule bits (${JSON.stringify(msw)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
