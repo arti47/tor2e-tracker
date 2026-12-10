@@ -11,7 +11,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 - Merge to `main` when work is done, and keep this file up to date.
 - The play bots come from `arti47/play-bots`, **pinned to the release tag `#v1.3.1`** (engine changes go there, never here); only `bots/adapters/tor2e/` lives in this repo. `play-bots latest` in the pre-hooks is a no-op on a tag pin. `npm run bots:update` runs `init --update && npm install`, which moves the pin to the newest release. The **UX bots** (`npm run bots:ux` quick / `npm run bots:ux:all`) use the adapter's `ux` block (`bots/adapters/tor2e/ux.js`).
 
-## ⭐ STATUS DASHBOARD — read this first (updated 2026-12-10, milestones let go, Welcome back, harness 790/790)
+## ⭐ STATUS DASHBOARD — read this first (updated 2026-12-10, first-player sweep, harness 801/801)
 
 > **This section is the single source of truth for "where are we and what's next."**
 > Everything below it is reference detail and per-phase history. Keep this dashboard
@@ -20,7 +20,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 ### Current state
 - **All roadmap phases COMPLETE (incl. the full loremaster port):** P0 adversaries · P1 test harness (`npm test`, **786/786 green**, 15 specs) · P2 module split (`src/01…08` + `styles.css`) · P3 cloud-owned heroes · P4 live campaigns/party · P5 shared GM-driven encounter · P6 Loremaster screen (role-gated GM tab, peek, broadcast) · P7 security rules (**deployed + live-verified 2026-07-02**) · P8 accessibility. Plus the full UX batch (U3, U4, U5/6/7/8, U9–U15 — all shipped; "group rolls" deliberately skipped).
 - **Cloud is LIVE**: real Firebase config committed (`FIREBASE_ENABLED=true`); rules deployed; broadcast / in-campaign push / peek all verified against the real project 2026-07-02.
-- **SW cache `tor2e-v211`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
+- **SW cache `tor2e-v212`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
 - **Dice-tab QoL (2026-07-02):** quick-roll grid moved to sit directly above the 🎲 Roll button (result renders right below → tap-to-result with no hunting) + the result `scrollIntoView`s on every roll (`behavior:'auto'` on purpose — `'smooth'` never completes in some headless/older-Safari engines); roll history gets a per-row **×** delete (`deleteRollAt`, index via `history.indexOf`) and a **🗑 Clear** button (`clearRollHistory`, confirmed). +2 ux-spec checks.
 - **Dice/Oracle QoL 2 (2026-07-02, SW v101, harness 104/104):** the roll-result summary now **leads with the skill/prof name** (quick rolls pass it as `rollDice(skillLabel)`; e.g. "Valour · vs TN 15 — SUCCESS"); **Oracle History** gets per-row **×** (`deleteOracleRollAt` — direct index, newest-first) + **🗑 Clear** (`clearOracleHistory`, confirmed; device-global history). +2 ux-spec checks. *(Preview-verification note: the local `http.server` + SW combo can poison the HTTP cache so even a new SW precaches stale JS — when the preview serves old code, switch the preview port = fresh origin.)*
 
@@ -844,6 +844,28 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
   - **The banner says what earned it and can be let go.** `MILESTONE_WHY` gives each milestone a story line (*"You took up your errand."*, *"You won the fight."*), the list name and award sit under it, and **Claim it / Not this one** sit side by side (`dismissMilestone(i)` in `01-core.js`, no points; the same milestone can be offered again next time).
   - **"Welcome back" was rules text with a dice pill in it** (*"Last time: You make good time… (Travel 15/15) Ill Choices — Lost quarry — follow its tracks. Roll Hunting. +2 Travel Fatigue."*, the pill overlapping the next line). It now quotes the player's own last words, else the last story line through `_recapLine` (no roll in brackets, no *Roll X.*, no *Fatigue*), one line only. A dice pill inside any story line stays inside its line (CSS).
 
+- **FIRST-PLAYER SWEEP (2026-12-10, SW v212, harness 801/801):** the owner asked *"Why are there still so much errors"*, then for the sweep prompt (`docs/first-player-sweep.prompt.md`, with a portable version `docs/first-user-sweep.portable.prompt.md`), then said *run it*. It was played as a newcomer at 390px, tapping by visible label, from the first launch to a Fellowship Phase, then at other sizes and themes and into Moria. Report: **`docs/sweep-2026-12-10.md`** (46 findings) with contact sheets **`docs/sweep-2026-12-10.jpg`** (before) and **`docs/sweep-2026-12-10-after.jpg`**. 41 were fixed and 5 Low ones were left, with reasons. Each fix is pinned by one of 11 new links checks (201 → 212); all 26 revert probes went red. Two checks stayed green on their first probe and were tightened: one read hidden old beats (`textContent` → `innerText`), and one counted a function rather than the drawn cards.
+  - 🐞 **The battle board stalled** after a ✦ was spent on Heavy Blow or Fend Off. It sat on *"The foes strike"* until you found *"The fight goes on"*. Spending the last ✦ now lets the foes strike (`boardSpecial`). While ✦ wait, the board reads *"Your blow lands"*. Your own blow stays under your portrait (`_bbRemember`). The stance is explained in a line from one `STANCE_SHORT` (board, Fight tool, table).
+  - **Councils and long tasks show each roll on their board** (`_sbLast`). Play no longer jumps down to the log while a board is up. A blank topic reads *"Winning someone over"* (`_namedOr`), never *"(no topic set)"*. Once decided they say *"Done — …"* with no Cancel. Lines told on a board are not replayed as beats afterwards (`_placeFight` marks them read).
+  - **Story:**
+    - Claiming a milestone is an aside, so it no longer hides what you were just told (the rumour words vanished). Its journal line is not quoted by *Welcome back*.
+    - Waiting beats show a *"Read on · N more"* pill, and the next-step hint hides with the cards.
+    - The modal text box grows, so a long reason to set out is readable.
+  - **Setting out:** the four towns nearest home are offered as chips (`nearbyPlaces`), and a place on the map is offered first by its distance (*"By the map — N stretches"*, `mapStretches`). Arriving says how the road's Travel Fatigue became what you carry. No *"1 camp"* that was never made. The road home's two *"The way we came"* options say how they differ.
+  - **Fellowship Phase:**
+    - The board shows 4 steps, matching the wizard.
+    - Plain words replace *"+HEART"*, *"WITS bonus"* and *"XOR"*.
+    - With no Shadow it asks nothing about shedding it and no longer reports *"−1 Shadow (0 → 0)"*. It says the Fatigue will lift.
+    - In solo play *"group undertaking"* is gone, and a narrative undertaking says what to do (`UNDERTAKING_TELL`).
+  - **Elsewhere:**
+    - Hero cards say what each hero is *Good at* (their three best skills).
+    - The hero's *Gear* page is now *Arms*, so *Gear* appears once, and the *You* page shows Fatigue.
+    - The Journal opens on the current scene even when drawn while hidden, and its scene heading no longer squeezes.
+    - The Oracle's odds use the book's names (*Middling*, *Unthinkable*).
+    - High contrast's active page tab is readable, and the desktop header reaches the right edge.
+    - Moria: the hint matches *Gather your Band*, *"the Band tab"* is gone, the Band chip leaves room for the name, and **turning Moria on mid-saga gives Balin's own mission** instead of carrying a Ranger errand into it.
+  - **One rule question** added to `docs/notebooklm-questions.md` (#22): does Strider's *Inspired while journeying* apply on a Moria journey when both modes are on?
+
 ### The dev workflow (every change)
 1. Edit **`src/*.js`** (JS) or **`character-tracker.html`** (markup) or `styles.css`.
 2. If the HTML changed: `cp character-tracker.html index.html`.
@@ -1033,8 +1055,8 @@ npm install && npm test                     # harness must be green (npm install
 
 As of last verification:
 - **Layout (since P2, 2026-06-29)**: thin `character-tracker.html` shell (mirrored to `index.html`) loading `styles.css` + `src/vendor-qrcode.js` + `src/01-core.js`…`src/08-gm.js` in order — **classic scripts, no build step, still works over `file://`**. `firebase-config.js` (real keys, `FIREBASE_ENABLED=true`) + Firebase compat CDN scripts power the optional-but-live cloud layer (`src/07-sync.js`); the app degrades gracefully to fully-local when offline.
-- **`sw.js` `CACHE_VERSION`**: `tor2e-v211` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
-- **Test harness**: `npm test` → 15 specs / **790 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 50, polish 32, art 30, atmos 22, folio 27, links 201, story 27). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
+- **`sw.js` `CACHE_VERSION`**: `tor2e-v212` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
+- **Test harness**: `npm test` → 15 specs / **801 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 50, polish 32, art 30, atmos 22, folio 27, links 212, story 27). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
 - **Cloud (P3–P7)**: heroes mirror to `characters/{id}` (owner-only, rules-enforced); campaigns at `campaigns/{cid}` (join codes, live vitals party, presence, shared encounter, loremaster broadcast). `database.rules.json` **deployed + live-verified 2026-07-02**.
 - **Solo modes**: Strider + Moria complete (see their sections below).
 - **localStorage keys**: a **multi-character roster** (added 2026-05-31):

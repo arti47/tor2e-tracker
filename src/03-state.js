@@ -1798,7 +1798,7 @@ function renderChronicleTimeline() {
     if (collapsed) { pages.push({ id: sc.id, title: sc.title, html: html.slice(pageStart) }); html = html.slice(0, pageStart); return; }
     // Interleaved play-log: blocks in written order — a dimmed roll result, then its description.
     if (shown.length === 0 && sceneCombats.length === 0) {
-      html += `<div style="padding:6px 10px;font-size:var(--fs-xs);color:var(--text-faint)">${q ? '(no matching lines)' : 'Empty scene — write the first line below, or make a roll on the Oracle/Dice tabs.'}</div>`;
+      html += `<div style="padding:6px 10px;font-size:var(--fs-xs);color:var(--text-faint)">${q ? '(no matching lines)' : 'Nothing written here yet — tap the feather to write the first line, or play on in the Story.'}</div>`;
     }
     // Round 7: the first line of prose in each scene opens with an illuminated letter
     const firstProseId = (shown.find(x => x.kind === 'prose') || {}).id;
