@@ -107,7 +107,7 @@ function dialogPolicy(ctx, bot) {
     if (/end your saga|delete|retire|abandon/i.test(m.title + " " + m.body)) { const no = m.btns.find((b) => b.cancel); if (no) return no.label; }
     // Otherwise pick at random among the offered routes (a choice dialog), or the yes —
     // never one that leaves ▶ Play for another tab (these bots play through Play only).
-    const leaves = (b) => /Plan it in full|\btab\b|Take me there|Open the|Go to/i.test(b.label);
+    const leaves = (b) => /Plan it in full|\btab\b|\bBand page\b|Take me there|Open the|Go to/i.test(b.label);
     const nonCancel = m.btns.filter((b) => !b.cancel && !leaves(b));
     if (!nonCancel.length) { const stay = m.btns.find((b) => !leaves(b)); return stay ? stay.label : null; }
     return nonCancel.length > 1 ? ctx.rng.pick(nonCancel).label : nonCancel[0].label;
