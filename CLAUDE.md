@@ -864,6 +864,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
     - The Oracle's odds use the book's names (*Middling*, *Unthinkable*).
     - High contrast's active page tab is readable, and the desktop header reaches the right edge.
     - Moria: the hint matches *Gather your Band*, *"the Band tab"* is gone, the Band chip leaves room for the name, and **turning Moria on mid-saga gives Balin's own mission** instead of carrying a Ranger errand into it.
+  - **Bots:** play bots 3/3 clean. The Moria bot pressed *"Take me to the Band page"* (the button had been renamed from *"Band tab"*), so its don't-leave-Play filter now also matches *Band page*. UX bots (`npm run bots:ux`): **ease 96, 0 fails**. The UX tasks type into `#styled-modal-input`, which is now a growing textarea. The battle task answers the Hope questions playtest 7 added. Three budgets were raised for steps the owner added: journey 10 → 12 (two road questions), Moria 18 → 20, battle 24 → 28 (two Hope questions).
   - **One rule question** added to `docs/notebooklm-questions.md` (#22): does Strider's *Inspired while journeying* apply on a Moria journey when both modes are on?
 
 ### The dev workflow (every change)

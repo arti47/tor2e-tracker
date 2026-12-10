@@ -38,7 +38,7 @@ async function begin(u) {
 async function setOut(u, where = "Bree") {
   await walk(u, [
     { see: "Set out on the road", do: () => u.tap("Set out on the road") },
-    { see: "Continue", do: async () => { await u.type("#styled-modal-overlay input", where); await u.tap("Continue"); } },
+    { see: "Continue", do: async () => { await u.type("#styled-modal-input", where); await u.tap("Continue"); } },
     { see: "Close by", do: () => u.tap("Close by") },
     { see: "Dangerous lands — the full journey", do: () => u.tap("Dangerous lands — the full journey", { why: "Only dangerous lands need the full journey rules" }) },
     { see: "Part of the way", do: () => u.tap("No road", { why: "The app asks once whether a road runs along the way" }) },
@@ -129,7 +129,8 @@ module.exports = {
         await u.tap("Set out on the road", { why: "After the roll, the story's choices are still there" });
         await u.expect("Where are you going?", "Carrying on leads into the journey");
       } },
-    { id: "journey", goal: "Set out on a journey and travel the first stretch", budget: { taps: 10, seconds: 50 },
+    // Two questions joined setting out by the owner's rulings (the kind of road, 2026-12-08; is there a road, 2026-12-09).
+    { id: "journey", goal: "Set out on a journey and travel the first stretch", budget: { taps: 12, seconds: 50 },
       async run(u) {
         await begin(u);
         await setOut(u);
@@ -167,7 +168,7 @@ module.exports = {
         await walk(u, [
           { see: "Ask the Oracle", do: () => choice(u, "Ask the Oracle") },
           { see: "More choices", do: () => choice(u, "Ask the Oracle") },
-          { see: "Continue", do: async () => { await u.type("#styled-modal-overlay input", "Is the road safe?"); await u.tap("Continue"); } },
+          { see: "Continue", do: async () => { await u.type("#styled-modal-input", "Is the road safe?"); await u.tap("Continue"); } },
           { see: "Middling", do: () => u.tap("Middling", { result: true, why: "How likely is it? Middling when unsure" }) },
         ], async () => (await u.eval(() => /The answer is/.test(document.body.innerText))));
         await u.expect("The answer is", "The answer shows in the story");
@@ -262,11 +263,11 @@ module.exports = {
         if (await u.sees("Got it")) await u.tap("Got it");
         await u.expect("Set out on the road", "The phase is over and the story goes on");
       } },
-    { id: "moria", goal: "Start the Moria campaign: gather your Band, plan the mission and travel the first stretch", budget: { taps: 18, seconds: 110 },
+    { id: "moria", goal: "Start the Moria campaign: gather your Band, plan the mission and travel the first stretch", budget: { taps: 20, seconds: 110 },
       async run(u) {
         await moria(u);
         if (!(await u.sees("Continue"))) await choice(u, "Set out on the road");
-        await u.type("#styled-modal-overlay input", "the Dwarrowdelf");
+        await u.type("#styled-modal-input", "the Dwarrowdelf");
         await u.tap("Continue");
         await u.tap("Close by");
         await u.tap("The Deeps or the Mines", { why: "Moria asks where you go; the Deeps cost a die" });
@@ -274,7 +275,7 @@ module.exports = {
         await keepHope(u);
         await u.expect("stretches", "The road shows how far the Band has come");
       } },
-    { id: "battle", goal: "In Moria, fight a Battle with your Band: set it up and make the first Clash roll", budget: { taps: 24, seconds: 130 },
+    { id: "battle", goal: "In Moria, fight a Battle with your Band: set it up and make the first Clash roll", budget: { taps: 28, seconds: 130 },   // +2: the Leader Focus and the Clash roll each ask about Hope (playtest 7, L10)
       async run(u) {
         await moria(u);
         if (await u.sees("Cancel")) await u.tap("Cancel");
@@ -287,9 +288,11 @@ module.exports = {
         if (await u.sees("Got it")) await u.tap("Got it");
         await u.tap("Command");
         await u.tap("Resolve Leader Focus", { result: true });
+        await keepHope(u);   // the focus roll asks about Hope first (playtest 7, L10)
         if (await u.sees("Got it")) await u.tap("Got it");
         await u.tap("Balanced");
         await u.tap("Clash Roll", { result: true });
+        await keepHope(u);
         if (await u.sees("Got it")) await u.tap("Got it");
         await u.expect("#b-log, .battle-log, Battle Log", "The Clash's result is in the log");
       } },
