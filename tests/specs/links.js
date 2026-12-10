@@ -2770,10 +2770,10 @@ module.exports = {
         const dot = document.querySelector('#hero-sheet .hp-dot.on');
         out.hc = dot ? +ratio(cs(dot).color, cs(dot).backgroundColor).toFixed(2) : null;
         if (was === null) localStorage.removeItem('tor2e-theme'); else localStorage.setItem('tor2e-theme', was); applyTheme(); openNavGroup('play');
-        out.good = [...document.querySelectorAll('.fr-good')].length + (typeof _pregenGoodAt === 'function' ? _pregenGoodAt(PREGENS[0]).length * 100 : 0);
+        const fr = document.createElement('div'); fr.innerHTML = firstRunHtml(); out.good = [...fr.querySelectorAll('.fr-good')].filter(e => /^Good at \w/.test(e.textContent)).length;
       } catch (e) { out.err = String(e && e.message || e); }
       return out;`);
-    checks.push({ ok: !swV.err && swV.hc >= 4.5 && swV.good >= 300, msg: `High contrast: the open hero page tab is readable (≥4.5:1); each ready-made hero says what it is good at (${JSON.stringify(swV)})` });
+    checks.push({ ok: !swV.err && swV.hc >= 4.5 && swV.good >= 5, msg: `High contrast: the open hero page tab is readable (≥4.5:1); each ready-made hero says what it is good at (${JSON.stringify(swV)})` });
 
     await page.setViewportSize({ width: 1180, height: 820 });
     await page.waitForTimeout(300);
