@@ -20,3 +20,4 @@ Paste each answer back with its page number.
 14. Nameless Thing Table 8 (Fell Abilities): what happens if the same Fell Ability is rolled twice?
 15–20. Ask one at a time, or better, photograph the bestiary entry: the full stat line of the **Orc Soldier**, **Orc Guard**, **Goblin Archer**, **Wild Wolf**, **Barrow-wight** and **Marsh-dweller** (Attribute Level, Endurance, Might, Hate or Resolve, Parry, Armour, each attack with its rating, Damage and Injury, and Fell Abilities).
 21. **Starter Set weapons:** the Starter Set booklet is not in the notebook. Photograph the weapons section of each of the eight Starter Set hero sheets.
+22. In the Moria solo campaign, does Strider Mode's "Inspired on all Skill rolls while journeying" also apply to a Moria journey, or does Moria replace Strider Mode's journey rules? *(from the 2026-12-10 sweep)*

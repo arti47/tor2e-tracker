@@ -2639,9 +2639,9 @@ module.exports = {
         const s = sagaState(); s.started = true; s.step = 'haven'; s.scene = null; char.experienceMode = 'milestone';
         _playFeed.length = 0; window._beatSeen = 0;
         playSay('The Oracle gives three words: <strong>Strengthen · Wondrous · Peace</strong>.');
-        offerMilestone('Accept a mission from a patron', null); renderPlay();
+        offerMilestone('Accept a mission from a patron', null); renderPlay();   // the rumour is read now
         claimMilestone(0);
-        out.shown = (document.querySelector('#play-body .play-feed') || {}).textContent || '';
+        out.shown = (document.querySelector('#play-body .play-feed') || {}).innerText || '';   // what is on screen, not hidden old beats
         const keepFeed = _playFeed.slice(); _playFeed.length = 0; playWelcomeBack(); out.recap = (_playFeed.find(f => /Welcome back/.test(f.text)) || {}).text || 'none'; _playFeed.length = 0; keepFeed.forEach(f => _playFeed.push(f));
         // a waiting beat: "Read on", and the next-step hint hides with the cards
         playSay('One.'); playSay('Two.'); window._beatSeen = _playFeedN - 2; renderPlay();
