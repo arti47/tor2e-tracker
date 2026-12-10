@@ -782,7 +782,7 @@ function tableToggleRole(role) {
    hero, table/combat/skip/{uid}). When every hero has acted, the foes attack: each attack is a
    call of kind 'foe-attack' that the target's own phone runs through foeAttackHero(), so
    Parry, stance, armour, Piercing Blows and Wounds all come from the hero's own sheet. */
-const TC_STANCES = [['forward', 'Forward', 'hit harder, get hit more'], ['open', 'Open', 'balanced'], ['defensive', 'Defensive', 'harder to hit you'], ['rearward', 'Rearward', 'bows only, from behind']];
+const TC_STANCES = [['forward', 'Forward'], ['open', 'Open'], ['defensive', 'Defensive'], ['rearward', 'Rearward']].map(([k, l]) => [k, l, STANCE_SHORT[k]]);
 function _tcRound() { return parseInt(enc().round) || 1; }
 function _tcStanceOf(m) { return ((m.vitals || {}).stance) || ''; }
 /** Each fight has its own id (table/combat/fight), and a turn is stamped "fight:round", so a new

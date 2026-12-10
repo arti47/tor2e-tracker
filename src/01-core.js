@@ -166,6 +166,12 @@ function showModal(opts) {
       inputEl.style.display = 'block';
       inputEl.placeholder = opts.inputPlaceholder || '';
       inputEl.value = opts.inputValue || '';
+      // A text box that grows with what is in it: the reason to set out was a one-line box scrolled to
+      // its last words, so you could not read the sentence you were given (sweep 2026-12-10).
+      const grow = () => { inputEl.style.height = 'auto'; inputEl.style.height = Math.min(inputEl.scrollHeight + 2, 200) + 'px'; };
+      inputEl.oninput = grow; requestAnimationFrame(grow);
+      // Enter still answers the question, as it did when this was a one-line box.
+      inputEl.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); const first = btnsEl.querySelector('button'); if (first) first.click(); } };
     } else {
       inputEl.style.display = 'none';
       inputEl.value = '';
@@ -462,6 +468,18 @@ async function toggleMoriaMode() {
     char.safeHaven = 'Moria — First Hall';
     char.huntRegion = 'dark';  // Moria is a Dark Land; huntBase() gives it Moria's own base, 14 (Moria p.201)
     if (!char.eyeAwareness) char.eyeAwareness = 0;
+    // A saga already under way had an errand from outside Moria (a Ranger quest), and the standard
+    // plan then made that Balin's mission. In Moria the reason to go is Balin's mission: give one,
+    // and keep the old errand to put back if Moria is switched off again (sweep 2026-12-10).
+    const sg = char.saga;
+    if (sg && sg.started && !sg.ended && !(char.mission && char.mission.objective) && typeof _moriaMissionSeed === 'function') {
+      const m = _moriaMissionSeed();
+      if (m) {
+        char._moriaPrev.premise = sg.premise || '';
+        sg.premise = m; _setMoriaObjective(m);
+        if (typeof playSay === 'function') playSay(`${balinWord('Balin gives you a mission', 'You set yourself a mission')}: <em>${escapeHtml(m)}</em>`);
+      }
+    }
   } else {
     // Revert the Hope bonus.
     const bonus = parseInt(char.moriaHopeBonus) || 0;
@@ -478,6 +496,7 @@ async function toggleMoriaMode() {
       if (char.safeHaven === 'Moria — First Hall') char.safeHaven = prev.safeHaven || '';
       if (char.huntRegion === 'dark') char.huntRegion = prev.huntRegion || 'wild';
       if (prev.fr !== undefined) char.fellowshipRating = prev.fr;
+      if (prev.premise !== undefined && char.saga && char.mission && char.saga.premise === char.mission.objective) char.saga.premise = prev.premise;
       char._moriaPrev = null;
     } else if (char.huntRegion === 'dark') {
       char.huntRegion = 'wild';
@@ -977,7 +996,12 @@ function claimMilestone(i) {
   if (typeof logTimeline === 'function') logTimeline('xp', `Milestone: ${m.name} (+${m.sp || 0} SP, +${m.ap || 0} AP)`);
   saveCharacter();
   const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
-  if (typeof playNote === 'function') playNote(`<strong>Milestone: ${escapeHtml(m.name)}.</strong> ${award}.`);
+  // Told beside the beat it belongs to, not as a new beat: a new one hid what you had just been
+  // told (the three rumour words vanished the moment you claimed; sweep 2026-12-10).
+  if (typeof playSay === 'function' && char.saga && char.saga.started) {
+    playSay(`Milestone claimed: ${escapeHtml(m.name)} — ${award}.`, 'aside');
+    try { if (typeof pushBlock === 'function') pushBlock('auto', 'note', `Milestone: ${m.name}. ${award}.`, 'milestone'); } catch (e) {}
+  }
   render(); if (typeof renderPlay === 'function') renderPlay();
 }
 
@@ -1397,7 +1421,7 @@ function refreshFpEntry() {
     btn.style.display = 'none';
     note.style.display = '';
     note.innerHTML = 'Moria expeditions use their own recovery (Hurried / Brief / Extended — no Yule). '
-      + '<a href="#" onclick="document.querySelector(\'.tab[data-tab=band]\').click();return false" style="color:var(--gold)">Open it on the Band tab →</a>';
+      + '<a href="#" onclick="document.querySelector(\'.tab[data-tab=band]\').click();return false" style="color:var(--gold)">Open it on the Band (Menu → Tools) →</a>';
   } else {
     btn.style.display = '';
     note.style.display = 'none';

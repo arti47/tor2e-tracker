@@ -124,6 +124,28 @@ function mapFindPlace(q) {
   return hits.sort((a, b) => (_fold(a[0]).startsWith(f) ? 0 : 1) - (_fold(b[0]).startsWith(f) ? 0 : 1));
 }
 
+/** A printed place by name, exactly or by its start ("Bree" finds Bree, not Breeland). */
+function mapPlaceByName(q) {
+  if (typeof MAP_DATA === 'undefined' || !MAP_DATA.places) return null;
+  const f = _fold(String(q || '').replace(/\s*\(.*?\)\s*/g, ' ')).replace(/^the /, '');
+  if (!f) return null;
+  return MAP_DATA.places.find(p => _fold(p[0]).replace(/\s*\(.*?\)\s*/g, ' ').trim() === f)
+      || MAP_DATA.places.find(p => _fold(p[0]).startsWith(f)) || null;
+}
+/** How many stretches the map puts between two named places (null when either is not on it). */
+function mapStretches(fromName, toName) {
+  const a = mapPlaceByName(fromName), b = mapPlaceByName(toName);
+  if (!a || !b || a === b) return null;
+  try { const r = HexMap.route([[a[1], a[2]], [b[1], b[2]]]); return r && r.hexes > 0 ? r.hexes : null; } catch (e) { return null; }
+}
+/** The printed towns nearest a named place — somewhere a newcomer could set out for. */
+function nearbyPlaces(fromName, n) {
+  const a = mapPlaceByName(fromName); if (!a || a.length < 5) return [];
+  return MAP_DATA.places.filter(p => p.length > 4 && p !== a)
+    .map(p => [p, Math.hypot(p[3] - a[3], p[4] - a[4])]).sort((x, y) => x[1] - y[1])
+    .slice(0, n || 4).map(([p]) => p[0].replace(/\s*\(.*\)\s*$/, ''));
+}
+
 /* ---------- the picker ---------- */
 const MapPick = { from: null, to: null, via: null, fromName: '', toName: '', viaName: '', setting: 'from', result: null, vb: null, mode: 'pick' };
 

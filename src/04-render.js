@@ -308,6 +308,11 @@ async function checkAutoTriggers() {
   }
 }
 
+/** One short line per stance — the Fight tool, the battle board and the table all say the same. */
+/** A council's topic or a task's name, or a plain fallback when none was typed. Older saves held the
+    placeholder "(no topic set)" / "(no task set)", which leaked into the story (sweep 2026-12-10). */
+function _namedOr(t, fb) { t = String(t || '').trim(); return !t || /^\(no (topic|task) set\)$/.test(t) ? fb : t; }
+const STANCE_SHORT = { forward: 'hit harder, get hit more', open: 'balanced', defensive: 'harder to hit you', rearward: 'bows only, out of reach', skirmish: 'shoot and slip away' };
 const STANCE_INFO = {
   forward: '<strong>Forward</strong> — Attacks against you gain +1d (more likely to hit). Combat Task: <em>Intimidate Foe</em> (AWE) — on success, Might 1 enemies become Weary all round; great success: Might 2.',
   open: '<strong>Open</strong> — Normal combat, no advantage or disadvantage. Combat Task: <em>Rally Comrades</em> (ENHEARTEN) — on success, heroes in Forward gain +1d next round.',
@@ -404,7 +409,7 @@ async function awardSessionXP() {
   render();
   if (typeof journalAuto === 'function') journalAuto('advancement', 'milestone', 'End of session — earned +3 Skill Points and +3 Adventure Points.');
   if (typeof logTimeline === 'function') logTimeline('xp', 'End of session: +3 Skill Points, +3 Adventure Points.');
-  alert(`✅ Awarded +3 SP + 3 AP.\n\nSpend during Fellowship Phase (cap: 1 rank/skill, 1 rank/prof, Valour XOR Wisdom).`);
+  alert(`✅ Awarded +3 SP + 3 AP.\n\nSpend them in a Fellowship Phase: one rank per skill or weapon skill, and Valour or Wisdom, not both.`);
 }
 
 function _freshFPState() {
@@ -575,10 +580,17 @@ function fpRenderStep2() {
     <strong>Hope Recovery:</strong> ${isYule
       ? 'Full Hope restoration (Yule)'
       : (hr.halved
-          ? `+½ HEART (${Math.ceil(heart / 2)} of ${heart}) — <em>Kings of Men weakness: Rangers recover only half Heart in an ordinary Fellowship Phase</em>`
-          : `+HEART (${heart}) — capped at Max Hope`)}<br>
+          ? `half your Heart (${Math.ceil(heart / 2)} of ${heart}) — <em>Kings of Men weakness: Rangers recover only half Heart in an ordinary Fellowship Phase</em>`
+          : `as much as your Heart (${heart}), up to your maximum`)}<br>
     ${fpState.recoveryApplied ? 'Already applied this phase.' : `Current: ${curHope} / ${maxHope} → will become <strong>${Math.min(maxHope, curHope + hopeAmt)}</strong> (+${hopeAmt})`}
+    ${(parseInt(char.fatigue) || 0) > 0 ? `<br><strong>Fatigue:</strong> all ${parseInt(char.fatigue)} lifts when the phase ends.` : ''}
   `;
+  // No Shadow, no question about shedding it (sweep 2026-12-10: it asked, and then reported −1 of 0).
+  const noShadow = (parseInt(char.shadow) || 0) === 0;
+  const sb = document.getElementById('fp-shadow-block'), ns = document.getElementById('fp-no-shadow');
+  if (sb) sb.style.display = noShadow ? 'none' : '';
+  if (ns) ns.style.display = noShadow ? '' : 'none';
+  if (noShadow) { const z = document.querySelector('input[name="fp-shadow-rm"][value="0"]'); if (z) z.checked = true; }
 
   const yuleDiv = document.getElementById('fp-yule-extras');
   if (isYule) {
@@ -659,11 +671,12 @@ function fpApplyRecovery() {
     char.shadow = Math.min(cap, char.shadow + taintGain);
   }
 
-  let summary = `+${hopeAmt} Hope (${curHope} → ${char.hopeCur})${hr.halved ? ' — halved by the Kings of Men weakness' : ''}`;
-  if (shadowRm > 0) summary += ` · −${shadowRm} Shadow`;
+  const hopeGot = char.hopeCur - curHope, shed = Math.min(shadowRm, shadowBefore);
+  let summary = hopeGot > 0 ? `+${hopeGot} Hope (${curHope} → ${char.hopeCur})${hr.halved ? ' — halved by the Kings of Men weakness' : ''}` : `Hope already full (${char.hopeCur})`;
+  if (shed > 0) summary += ` · −${shed} Shadow`;
   if (shadowRm < shadowAsked) summary += ` (${lim.note})`;
   if (taintGain > 0) summary += ` · +${taintGain} Shadow (Cursed Taint: ${taintedItems.map(i=>i.name).join(', ')})`;
-  summary += ` (Shadow: ${shadowBefore} → ${char.shadow})`;
+  if (char.shadow !== shadowBefore) summary += ` (Shadow: ${shadowBefore} → ${char.shadow})`;
 
   if (isYule) {
     char.age = (parseInt(char.age) || 0) + 1;
@@ -705,12 +718,19 @@ function fpSpendFromWizard(mode) {
   if (typeof openSpendXP === 'function') openSpendXP(mode);
 }
 
+/** What an undertaking with no number to change asks of you, in a few words. */
+const UNDERTAKING_TELL = {
+  'Gather Rumours': 'ask the Oracle what you hear (Yes or no?, or three words), and write it down',
+  'Meet Patron': 'roll a Patron Quest in the Oracle (Menu → Tools) for what your patron wants',
+  'Study Magical Items': 'you learn what your marvellous things can do',
+  'Recount a Story': 'replace one Distinctive Feature with a new one'
+};
 function fpRenderStep4() {
   const isYule = fpState.phaseType === 'yule';
   const calling = char.calling || '';
   document.getElementById('fp-undertaking-limits').innerHTML = isYule
     ? 'Yule phase: pick <strong>1 individual undertaking</strong> + <strong>1 free undertaking</strong> (only if your Calling unlocks it). Yule-only undertakings (Heal Scars / Raise an Heir / Recount a Story) can stack with another pick.'
-    : 'Ordinary phase: pick <strong>1 group undertaking</strong> + <strong>1 free undertaking</strong> (only if your Calling unlocks it).';
+    : `Ordinary phase: pick <strong>1 ${isSolo() ? '' : 'group '}undertaking</strong>, plus <strong>1 free one</strong> if your Calling makes it free.`;
 
   const list = document.getElementById('fp-undertaking-list');
   list.innerHTML = '';
@@ -933,7 +953,8 @@ async function fpComplete() {
         break;
       default:
         // Narrative-only undertakings — just record in log
-        log.push(`📝 ${u.name}: narrative (no mechanical effect)`);
+        // Say what to do with it, not "narrative (no mechanical effect)" (sweep 2026-12-10).
+        log.push(`📝 ${u.name}: ${UNDERTAKING_TELL[u.name] || 'play it out in your story'}`);
     }
   }
 
@@ -945,7 +966,7 @@ async function fpComplete() {
   }
   saveCharacter();
   render();
-  if (typeof journalAuto === 'function') journalAuto('advancement', 'milestone', `${fpState.phaseType === 'yule' ? 'Yule ' : ''}Fellowship Phase completed (#${char.phasesCompleted}).`);
+  if (typeof journalAuto === 'function') journalAuto('advancement', 'milestone', `${fpState.phaseType === 'yule' ? 'A Yule ' : 'A '}Fellowship Phase ends.`);
   // The phase is OVER. Drop the in-flight state before closing, and drop `fpState` too so the
   // `fpClose()` below cannot resurrect it — the next opening must start from a clean step 1.
   fpState = null;
@@ -971,9 +992,9 @@ const SE_RESISTANCE_HINTS = {
   9: 'Daunting — hard and complicated (repair rope bridge over chasm, decipher obscure lore).'
 };
 const SE_RISK_HINTS = {
-  standard: 'On failure: Simple Failure (delay) OR Success-with-Woe — at end-of-endeavour, player can choose to succeed at a price.',
-  hazardous: 'On failure: each failed roll auto-applies a Failure-with-Woe consequence (+2 Fatigue, +1 Shadow on an Eye). LM may adjust.',
-  foolish: 'On failure: the first failed roll is a Disaster — the endeavour ends immediately and cannot be resumed.'
+  standard: 'If you run out of tries, you choose: it simply fails (you lose time), or you succeed at a price.',
+  hazardous: 'Every failed roll costs you: +2 Fatigue (and +1 Shadow on an Eye).',
+  foolish: 'The first failed roll is a disaster: the task fails for good.'
 };
 
 function startSkillEndeavour() {
@@ -992,7 +1013,7 @@ function startSkillEndeavour() {
   }
   char.skillEndeavour = {
     active: true,
-    task: task || '(no task set)',
+    task: task || '',
     resistance: parseInt(resBtn.dataset.val) || 3,
     timeLimit: parseInt(timeBtn.dataset.val) || 4,
     riskLevel: riskBtn.dataset.val || 'standard',
@@ -1063,7 +1084,7 @@ function renderSkillEndeavour() {
 
     const riskLabel = { standard: 'Standard', hazardous: 'Hazardous', foolish: 'Foolish' }[e.riskLevel] || e.riskLevel;
     document.getElementById('se-summary').innerHTML =
-      `<strong>${e.task}</strong><br>` +
+      `<strong>${escapeHtml(_namedOr(e.task, 'A long, hard task'))}</strong><br>` +
       `Resistance: <strong>${e.resistance}</strong> · Time Limit: <strong>${e.timeLimit}</strong> · Risk: <strong>${riskLabel}</strong>`;
 
     const succPct = e.resistance > 0 ? Math.min(100, (e.successesScored / e.resistance) * 100) : 0;
@@ -1101,7 +1122,7 @@ function renderSkillEndeavour() {
       const won = e.successesScored >= e.resistance;
       if (won) {
         msg.innerHTML = `🎉 <strong>Done</strong> — ${e.successesScored} successes against a Resistance of ${e.resistance}. The task is complete.`;
-        opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="success" onclick="finalizeSkillEndeavour('success')" style="width:100%;background:var(--success-text)">Close Endeavour (Success)</button>`;
+        opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeSkillEndeavour" data-bot-outcome="success" onclick="finalizeSkillEndeavour('success')" style="width:100%;background:var(--success-text)">Done — the task is complete</button>`;
       } else {
         if (e.riskLevel === 'foolish') {
           msg.innerHTML = `💀 <strong>DISASTER!</strong> Time limit reached on a Foolish-risk endeavour. ${e.successesScored} / ${e.resistance} successes. The endeavour fails completely and cannot be resumed.`;
@@ -1133,6 +1154,7 @@ function renderSkillEndeavour() {
       attemptSection.style.display = 'block';
       endSection.style.display = 'none';
     }
+    const sc = document.getElementById('se-cancel-btn'); if (sc) sc.hidden = endSection.style.display === 'block';
 
     renderSkillEndeavourLog();
   } else {
@@ -1235,7 +1257,7 @@ function rollSkillEndeavourAttempt(skillName) {
   if (disaster) {
     finalizeSkillEndeavour('disaster');  // keeps the active+log cards visible with the outcome
     alertStyled('💀 <strong>Disaster.</strong><br><br>A failed roll on a <strong>Foolish</strong> endeavour ends it outright — ' +
-      escapeHtml(char.skillEndeavour.task || 'the task') + ' fails and <strong>cannot be resumed</strong>. ' +
+      escapeHtml(_namedOr(char.skillEndeavour.task, 'the task')) + ' fails and <strong>cannot be resumed</strong>. ' +
       'Whatever you were attempting is beyond reach by this route; find another.', '💀 Disaster');
   } else {
     renderSkillEndeavour();
@@ -1258,8 +1280,8 @@ function finalizeSkillEndeavour(outcome) {
   char.skillEndeavour.outcome = outcome;
   char.skillEndeavour.active = false;
   const _seSaid = SE_OUTCOME_WORDS[outcome] || String(outcome);
-  if (typeof logTimeline === 'function') logTimeline('endeavour', `Skill Endeavour — ${char.skillEndeavour.task || 'a prolonged task'}: ${_seSaid}.`);
-  if (typeof playNote === 'function') playNote(`<strong>${outcome === 'success' || outcome === 'woe' ? 'The task is done' : 'The task is over'}</strong> — ${escapeHtml(char.skillEndeavour.task || 'a prolonged task')}: ${_seSaid}.`);
+  if (typeof logTimeline === 'function') logTimeline('endeavour', `Skill Endeavour — ${_namedOr(char.skillEndeavour.task, 'a prolonged task')}: ${_seSaid}.`);
+  if (typeof playNote === 'function') playNote(`<strong>${outcome === 'success' || outcome === 'woe' ? 'The task is done' : 'The task is over'}</strong>${_namedOr(char.skillEndeavour.task, '') ? ' — ' + escapeHtml(char.skillEndeavour.task) : ''}: ${_seSaid}.`);
   saveCharacter();
   renderSkillEndeavour();       // shows the closed endeavour + its outcome (see `showing` there)
   document.getElementById('se-active-card').style.display = 'block';
@@ -1308,7 +1330,7 @@ function startCouncil() {
   }
   char.council = {
     active: true,
-    topic: topic || '(no topic set)',
+    topic: topic || '',
     resistance: parseInt(resBtn.dataset.val) || 3,
     attitude: attBtn.dataset.val || 'open',
     introRolled: false,
@@ -1350,7 +1372,7 @@ function renderCouncil() {
 
     const attLabel = { reluctant: 'Reluctant −1d', open: 'Open', friendly: 'Friendly +1d' }[c.attitude] || c.attitude;
     document.getElementById('c-summary').innerHTML =
-      `<strong>${c.topic}</strong><br>` +
+      `<strong>${escapeHtml(_namedOr(c.topic, 'Winning someone over'))}</strong><br>` +
       `Resistance: <strong>${c.resistance}</strong> · Attitude: <strong>${attLabel}</strong>` +
       (c.introRolled ? ` · Time Limit: <strong>${c.timeLimit}</strong>` : '');
 
@@ -1390,7 +1412,7 @@ function renderCouncil() {
       const opts = document.getElementById('c-end-options');
       if (won) {
         msg.innerHTML = `🎉 <strong>Won over</strong> — ${c.successesScored} successes against a Resistance of ${c.resistance}. You get what you asked for.`;
-        opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeCouncil" data-bot-outcome="success" onclick="finalizeCouncil('success')" style="width:100%;background:var(--success-text)">Close Council (Success)</button>`;
+        opts.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="finalizeCouncil" data-bot-outcome="success" onclick="finalizeCouncil('success')" style="width:100%;background:var(--success-text)">Done — you won them over</button>`;
       } else {
         msg.innerHTML = `⏳ Time limit reached. ${c.successesScored} / ${c.resistance} successes. Choose outcome:`;
         opts.innerHTML = `
@@ -1406,6 +1428,8 @@ function renderCouncil() {
     } else {
       endSection.style.display = 'none';
     }
+    // Once the council is decided there is nothing left to cancel (sweep 2026-12-10).
+    const cc = document.getElementById('c-cancel-btn'); if (cc) cc.hidden = endSection.style.display === 'block';
 
     renderCouncilLog();
   } else {
@@ -1428,7 +1452,7 @@ function renderCouncilHistory() {
   document.getElementById('c-history-list').innerHTML = hist.slice().reverse().map((h, i) => {
     const num = hist.length - i;
     return `<div style="padding:6px 8px;border-bottom:1px solid var(--border)">
-      <strong>#${num} ${escapeHtml(h.topic || '(untitled)')}</strong>${h.when ? ` <small style="color:var(--text-faint)">${escapeHtml(h.when)}</small>` : ''}<br>
+      <strong>#${num} ${escapeHtml(_namedOr(h.topic, 'A council'))}</strong>${h.when ? ` <small style="color:var(--text-faint)">${escapeHtml(h.when)}</small>` : ''}<br>
       <small>${labels[h.outcome] || h.outcome} · ${h.successesScored}/${h.resistance} successes in ${h.attemptsUsed} attempt(s)</small>
     </div>`;
   }).join('');
@@ -1542,9 +1566,9 @@ function finalizeCouncil(outcome) {
   offerMilestone('Participate in a Council', null);
   char.council.outcome = outcome;
   char.council.active = false;  // mark inactive but keep state visible until reset
-  if (typeof logTimeline === 'function') logTimeline('council', `Council — ${char.council.topic || 'a matter of some weight'}: ${outcome}.`);
+  if (typeof logTimeline === 'function') logTimeline('council', `Council — ${_namedOr(char.council.topic, 'a matter of some weight')}: ${outcome}.`);
   const _said = { success: 'you won them over', failure: 'they refused', woe: 'you got your way, at a price' }[outcome] || String(outcome);
-  if (typeof playNote === 'function') playNote(`<strong>The council ends</strong> — ${escapeHtml(char.council.topic || 'a matter of some weight')}: ${escapeHtml(_said)}.`);
+  if (typeof playNote === 'function') playNote(`<strong>The council ends</strong>${_namedOr(char.council.topic, '') ? ' — ' + escapeHtml(char.council.topic) : ''}: ${escapeHtml(_said)}.`);
   // Persist a summary to the council history.
   if (!Array.isArray(char.councilHistory)) char.councilHistory = [];
   char.councilHistory.push({
@@ -1563,7 +1587,7 @@ function finalizeCouncil(outcome) {
     if (em) em.innerHTML = `${lab} — the council is over.`;
     if (eo) eo.innerHTML = `<button class="add-row-btn" data-bot="scene-act" data-bot-act="closeCouncilAndReset" onclick="closeCouncilAndReset()" style="width:100%">Start New Council</button>`; }
   const _coutcome = { success: 'succeeded', failure: 'failed', woe: 'succeeded at a price' }[outcome] || outcome;
-  if (typeof journalAuto === 'function') journalAuto('ojc', 'result', `Council "${char.council.topic}" ${_coutcome} (${char.council.successesScored}/${char.council.resistance} successes).`);
+  if (typeof journalAuto === 'function') journalAuto('ojc', 'result', `Council "${_namedOr(char.council.topic, 'a matter of some weight')}" ${_coutcome} (${char.council.successesScored}/${char.council.resistance} successes).`);
   // Show log + outcome until player taps "Start New Council"
   // Need to keep cards visible — override the active toggle
   document.getElementById('council-active-card').style.display = 'block';
@@ -2041,7 +2065,7 @@ async function rollJourneyEvent() {
   if (pend.road === null) {
     pend.road = window._storyHopeOff ? false : (await showModal({
       title: `Roll ${pend.skill}`,
-      message: 'Is this on the road? There the roll gains a die (Core Rules: an event along a road).',
+      message: 'Did this happen on the road itself? A roll made on a road gains a die.',
       buttons: [{ label: 'On the road (+1d)', value: 'road' }, { label: 'Off the road', value: 'no' }]
     })) === 'road';
   }
@@ -2363,7 +2387,7 @@ function _bandBattleSettled(how) {
 
 async function beginBattle() {
   const b = char.battle;
-  if (!(char.band.allies || []).length) return requireStep('A Battle is fought by your <strong>Band</strong>, and yours is still empty — there is no one to send into the Clash.<br><br>Roll up a Band first (Band tab, card <strong>1 · Allies</strong>).', 'band', 'band-allies-card', '⚠️ No Band yet');
+  if (!(char.band.allies || []).length) return requireStep('A Battle is fought by your <strong>Band</strong>, and yours is still empty — there is no one to send into the Clash.<br><br>Roll up a Band first (the Band, Menu → Tools, card <strong>1 · Allies</strong>).', 'band', 'band-allies-card', '⚠️ No Band yet');
   const might = parseInt(document.getElementById('b-might').value) || 0;
   const resistance = parseInt(document.getElementById('b-resistance').value) || 1;
   const af = ARCHFOE_MODS[_setupArchfoe] || ARCHFOE_MODS.none;
@@ -5073,7 +5097,7 @@ const ADVENTURE_STEPS = [
     next: 'home → fellowship', nextLabel: '▶ We are safe again' },
   { id: 'fellowship', n: 5, name: 'Fellowship Phase',
     what: 'After <strong>two or three sessions</strong> of the above, the adventure closes and your hero rests — a week to a whole season. This is the <em>only</em> time Hope comes back properly and experience is spent.',
-    doNow: 'Open the Fellowship Phase wizard from the Advancement card, or the Moria rest card on the Band tab.',
+    doNow: 'Open the Fellowship Phase wizard from the Advancement card, or the Moria rest card on the Band (Menu → Tools).',
     tab: 'character', tabLabel: 'Character',
     next: 'fellowship → haven', nextLabel: '▶ Begin the next adventure' }
 ];
@@ -5281,7 +5305,7 @@ function _playSituation() {
         text: (typeof isMoria === 'function' && isMoria())
           ? (chm ? escapeHtml(chamberLine(chm)) + (_chamberBandOpen(chm) && !chm.met ? ' <strong>An Orc-band holds it.</strong>' : '')
                  : 'You have come into the deep places. In Moria you explore <strong>chamber by chamber</strong> — tap <strong>Go on to the next chamber</strong> to see what lies ahead.')
-          : 'You have arrived. What you came for is here — or is not.' };
+          : 'You have arrived. This is where your errand led you.' };
     case 'home': {
       const jh2 = char.journey || {};
       return { title: 'The road home',
@@ -5339,8 +5363,8 @@ function _playChoices() {
   if (!char.retired) {
     const standing = _playFoesStanding();
     if (standing && !_playFightable()) lead.unshift(C('⚔️ Back to the fight', "playGoTab('combat')", `${standing} foe${standing === 1 ? '' : 's'} still standing.`));
-    if (char.council && char.council.active) lead.push(C('🗣 Back to the council', "playOpenScene('council')", char.council.topic || 'The council is still in session.'));
-    if (char.skillEndeavour && char.skillEndeavour.active) lead.push(C('🛠 Back to the task', "playOpenScene('endeavour')", char.skillEndeavour.task || 'The task is not done yet.'));
+    if (char.council && char.council.active) lead.push(C('🗣 Back to the council', "playOpenScene('council')", _namedOr(char.council.topic, 'The council is still in session.')));
+    if (char.skillEndeavour && char.skillEndeavour.active) lead.push(C('🛠 Back to the task', "playOpenScene('endeavour')", _namedOr(char.skillEndeavour.task, 'The task is not done yet.')));
   }
   // At 0 Endurance the story waits: only the choices above (save your life / come round) remain.
   const all = lead.concat(heroDown() ? [] : _playStepChoices());
@@ -5375,7 +5399,7 @@ function playFortuneBanner() {
   const k = char.saga && char.saga.fortuneOffer; if (!k || char.retired) return '';
   const ill = k === 'eye';
   return `<div class="ms-banner fortune-banner" role="note"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#${ill ? 'i-eye' : 'i-star'}"/></svg>` +
-    `<span><strong>${ill ? 'An Eye on that roll.' : 'A Gandalf Rune on that roll.'}</strong> <small>${ill ? 'The Enemy\'s luck turns: roll for a complication?' : 'Fortune favours you: roll for a turn of luck?'} Optional — for the rolls that matter.</small></span></div>` +
+    `<span><strong>${ill ? 'An Eye on that roll.' : 'A Gandalf Rune on that roll.'}</strong> <small>${ill ? 'You may roll on the Ill-Fortune table — a twist of bad luck the Enemy sends.' : 'You may roll on the Fortune table — a turn of good luck.'} Optional: worth it for the rolls that matter to your story.</small></span></div>` +
     `<div class="fb-acts"><button type="button" class="btn btn-secondary" onclick="playFortune(true)">${ill ? 'Roll Ill-Fortune' : 'Roll Fortune'}</button>` +
     `<button type="button" class="btn btn-quiet" onclick="playFortune(false)">Not this time</button></div></div>`;
 }
@@ -5393,7 +5417,7 @@ function playFortune(roll) {
 /** What earned each milestone, in the story's words (the list name stays under it). */
 const MILESTONE_WHY = {
   'Accept a mission from a patron': 'You took up your errand',
-  'Complete a patron\'s mission': 'Your errand is done',
+  'Complete a patron\'s mission': 'You came home from your errand',
   'Complete a meaningful journey': 'You reached the end of the road',
   'Face a Noteworthy Encounter (journey)': 'You met something on the road',
   'Face a Noteworthy Encounter during a journey': 'You met something on the road',
@@ -5415,7 +5439,7 @@ function playMilestoneBanner() {
   return `<div class="ms-banner" role="note">${due.map((m, i) => {
     const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
     const why = MILESTONE_WHY[m.name] || 'You reached a milestone';
-    return `<div class="ms-item"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>${escapeHtml(why)}.</strong> <small>A milestone: ${escapeHtml(m.name)}. Claim ${escapeHtml(award)} if it mattered to your hero.</small></span></div>` +
+    return `<div class="ms-item"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>${escapeHtml(why)}.</strong> <small>A milestone: ${escapeHtml(m.name)}. Claim ${escapeHtml(award)} (experience you spend to improve your hero) if it mattered to your story.</small></span></div>` +
       `<div class="ms-acts"><button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim the milestone: ${escapeHtml(m.name)}">Claim it</button>` +
       `<button type="button" class="btn btn-quiet ms-skip" data-bot="milestone-skip" onclick="dismissMilestone(${i})" aria-label="Let the milestone go: ${escapeHtml(m.name)}">Not this one</button></div></div>`;
   }).join('')}</div>`;
@@ -5515,6 +5539,9 @@ function _placeFight() {
   });
   const on = !!kind;
   slot.hidden = !on;
+  // What happens on a board (a fight, a council, a long task, a Fellowship Phase) is shown there and in
+  // its log; coming back to the story should not replay it as beats to tap through (sweep 2026-12-10).
+  if (on && typeof _playFeedN !== 'undefined') window._beatSeen = Math.max(window._beatSeen || 0, _playFeedN);
   const pp = document.getElementById('panel-play');
   if (pp) { pp.classList.toggle('in-fight', on); pp.dataset.scene = kind || ''; }
   window._playFightPlaced = on;
@@ -5537,8 +5564,8 @@ function _journalChapterFor(kind) {
     const foes = (enc().foes || []).filter(f => !f.slain).map(f => f.name);
     const names = [...new Set(foes)];
     playScene(char.battle && char.battle.active ? 'A battle' : names.length ? `A fight with ${names.slice(0, 2).join(' and ')}${names.length > 2 ? ' and others' : ''}` : 'A fight');
-  } else if (kind === 'council') playScene(char.council && char.council.topic ? `A council — ${char.council.topic}` : 'A council');
-  else if (kind === 'endeavour') playScene(char.skillEndeavour && char.skillEndeavour.task ? `A long task — ${char.skillEndeavour.task}` : 'A long, hard task');
+  } else if (kind === 'council') playScene(char.council && _namedOr(char.council.topic, '') ? `A council — ${char.council.topic}` : 'A council');
+  else if (kind === 'endeavour') playScene(char.skillEndeavour && _namedOr(char.skillEndeavour.task, '') ? `A long task — ${char.skillEndeavour.task}` : 'A long, hard task');
   else if (kind === 'fp' || kind === 'mfp') playScene('The Fellowship Phase');
   else if (prev) { try { playScene(`${_playSituation().title} — afterwards`); } catch (e) {} }
   try { saveCharacter(); } catch (e) {}
@@ -5847,8 +5874,8 @@ async function playEventRoll() {
     if (v) {
       const what = v.applied ? _sentence(_tidyApplied(v.applied)) : (!v.ok && v.noPenalty ? 'You simply miss the benefit.' : '');
       const evName = String(v.eventName || 'event').replace(/\s*[👁ᚱ]\s*$/u, '');
-      const theEv = /^the /i.test(evName) ? evName : 'the ' + evName;   // "the The Long Dark of Moria"
-      playSay(`${v.ok ? `Your ${escapeHtml(v.skill)} roll succeeds — ${escapeHtml(theEv)} goes your way.` : `Your ${escapeHtml(v.skill)} roll fails — ${escapeHtml(theEv)} goes against you.`} ${escapeHtml(what)} ${_pillText(v.skill, v.total, v.tn, v.ok)}`.replace(/\s+/g, ' ').trim());
+      // "the Despair goes your way" read oddly: the event is named first, then what the roll did.
+      playSay(`${escapeHtml(evName)}: ${v.ok ? `your ${escapeHtml(v.skill)} roll succeeds.` : `your ${escapeHtml(v.skill)} roll fails.`} ${escapeHtml(what)} ${_pillText(v.skill, v.total, v.tn, v.ok)}`.replace(/\s+/g, ' ').trim());
     } else playSay(String(line.text).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
   }
   _playChamberAhead();
@@ -5883,10 +5910,10 @@ async function moriaReadyToTravel() {
   if (!moriaBandReady()) {
     const go = await showModal({
       title: 'Your Band comes first',
-      message: 'In Moria you never go into the dark alone. Before any journey you gather your <strong>Band</strong> — dwarves of ' + balinWord('Balin\'s company', 'your company') + ' who travel and fight beside you, and who suffer the road with you.<br><br>Roll a Band of six now? You can rename them and see their Gifts on the Band tab.',
+      message: 'In Moria you never go into the dark alone. Before any journey you gather your <strong>Band</strong> — dwarves of ' + balinWord('Balin\'s company', 'your company') + ' who travel and fight beside you, and who suffer the road with you.<br><br>Roll a Band of six now? You can rename them and see their Gifts on the Band page (Menu → Tools).',
       buttons: [
         { label: 'Roll my Band of six', value: 'roll' },
-        { label: 'Take me to the Band tab', value: 'band' },
+        { label: 'Take me to the Band page', value: 'band' },
         { label: 'Not now', value: null, cancel: true }
       ]
     });
@@ -5904,7 +5931,7 @@ async function moriaReadyToTravel() {
       message: 'Before a Moria journey you plan the mission: how many go, how heavily armed, and what they are best at. That sets your Band\'s five <strong>Dispositions</strong>, its <strong>Readiness</strong>, and how aware the <strong>Eye</strong> is of you from the start.<br><br>A standard plan is a prepared party, sized to the dwarves who go, with no speciality.',
       buttons: [
         { label: 'Use a standard plan', value: 'std' },
-        { label: 'Plan it myself (Band tab)', value: 'band' },
+        { label: 'Plan it myself (the Band page)', value: 'band' },
         { label: 'Cancel', value: null, cancel: true }
       ]
     });
@@ -5959,7 +5986,12 @@ async function playSetOut() {
     }
   }
   if (!await moriaReadyToTravel()) return;
-  const dest = await promptStyled('Where are you going?', '', '🥾 Set out', 'e.g. the ruined watchtower');
+  // A newcomer knows no place to go: offer the towns nearest home, from the map (sweep 2026-12-10).
+  const here0 = (sagaState().step === 'location' && char.journey && char.journey.destination) || (typeof homePlaceName === 'function' && homePlaceName()) || '';
+  const moria = typeof isMoria === 'function' && isMoria();
+  const near = !moria && typeof nearbyPlaces === 'function' ? nearbyPlaces(here0, 4) : [];
+  const chips = near.length ? `<div class="place-chips" role="group" aria-label="Places near ${escapeHtml(here0)}">${near.map(n => `<button type="button" class="seg-chip" data-bot="place-chip" onclick="const t=document.getElementById('styled-modal-input');t.value=this.textContent;t.dispatchEvent(new Event('input'))">${escapeHtml(n)}</button>`).join('')}</div>` : '';
+  const dest = await promptStyled(`Where are you going?${near.length ? ' Type a place, or pick one near you:' : ''}${chips}`, '', '🥾 Set out', 'e.g. the ruined watchtower');
   if (dest === null) return;
   // A Ranger's home is Bree: "Set out → Bree" made a four-day road from Bree to Bree (playtest 7, L2).
   // From where you stand: home, or the place an adventure took you (Travel on elsewhere, L20).
@@ -5969,10 +6001,13 @@ async function playSetOut() {
       alertStyled(`You are in ${escapeHtml(here)} already. Name the place you are going to.`, 'You are here');
       return;
     } }
+  // A place on the map has a known distance: offer it first, so a newcomer need not guess.
+  const byMap = !moria && typeof mapStretches === 'function' ? mapStretches(here, dest) : null;
   const far = await showModal({
     title: 'How far is it?',
-    message: 'Roughly. This only sets how many times you travel before you arrive.',
+    message: byMap ? `By the map, ${escapeHtml(dest)} is ${byMap} stretches from ${escapeHtml(here)}.` : 'Roughly. This only sets how many times you travel before you arrive.',
     buttons: [
+      ...(byMap ? [{ label: `By the map — ${byMap} stretches`, value: byMap }] : []),
       { label: 'Close by — a stretch of road', value: 4 },
       { label: 'A fair way — several days', value: 9 },
       { label: 'Far — a long road', value: 18 },
@@ -6043,7 +6078,15 @@ async function playArrive() {
   playScene(`At ${dest}`);
   playSay(`You reach <strong>${escapeHtml(dest)}</strong>.`);
   const fatGained = (parseInt(char.fatigue) || 0) - fatBefore;
-  if (fatGained > 0) playSay(`The road has left its mark: <strong>+${fatGained} Fatigue</strong>. Each night somewhere sheltered and safe clears 1; a Fellowship Phase clears it all.`, 'aside');
+  // Say how the road's Fatigue became what you carry: the road showed 8, the arrival said +7, and
+  // nothing said the arrival Travel roll had shed one (sweep 2026-12-10).
+  const ev = ((char.journey || {}).events || []).slice(-1)[0], arr = ev && ev.arr;
+  if (arr && arr.travel > 0) {
+    const shed = Math.max(0, (parseInt(arr.travel) || 0) - (parseInt(arr.left) || 0));
+    const pill = arr.roll ? ' ' + _pillText('Travel', arr.roll.total, arr.roll.tn, arr.roll.ok) : '';
+    playSay(`The road gathered <strong>${arr.travel} Travel Fatigue</strong>. ${shed ? `Your arrival roll shed ${shed}` : 'Your arrival roll shed none'}: you carry <strong>+${arr.left} Fatigue</strong>.${pill}`.replace(/\s+/g, ' '), 'aside');
+    if (fatGained > 0) playSay('Fatigue makes you tire sooner (you are Weary when Endurance falls to your Load plus Fatigue). Each night somewhere sheltered and safe clears 1; a Fellowship Phase clears it all.', 'aside');
+  } else if (fatGained > 0) playSay(`The road has left its mark: <strong>+${fatGained} Fatigue</strong>. Each night somewhere sheltered and safe clears 1; a Fellowship Phase clears it all.`, 'aside');
   renderPlay();
 }
 
@@ -6167,13 +6210,13 @@ async function playSetOutHome() {
   const home = (typeof homePlaceName === 'function' && homePlaceName()) || 'home';
   const from = (char.journey && char.journey.destination) || 'where you were';
   const far = await showModal({
-    title: 'How far is the road back?',
-    message: `From ${escapeHtml(from)} to ${escapeHtml(home)}.`,
+    title: 'The road home',
+    message: `From ${escapeHtml(from)} to ${escapeHtml(home)}. ${_quietHomeOk() ? 'Going back the way you came can pass without any rolls — or you can travel it again in full.' : 'How far is it?'}`,
     buttons: [
       // Strider Mode p.15: "For mundane travel within safe territory, or when returning home along
       // the same path, the fate of your journey can be resolved without any rolls."
-      ...(_quietHomeOk() ? [{ label: 'The way we came, without rolls', value: 'quiet' }] : []),
-      { label: 'The way we came', value: 'same' },
+      ...(_quietHomeOk() ? [{ label: 'The way we came — no rolls, just the days', value: 'quiet' }] : []),
+      { label: 'The way we came — travel it in full', value: 'same' },
       { label: 'Close by — a stretch of road', value: 4 },
       { label: 'A fair way — several days', value: 9 },
       { label: 'Far — a long road', value: 18 },
@@ -6463,7 +6506,7 @@ async function playFellowship() {
   if (_playDownGuard()) return;
   if (typeof isMoria === 'function' && isMoria()) {
     if (_playFightable()) return playOpenScene('mfp');
-    playSay('Moria rests are on the Band tab — pick how long you rest there.', 'aside');
+    playSay('Moria rests are on the Band page (Menu → Tools) — pick how long you rest there.', 'aside');
     document.querySelector('.tab[data-tab=band]').click();
     return;
   }
@@ -6638,7 +6681,7 @@ function _sheetBandHtml() {
     ${missionSummaryHtml()}
     <div class="sb-disps">${disp}</div>
     <div class="sb-allies">${rows}</div>
-    <button type="button" class="btn btn-secondary" onclick="requireStepGo('band','band-allies-card')">Open the Band tab — rolls and tests</button>
+    <button type="button" class="btn btn-secondary" onclick="requireStepGo('band','band-allies-card')">Open the Band page — rolls and tests</button>
   </div>`;
 }
 function renderHeroSheet() {
@@ -6676,7 +6719,7 @@ function heroSheetHtml() {
     `<button type="button" class="btn${o.label.startsWith('🌑') || o.label.startsWith('👁') ? '' : ' btn-secondary'} owed-btn" onclick="${o.fn}">${escapeHtml(o.label)}</button><p class="hint" style="margin:2px 0 8px">${escapeHtml(o.hint)}</p>`).join('')}</div>` : '';
   const v = { end: n(char.endCur), endMax: n(char.endMax), hope: n(char.hopeCur), hopeMax: n(char.hopeMax), sh: n(char.shadow) + n(char.scars) };
   const page = (key, label, body) => `<section class="hp-page" data-page="${key}" aria-label="${label}">${body}</section>`;
-  const dots = [['you', 'You'], ['skills', 'Skills'], ['gear', 'Gear'], ['traits', 'Traits']]
+  const dots = [['you', 'You'], ['skills', 'Skills'], ['gear', 'Arms'], ['traits', 'Traits']]
     .map(([k, l], i) => `<button type="button" class="hp-dot${i ? '' : ' on'}" onclick="heroPage(this,${i})" aria-label="${l}">${l}</button>`).join('');
   return owedHtml + `<div class="hero-pages">
   <nav class="hp-dots" aria-label="Hero pages">${dots}</nav>
@@ -6686,7 +6729,7 @@ function heroSheetHtml() {
     <div class="sh-id">
       <h2 class="sh-name">${escapeHtml(heroLabel(char))}</h2>
       <div class="sh-sub"><span class="sh-crest">${cultureCrest(char.culture, 28, char.name)}</span>${escapeHtml([char.culture, char.calling].filter(Boolean).join(' · '))}</div>
-      <div class="hp-vit"><span class="e"><strong>${v.end}</strong>/${v.endMax}<small>Endurance</small></span><span class="h"><strong>${v.hope}</strong>/${v.hopeMax}<small>Hope</small></span>${v.sh ? `<span class="s"><strong>${v.sh}</strong><small>Shadow</small></span>` : ''}</div>
+      <div class="hp-vit"><span class="e"><strong>${v.end}</strong>/${v.endMax}<small>Endurance</small></span><span class="h"><strong>${v.hope}</strong>/${v.hopeMax}<small>Hope</small></span>${v.sh ? `<span class="s"><strong>${v.sh}</strong><small>Shadow</small></span>` : ''}${(parseInt(char.fatigue) || 0) > 0 ? `<span class="f" data-bot="hero-fatigue"><strong>${parseInt(char.fatigue)}</strong><small>Fatigue</small></span>` : ''}</div>
     </div>
     <button class="btn btn-quiet sh-edit" onclick="setCharEditing(true)"><svg class="ic" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button>
   </div>
@@ -6775,7 +6818,7 @@ function renderPeek() {
   if (!char.culture) { body.innerHTML = '<p class="hint">No hero yet.</p><button class="btn btn-block" onclick="peekGo(\'heroes\')">Your heroes</button>'; return; }
   if (_peekSide === 'band') {
     body.innerHTML = _sheetBandHtml().replace(/ id="(sheet-band|mission-now)"/g, '').replace('<h3 class="card-title">Your Band</h3>', '')
-      .replace(`onclick="requireStepGo('band','band-allies-card')">Open the Band tab — rolls and tests`, `onclick="peekGo('band')">Open the Band tab — roster and mission`) +
+      .replace(`onclick="requireStepGo('band','band-allies-card')">Open the Band page — rolls and tests`, `onclick="peekGo('band')">Open the Band page — roster and mission`) +
       _peekBandRolls();
     return;
   }
@@ -7095,7 +7138,11 @@ function renderPlay() {
     if (pp && pp.classList.contains('active')) {
       if (Math.abs(window.scrollY - keepY) > 2) window.scrollTo(0, keepY);
       const fresh = _playFeed.length > seenFeed;
-      const last = fresh && host.querySelector('.play-feed > :last-child');
+      // While a board is up (a fight, a council, a long task) the board itself shows what the roll did;
+      // jumping down to the log would carry the board — and its candles and tally — off the screen.
+      const pf = document.getElementById('play-fight');
+      const boardUp = pf && !pf.hidden && (pf.classList.contains('sboard-on') || pf.classList.contains('board-on'));
+      const last = fresh && !boardUp && host.querySelector('.play-feed > :last-child');
       if (last) last.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     }
     window._playFeedSeen = _playFeed.length;
@@ -7140,7 +7187,10 @@ function playNextHint(s, choices) {
   const h = NEXT_HINT[act];
   if (!h) return '';
   const lbl = String(c.label).replace(/^(\p{Extended_Pictographic}️?|[▶↩✔✖🏁↷⏳✝])\s*/u, '');
-  return `<p class="play-next" data-bot="next-hint"><span class="pn-lead">${h[0]}:</span> <strong>${escapeHtml(choiceShort(lbl))}</strong>. ${escapeHtml(h[1])}</p>`;
+  // The same action can wear another card (Moria's "Gather your Band" runs Set out): then the card's
+  // own line says what it is for, not "Head for the place your errand points to" (sweep 2026-12-10).
+  const why = act === 'playSetOut' && !/^Set out/i.test(lbl) && c.hint ? c.hint : h[1];
+  return `<p class="play-next" data-bot="next-hint"><span class="pn-lead">${h[0]}:</span> <strong>${escapeHtml(choiceShort(lbl))}</strong>. ${escapeHtml(why)}</p>`;
 }
 /* ---------- Choice cards (storybook stage 2) ----------
    Two to four big picture cards with a few words each; anything beyond goes behind "More". The
@@ -7186,7 +7236,7 @@ function playChoiceCards(choices) {
   const rest = choices.length > 4 ? choices.slice(3) : [];
   return `<div class="play-choices ccards" role="group" aria-label="What do you do?">
       ${main.map((c, i) => card(c, i)).join('')}
-      ${rest.length ? `<button type="button" class="choice ccard ccard-more" data-bot="choice-more" onclick="this.parentNode.classList.toggle('show-more')" aria-label="More choices"><span class="c-ico" aria-hidden="true"><svg class="ic"><use href="#i-dot"/></svg></span><strong class="c-short">More</strong></button>` : ''}
+      ${rest.length ? `<button type="button" class="choice ccard ccard-more" data-bot="choice-more" onclick="this.parentNode.classList.toggle('show-more')" aria-label="More choices"><span class="c-ico" aria-hidden="true"><svg class="ic"><use href="#i-plus"/></svg></span><strong class="c-short">More</strong><small class="c-more-n">${rest.length} more thing${rest.length === 1 ? '' : 's'} to do</small></button>` : ''}
       ${rest.map((c, i) => card(c, i + 3, ' ccard-extra')).join('')}
     </div>`;
 }
@@ -7199,9 +7249,16 @@ function _pregenFace(p, px) {
   const fig = sil ? sil.replace('<svg class="silhouette"', '<svg class="silhouette" x="12" y="10" width="40" height="48"') : '';
   return `<svg class="fr-face" width="${px}" height="${px}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="${field}"/><g class="pt-fig">${fig}</g><circle cx="32" cy="32" r="30" fill="none" class="fr-ring"/></svg>`;
 }
+/** What a ready-made hero is good at, so a newcomer can choose between them (sweep 2026-12-10: the cards
+    said only "Captain", "Warden"…). Their three best skills, favoured first — straight from the sheet. */
+function _pregenGoodAt(p) {
+  const sk = p.skills || {};
+  return Object.keys(sk).map(n => [n, (parseInt(sk[n].rating) || 0) + (sk[n].favoured ? .5 : 0)])
+    .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+}
 function firstRunHtml() {
   const card = (p, i) => `<button type="button" class="fr-hero" data-bot="first-hero" data-bot-i="${i}" data-bot-src="${escapeHtml(p.src || '')}" onclick="playPickHero(${i})" aria-label="Play ${escapeHtml(p.name)} — ${escapeHtml([p.culture, p.calling].filter(Boolean).join(', '))}">
-      ${_pregenFace(p, 76)}<strong>${escapeHtml(shortHeroName(p.name))}</strong><small>${escapeHtml(String(p.culture || '').replace(/ of .*$/, ''))}</small>${p.calling ? `<small class="fr-call">${escapeHtml(p.calling)}</small>` : ''}</button>`;
+      ${_pregenFace(p, 76)}<strong>${escapeHtml(shortHeroName(p.name))}</strong><small>${escapeHtml(String(p.culture || '').replace(/ of .*$/, ''))}</small>${p.calling ? `<small class="fr-call">${escapeHtml(p.calling)}</small>` : ''}<small class="fr-good">Good at ${escapeHtml(_pregenGoodAt(p).join(', '))}</small></button>`;
   const first = PREGENS[0] && PREGENS[0].src;
   const main = [], more = [];
   PREGENS.forEach((p, i) => (p.src === first ? main : more).push(card(p, i)));
@@ -7391,7 +7448,7 @@ function _renderPlayBody(host, s, pp) {
        ${sit.text ? `<details class="play-sit-wrap"${_playFeed.length && s.step !== 'haven' ? '' : ' open'}><summary class="play-sit">${sit.text}</summary></details>` : ''}
        ${missionActive() && char.mission.objective && s.step !== 'haven' ? `<p class="play-mission"><small>Mission</small> ${escapeHtml(char.mission.objective)}</p>` : ''}
        ${road}
-       ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Continue">${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
+       ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Read on">Read on · ${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
      ${playFortuneBanner()}${playMilestoneBanner()}${playNextHint(s, choices)}${playChoiceCards(choices)}${teachCardHtml(false)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;
@@ -7566,6 +7623,12 @@ function _sbSkillCard(name, fn, sub) {
   return `<button type="button" class="sb-skill${s.favoured ? ' fav' : ''}" data-bot="scene-act" data-bot-act="${String(fn).replace(/\(.*$/, '')}" data-bot-skill="${escapeHtml(name)}" onclick="storyHope('${escapeHtml(name)}').then(() => { ${fn} })" aria-label="Roll ${escapeHtml(name)}${sub ? ' — ' + escapeHtml(sub) : ''}">
       <span class="sb-g">${g}</span><strong>${escapeHtml(name)}</strong><span class="sb-dots" aria-hidden="true">${dots}</span>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</button>`;
 }
+/** The last roll of a council or long task, told on the board itself (sweep 2026-12-10: the result
+    only reached a log box further down, out of view). */
+function _sbLast(rolls) {
+  rolls = rolls || []; if (!rolls.length) return '';
+  return `<div class="sb-last" data-bot="board-last" aria-live="polite">${_skillLogRow(rolls[rolls.length - 1], rolls.length)}</div>`;
+}
 function renderSceneBoard() {
   const slot = document.getElementById('play-fight'); if (!slot) return;
   let sb = document.getElementById('scene-board');
@@ -7581,9 +7644,10 @@ function renderSceneBoard() {
         ? [['Persuade', 'rollCouncilAttempt'], ['Courtesy', null], ['Enhearten', 'rollCouncilAttempt'], ['Insight', 'rollCouncilAttempt'], ['Riddle', 'rollCouncilAttempt'], ['Song', 'rollCouncilAttempt']].filter(x => x[1])
         : [['Awe', 'rollCouncilIntro'], ['Courtesy', 'rollCouncilIntro'], ['Riddle', 'rollCouncilIntro']];
       html = `<div class="sb-top"><span class="sb-face att-${escapeHtml(c.attitude || 'open')}"><svg class="ic" aria-hidden="true"><use href="#${face}"/></svg></span>
-          <div><div class="sb-kicker">A council · ${att}</div><strong class="sb-title">${escapeHtml(c.topic || 'Win them over')}</strong></div></div>
-        <div class="sb-meters"><div><small>Time</small>${typeof candleRow === 'function' ? candleRow(c.attemptsUsed || 0, c.timeLimit || 0) : ''}</div>
+          <div><div class="sb-kicker">A council · ${att}</div><strong class="sb-title">${escapeHtml(_namedOr(c.topic, 'Winning someone over'))}</strong></div></div>
+        <div class="sb-meters"><div><small>Time</small>${c.introRolled && typeof candleRow === 'function' ? candleRow(c.attemptsUsed || 0, c.timeLimit || 0) : '<span class="sb-pending">Your first roll sets how long they listen</span>'}</div>
           <div><small>Won over</small>${typeof tallyMarks === 'function' ? tallyMarks(c.successesScored || 0, c.resistance || 0) : ''}</div></div>
+        ${_sbLast(c.rolls)}
         <div class="sb-ask">${c.introRolled ? 'Make your case — choose how:' : 'First impressions — introduce yourself:'}</div>
         <div class="sb-skills">${skills.map(([n, f]) => _sbSkillCard(n, `${f}('${n}')`)).join('')}</div>`;
     }
@@ -7595,9 +7659,10 @@ function renderSceneBoard() {
       const best = all.map(n => [n, _heroSkill(n)]).sort((a, b) => (b[1].rating + (b[1].favoured ? .5 : 0)) - (a[1].rating + (a[1].favoured ? .5 : 0))).slice(0, 4).map(x => x[0]);
       const risk = { standard: 'Standard', hazardous: 'Hazardous', foolish: 'Foolish' }[e.riskLevel] || 'Standard';
       html = `<div class="sb-top"><span class="sb-face task"><svg class="ic" aria-hidden="true"><use href="#i-hammer"/></svg></span>
-          <div><div class="sb-kicker">A long task · ${risk}</div><strong class="sb-title">${escapeHtml(e.task || 'The task')}</strong></div></div>
+          <div><div class="sb-kicker">A long task · ${risk}</div><strong class="sb-title">${escapeHtml(_namedOr(e.task, 'A long, hard task'))}</strong></div></div>
         <div class="sb-meters"><div><small>Time</small>${typeof candleRow === 'function' ? candleRow(e.attemptsUsed || 0, e.timeLimit || 0) : ''}</div>
           <div><small>Done</small>${typeof tallyMarks === 'function' ? tallyMarks(e.successesScored || 0, e.resistance || 0) : ''}</div></div>
+        ${_sbLast(e.rolls)}
         <div class="sb-ask">Try it with:</div>
         <div class="sb-skills">${best.map(n => _sbSkillCard(n, `rollSkillEndeavourAttempt('${n}')`)).join('')}
           <button type="button" class="sb-skill sb-other" onclick="document.getElementById('play-fight').classList.add('show-numbers')"><span class="sb-g"><svg class="ic" aria-hidden="true"><use href="#i-dot"/></svg></span><strong>Another skill</strong></button></div>`;
@@ -7605,7 +7670,7 @@ function renderSceneBoard() {
   } else if (kind === 'fp' || kind === 'mfp') {
     html = `<div class="sb-hearth" aria-hidden="true">${typeof paintedScene === 'function' ? paintedScene('haven', { time: 'night', season: (typeof _sceneMood === 'function' ? ((_sceneMood(sagaState()).match(/data-season="([a-z]+)"/) || [])[1]) : '') }) : ''}</div>
       <div class="sb-top hearth"><div><div class="sb-kicker">Between adventures</div><strong class="sb-title">The Fellowship Phase</strong></div></div>
-      <ol class="sb-steps"><li><strong>Rest</strong><small>Hope and heart return</small></li><li><strong>Grow</strong><small>Spend what you earned</small></li><li><strong>Spend the time</strong><small>One thing you do</small></li></ol>`;
+      <ol class="sb-steps"><li><strong>Kind</strong><small>Ordinary or Yule</small></li><li><strong>Rest</strong><small>Hope and heart return</small></li><li><strong>Grow</strong><small>Spend what you earned</small></li><li><strong>Spend the time</strong><small>One thing you do</small></li></ol>`;
   }
   const board = !!html && kind !== 'fp' && kind !== 'mfp';
   slot.classList.toggle('sboard-on', board);

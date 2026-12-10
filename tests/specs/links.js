@@ -151,12 +151,12 @@ module.exports = {
                find: !!(card && card.querySelector('.jev-find')), stakes: !!(card && card.querySelector('.jev-stakes li.bad')),
                chips: card ? card.querySelectorAll('.jev-chip').length : 0,
                junk: card ? /Sub-event roll|Feat 8|Dark Land|Either way|▶/.test(card.textContent) : true,
-               rc: (document.querySelector('#play-body .route-count')||{}).textContent, stretches: (body.match(/of 18 stretches/g) || []).length, camp: /· 1 camp$/.test(((document.querySelector('#play-body .route-count')||{}).textContent||'').trim()),
+               rc: (document.querySelector('#play-body .route-count')||{}).textContent, stretches: (body.match(/of 18 stretches/g) || []).length, camp: !/camp/.test(((document.querySelector('#play-body .route-count')||{}).textContent||'').trim()),
                asks: /asks something of you/.test(body) };`);
     checks.push({ ok: !ev.err && ev.card && /Branching Stairs/.test(ev.name || '') && ev.find && ev.stakes && ev.chips >= 2 && !ev.junk,
       msg: `a journey event on Play is one card — name, what you find, what failing costs, what to roll — with no dice/table arithmetic (${JSON.stringify(ev)})` });
     checks.push({ ok: !ev.err && ev.stretches === 1 && ev.camp && !ev.asks,
-      msg: `Play says where you are on the road once (the map), "1 camp" not "1 camps", and does not repeat the roll the button offers (${JSON.stringify(ev)})` });
+      msg: `Play says where you are on the road once (the map), counts no "camps" you never made, and does not repeat the roll the button offers (${JSON.stringify(ev)})` });
 
     const res = await safe(`
       const pend = char.journey.pendingEventRoll;
@@ -2037,7 +2037,7 @@ module.exports = {
         char.moriaMode = false; char.striderMode = true;
         char.saga.step = 'home'; char.journey = { active: false, origin: 'Bree', destination: 'Archet', totalHexes: 4, events: [] };
         rolls = [];
-        window.showModal = async (o) => /What kind of road/.test(o.title || '') ? 'safe' : (/How far is the road back/.test(o.title || '') ? 9 : null);
+        window.showModal = async (o) => /What kind of road/.test(o.title || '') ? 'safe' : (/How far is the road back|The road home/.test(o.title || '') ? 9 : null);
         await playSetOutHome();
         out.home = { step: sagaState().step, active: !!(char.journey || {}).active, rolls: rolls.length };
       } finally {
@@ -2579,6 +2579,207 @@ module.exports = {
     const mwk = k => !msw.err && msw[k] === true;
     checks.push({ ok: mwk('why') && mwk('skipBtn') && mwk('gone'), msg: `A milestone says what earned it ("You took up your errand") and can be let go with "Not this one", giving nothing (${JSON.stringify(msw)})` });
     checks.push({ ok: mwk('clean') && mwk('own'), msg: `"Welcome back" quotes your own words first, else the last story line without its roll or rule bits (${JSON.stringify(msw)})` });
+
+    // ---- First-player sweep 2026-12-10: what a newcomer met, fixed ----
+    const swB = await safe(`
+      const out = {}; const oI = window._doInlineRoll;
+      const foe = id => ({ id, name: 'Orc', endMax: 40, endCur: 40, parry: 1, armour: 1, might: 0, hateMax: 2, hateCur: 2, atkTN: 14,
+        attacks: [{ name: 'sword', dice: 2, dmg: 4, inj: 14 }], fell: '', engaged: true, wounded: false, slain: false, acted: false });
+      try {
+        const s = sagaState(); s.started = true; s.step = 'location';
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true; char.encounter.turn = 'hero'; char.encounter.round = 1;
+        char.encounter.foes = [foe('sw1')]; char.weapons = [{ name: 'Sword', dmg: 4, inj: '16', load: 2, prof: 'Swords' }];
+        char.profs = Object.assign(char.profs || {}, { Swords: 2 }); char.encounter.weaponIdx = 0; char.stance = 'open'; char.endCur = parseInt(char.endMax) || 20;
+        saveCharacter(); openNavGroup('play'); renderPlay();
+        out.stanceSay = /balanced/.test((document.querySelector('#battle-board .bb-st-say') || {}).textContent || '');
+        // a hit with one ✦; the foes always miss, so nothing waits on a dialog
+        window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? { total: 0, outcome: 'FAIL', icons: 0, featValue: 1, featSpecial: null, featLabel: '1', dice: [] } : { total: 25, outcome: 'SUCCESS', icons: 1, featValue: 5, featSpecial: null, featLabel: '5', dice: [] };
+        await boardAttack('sw1');
+        const bb = document.getElementById('battle-board');
+        out.head = (bb.querySelector('.bb-round strong') || {}).textContent;
+        out.mine = (bb.querySelector('.bb-mine') || {}).textContent || '';
+        const heavy = [...bb.querySelectorAll('button')].find(b => /Heavy Blow/.test(b.textContent));
+        out.heavy = !!heavy;
+        if (heavy) await boardSpecial('sw1', 'heavy');
+        const f = char.encounter.foes[0];
+        out.after = { turn: encTurn(), round: parseInt(char.encounter.round), acted: f.acted, goOn: !!document.querySelector('#battle-board [data-bot=board-go-on]') };
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._doInlineRoll = oI; char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !swB.err && swB.stanceSay && swB.head === 'Your blow lands' && /You hit the Orc/.test(swB.mine) && swB.heavy && swB.after && (swB.after.round > 1 || swB.after.turn === 'hero') && !swB.after.goOn,
+      msg: `Battle board: says what the stance does, keeps your own blow under you, reads "Your blow lands" while ✦ wait, and spending the last ✦ lets the foes strike without "The fight goes on" (${JSON.stringify(swB)})` });
+
+    const swC = await safe(`
+      const out = {};
+      try {
+        const s = sagaState(); s.started = true; s.step = 'location';
+        char.council = { active: true, topic: '(no topic set)', resistance: 3, attitude: 'open', introRolled: false, timeLimit: 0, attemptsUsed: 0, successesScored: 0, rolls: [], outcome: null };
+        saveCharacter(); playOpenScene('council'); renderPlay();
+        const sb = () => document.getElementById('scene-board');
+        out.title = (sb().querySelector('.sb-title') || {}).textContent;
+        out.pending = !!sb().querySelector('.sb-pending');
+        char.council.introRolled = true; char.council.timeLimit = 4;
+        char.council.rolls = [{ skill: 'Riddle', success: true, intro: true, detail: 'total 15 vs Wits TN 12 · Time Limit set to 4' }];
+        renderSceneBoard();
+        out.last = (sb().querySelector('.sb-last') || {}).textContent || '';
+        char.council.successesScored = 3; char.council.attemptsUsed = 4; renderCouncil();
+        const cc = document.getElementById('c-cancel-btn'); out.cancelHidden = !!cc && cc.hidden;
+        out.done = /Done — you won them over/.test(document.getElementById('c-end-options').textContent);
+        finalizeCouncil('success');
+        out.note = _playFeed.map(f => f.text).join(' | ');
+      } catch (e) { out.err = String(e && e.message || e); }
+      char.council = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.council || {})); sagaState().scene = null; saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !swC.err && swC.title === 'Winning someone over' && swC.pending && /good opening/.test(swC.last) && swC.cancelHidden && swC.done && /council ends/.test(swC.note) && !/no topic set/.test(swC.note),
+      msg: `Council: a blank topic reads "Winning someone over" (never "(no topic set)"), the board shows its time and its last roll, and once decided it offers "Done" with no "Cancel Council" (${JSON.stringify(swC)})` });
+
+    const swS = await safe(`
+      const out = {};
+      try {
+        const s = sagaState(); s.started = true; s.step = 'haven'; s.scene = null; char.experienceMode = 'milestone';
+        _playFeed.length = 0; window._beatSeen = 0;
+        playSay('The Oracle gives three words: <strong>Strengthen · Wondrous · Peace</strong>.');
+        offerMilestone('Accept a mission from a patron', null); renderPlay();
+        claimMilestone(0);
+        out.shown = (document.querySelector('#play-body .play-feed') || {}).textContent || '';
+        const keepFeed = _playFeed.slice(); _playFeed.length = 0; playWelcomeBack(); out.recap = (_playFeed.find(f => /Welcome back/.test(f.text)) || {}).text || 'none'; _playFeed.length = 0; keepFeed.forEach(f => _playFeed.push(f));
+        // a waiting beat: "Read on", and the next-step hint hides with the cards
+        playSay('One.'); playSay('Two.'); window._beatSeen = _playFeedN - 2; renderPlay();
+        out.readOn = /Read on/.test((document.querySelector('.beat-next') || {}).textContent || '');
+        const hint = document.querySelector('#play-body .play-next');
+        out.hintHidden = !hint || getComputedStyle(hint).display === 'none';
+        // a board's lines are not replayed as beats afterwards
+        char.council = { active: true, topic: 'x', resistance: 3, attitude: 'open', introRolled: false, timeLimit: 0, attemptsUsed: 0, successesScored: 0, rolls: [], outcome: null };
+        playOpenScene('council'); playSay('A line told on the council board.'); renderPlay();
+        char.council = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.council || {})); s.scene = null; renderPlay();
+        out.noWait = !document.querySelector('.story-beat.waiting');
+      } catch (e) { out.err = String(e && e.message || e); }
+      char.milestonesDue = []; sagaState().scene = null; _playFeed.length = 0; saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !swS.err && /Strengthen/.test(swS.shown) && /Milestone claimed/.test(swS.shown) && /Strengthen/.test(swS.recap) && !/Milestone/.test(swS.recap) && swS.readOn && swS.hintHidden && swS.noWait,
+      msg: `Story: claiming a milestone keeps what you were just told on screen; a waiting beat says "Read on" and hides the next-step hint; a council's lines are not replayed as beats after it (${JSON.stringify(swS)})` });
+
+    const swR = await safe(`
+      const out = {}; const oM = window.showModal;
+      try {
+        const s = sagaState(); s.started = true; s.step = 'haven'; s.scene = null; char.journey = Object.assign({}, char.journey, { active: false });
+        char.moriaMode = false; char.safeHaven = 'Hobbiton';
+        const seen = []; let n = 0;
+        window.showModal = async o => { seen.push(o); n++; return n === 1 ? 'Bree' : null; };
+        await playSetOut();
+        out.chips = (String(seen[0] && seen[0].message).match(/data-bot="place-chip"/g) || []).length;
+        out.byMap = ((seen[1] && seen[1].buttons) || []).map(b => b.label).find(l => /By the map/.test(l)) || '';
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.showModal = oM; return out;`);
+    checks.push({ ok: !swR.err && swR.chips >= 3 && /By the map — \d+ stretches/.test(swR.byMap),
+      msg: `Setting out offers towns near home to pick, and a place on the map gets its distance ("By the map — N stretches") (${JSON.stringify(swR)})` });
+
+    const swA = await safe(`
+      const out = {}; const oI = window._doInlineRoll;
+      try {
+        const s = sagaState(); s.started = true; s.step = 'journey'; s.scene = null;
+        char.fatigue = 0;
+        char.journey = Object.assign(JSON.parse(JSON.stringify(DEFAULT_CHARACTER.journey)), { active: true, destination: 'Bree', origin: 'Hobbiton', totalHexes: 4, currentHex: 4, travelFatigue: 5, events: [] });
+        window._doInlineRoll = () => ({ total: 15, outcome: 'SUCCESS', icons: 0, featValue: 8, featSpecial: null, featLabel: '8', dice: [] });
+        _playFeed.length = 0;
+        await playArrive();
+        out.text = _playFeed.map(f => _playPlainText(f.text)).join(' | ');
+        out.fat = char.fatigue;
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._doInlineRoll = oI; char.fatigue = 0; _playFeed.length = 0; saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !swA.err && /5 Travel Fatigue/.test(swA.text) && /shed 1/.test(swA.text) && /\+4 Fatigue/.test(swA.text) && swA.fat === 4,
+      msg: `Arriving says how the road's Fatigue became what you carry (5 on the road, the arrival roll shed 1, +4) (${JSON.stringify(swA)})` });
+
+    const swH = await safe(`
+      const out = {};
+      try {
+        char.fatigue = 3; render(); openNavGroup('hero');
+        const sheet = document.getElementById('hero-sheet');
+        out.dots = [...sheet.querySelectorAll('.hp-dot')].map(d => d.textContent);
+        out.fat = /3\\s*Fatigue/.test((sheet.querySelector('.hp-vit') || {}).textContent || '');
+      } catch (e) { out.err = String(e && e.message || e); }
+      char.fatigue = 0; render(); openNavGroup('play');
+      return out;`);
+    checks.push({ ok: !swH.err && swH.dots.join() === 'You,Skills,Arms,Traits' && swH.fat,
+      msg: `Hero pages: one "Gear" only (the page is "Arms"), and the You page shows the Fatigue you carry (${JSON.stringify(swH)})` });
+
+    const swF = await safe(`
+      const out = {}; const oT = window.showToast; let toast = '';
+      try {
+        window.showToast = m => { toast += String(m); };
+        char.shadow = 0; char.fatigue = 2;
+        openFPWizard(true); fpState.phaseType = 'ordinary'; fpRenderStep2();
+        out.asked = getComputedStyle(document.getElementById('fp-shadow-block')).display !== 'none';
+        out.noShadowNote = getComputedStyle(document.getElementById('fp-no-shadow')).display !== 'none';
+        out.fatNote = /all 2 lifts/.test(document.getElementById('fp-hope-recovery').textContent);
+        fpApplyRecovery(); out.toast = toast;
+        out.steps = [...document.querySelectorAll('#scene-board .sb-steps li, .sb-steps li')].length;
+        char.fpModeActive = true; openSpendXP('skill'); out.xor = /XOR/.test(document.getElementById('spend-xp-overlay').textContent);
+        document.getElementById('spend-xp-overlay').classList.remove('show'); char.fpModeActive = false;
+        out.tell = typeof UNDERTAKING_TELL === 'object' && /Oracle/.test(UNDERTAKING_TELL['Gather Rumours'] || '');
+        fpClose();
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.showToast = oT; char.fatigue = 0; char.fpWizardState = null; saveCharacter();
+      return out;`);
+    checks.push({ ok: !swF.err && !swF.asked && swF.noShadowNote && swF.fatNote && !/Shadow/.test(swF.toast) && !swF.xor && swF.tell,
+      msg: `Fellowship Phase: with no Shadow it does not ask how much to shed (nor claim −1 of 0), says the Fatigue will lift, Spend XP has no "XOR", and Gather Rumours says what to do (${JSON.stringify(swF)})` });
+
+    const swJ = await safe(`
+      const out = {}; const sc0 = JSON.stringify(journal.scenes), en0 = JSON.stringify(journal.entries), act0 = journal.activeSceneId;
+      try {
+        openNavGroup('play');
+        journal.scenes = []; journal.entries = [];
+        for (let i = 1; i <= 4; i++) { const id = 'swj' + i; journal.scenes.push({ id, title: 'Scene ' + i, date: journal.clock ? Object.assign({}, journal.clock) : {} }); journal.entries.push({ id: 'e' + i, sceneId: id, kind: 'prose', text: 'Line ' + i }); }
+        journal.activeSceneId = 'swj4';
+        renderChronicleTimeline();         // drawn while the Journal is hidden
+        openNavGroup('journal');
+        await new Promise(r => setTimeout(r, 400));
+        out.folio = (document.querySelector('#ch-timeline .ch-folio') || {}).textContent;
+      } catch (e) { out.err = String(e && e.message || e); }
+      journal.scenes = JSON.parse(sc0); journal.entries = JSON.parse(en0); journal.activeSceneId = act0; saveJournal && saveJournal(); openNavGroup('play');
+      return out;`);
+    checks.push({ ok: !swJ.err && swJ.folio === 'Page 4 of 4', msg: `The Journal opens on the scene being written, even when it was drawn while hidden (${JSON.stringify(swJ)})` });
+
+    const swM = await safe(`
+      const out = {}; const saved = JSON.stringify({ saga: char.saga, mission: char.mission, moria: char.moriaMode, patron: char.patron, haven: char.safeHaven, hope: char.hopeMax, hc: char.hopeCur, fr: char.fellowshipRating, prev: char._moriaPrev, mb: char.moriaHopeBonus, hr: char.huntRegion });
+      const oC = window.confirmStyled;
+      try {
+        window.confirmStyled = async () => true;
+        const s = sagaState(); s.started = true; s.ended = false; s.premise = 'A powerful servant of the Enemy lurks nearby.';
+        char.mission = {}; char.moriaMode = false;
+        await toggleMoriaMode();
+        out.premise = s.premise; out.mission = (char.mission || {}).objective;
+        out.odds = [...document.querySelectorAll('#ask-odds .seg-btn')].map(b => b.textContent).join(',');
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.confirmStyled = oC;
+      const v = JSON.parse(saved); char.saga = v.saga; char.mission = v.mission; char.moriaMode = v.moria; char.patron = v.patron; char.safeHaven = v.haven; char.hopeMax = v.hope; char.hopeCur = v.hc; char.fellowshipRating = v.fr; char._moriaPrev = v.prev; char.moriaHopeBonus = v.mb; char.huntRegion = v.hr;
+      saveCharacter(); render(); refreshStriderUI(); renderPlay();
+      return out;`);
+    checks.push({ ok: !swM.err && swM.premise && swM.premise === swM.mission && !/servant of the Enemy lurks/.test(swM.premise) && /Middling/.test(swM.odds) && /Unthinkable/.test(swM.odds) && !/Even|Unlikely/.test(swM.odds),
+      msg: `Turning Moria on mid-saga gives Balin's own mission as the errand; the Oracle's odds use the book's names (Middling, Unthinkable) (${JSON.stringify(swM)})` });
+
+    const swV = await safe(`
+      const out = {};
+      try {
+        const cs = el => getComputedStyle(el);
+        const lum = c => { const m = c.match(/\\d+(\\.\\d+)?/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
+        const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+        const was = localStorage.getItem('tor2e-theme');
+        localStorage.setItem('tor2e-theme', 'hc'); applyTheme(); render(); openNavGroup('hero');
+        const dot = document.querySelector('#hero-sheet .hp-dot.on');
+        out.hc = dot ? +ratio(cs(dot).color, cs(dot).backgroundColor).toFixed(2) : null;
+        if (was === null) localStorage.removeItem('tor2e-theme'); else localStorage.setItem('tor2e-theme', was); applyTheme(); openNavGroup('play');
+        out.good = [...document.querySelectorAll('.fr-good')].length + (typeof _pregenGoodAt === 'function' ? _pregenGoodAt(PREGENS[0]).length * 100 : 0);
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;`);
+    checks.push({ ok: !swV.err && swV.hc >= 4.5 && swV.good >= 300, msg: `High contrast: the open hero page tab is readable (≥4.5:1); each ready-made hero says what it is good at (${JSON.stringify(swV)})` });
+
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.waitForTimeout(300);
+    const swD = await page.evaluate(() => { const all = [...document.querySelectorAll('.menu-btn')].map(m => { const r = m.getBoundingClientRect(); return { id: m.id, cls: m.className, right: Math.round(r.right), w: Math.round(r.width) }; }); const m = all.find(x => x.w > 0); return m ? { right: m.right, w: innerWidth, all } : { right: 0, w: innerWidth, all, slim: document.body.className }; });
+    await page.setViewportSize({ width: 390, height: 844 });
+    checks.push({ ok: !!swD && swD.right > swD.w - 60, msg: `On a desktop the header's menu button sits at the right edge, not mid-screen (${JSON.stringify(swD)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

@@ -1791,9 +1791,9 @@ function renderChronicleTimeline() {
         <div class="ch-title" style="font-weight:700;color:var(--ink);font-size:var(--fs-sm)">${escapeHtml(sc.title)}${active ? ' <span style="font-size:var(--fs-xs);background:var(--gold);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle">OPEN</span>' : ''}${collapsed ? ` <span style="font-size:var(--fs-xs);color:var(--text-faint);font-weight:400">(${blocks.length})</span>` : ''}</div>
         <div class="ch-state" style="font-size:var(--fs-xs);color:var(--text-faint)">${sc.state ? stateLabel(sc.state) : ''}</div>
       </div>
-      ${active ? '' : `<button onclick="setActiveScene('${sc.id}')" title="Write here" style="background:none;border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-xs);padding:2px 6px;cursor:pointer;color:var(--ink)">Write here</button>`}
+      <span class="ch-sc-acts">${active ? '' : `<button onclick="setActiveScene('${sc.id}')" title="Write here" style="background:none;border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-xs);padding:2px 6px;cursor:pointer;color:var(--ink)">Write here</button>`}
       <button onclick="renameScene('${sc.id}')" title="Rename" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:var(--fs-sm)">✎</button>
-      <button onclick="deleteScene('${sc.id}')" title="Delete scene" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:var(--fs-md)">×</button>
+      <button onclick="deleteScene('${sc.id}')" title="Delete scene" aria-label="Delete scene" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:var(--fs-md)">×</button></span>
     </div>`;
     if (collapsed) { pages.push({ id: sc.id, title: sc.title, html: html.slice(pageStart) }); html = html.slice(0, pageStart); return; }
     // Interleaved play-log: blocks in written order — a dimmed roll result, then its description.
@@ -1870,12 +1870,18 @@ function renderChronicleTimeline() {
   // Keep the reader's page only while it is the same book: same pages, same scene being written.
   // A count alone let a different journal of the same length open on a stale page.
   const bookKey = pages.map(p => p.id).join(',') + '|' + (journal.activeSceneId || '');
-  const keep = wrap.querySelector('.ch-book'); const prevLeft = keep && keep.dataset.key === bookKey ? keep.scrollLeft : null;
+  const keep = wrap.querySelector('.ch-book'); const prevLeft = keep && keep.dataset.key === bookKey && keep.dataset.placed === '1' ? keep.scrollLeft : null;
   wrap.innerHTML = html + `<div class="ch-pager"><button type="button" class="ch-turn" onclick="chTurn(-1)" aria-label="Previous page">‹</button><span class="ch-folio" aria-live="polite"></span><button type="button" class="ch-turn" onclick="chTurn(1)" aria-label="Next page">›</button></div>
     <div class="ch-book" data-n="${pages.length}" data-key="${escapeHtml(bookKey)}" onscroll="chFolio()">${pages.map((p, i) => `<section class="ch-page" data-i="${i}" aria-label="Page ${i + 1} — ${escapeHtml(p.title)}">${p.html}<div class="ch-pno">${i + 1}</div></section>`).join('')}</div>`;
   const book = wrap.querySelector('.ch-book');
-  const go = () => { book.scrollLeft = prevLeft !== null ? prevLeft : book.children[open].offsetLeft - book.offsetLeft; chFolio(); };
+  // The book is often drawn while the Journal is hidden (offsetLeft 0), so it opened on page 1 — the
+  // oldest scene. Place it again the first time it is actually on screen (sweep 2026-12-10).
+  const go = () => { if (!book.clientWidth) return false; book.scrollLeft = prevLeft !== null ? prevLeft : book.children[open].offsetLeft - book.offsetLeft; book.dataset.placed = '1'; chFolio(); return true; };
   go(); requestAnimationFrame(go);
+  if (typeof IntersectionObserver === 'function') {
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && go()) io.disconnect(); });
+    io.observe(book);
+  }
 }
 /** The Chronicle book: which page is open, and turning it. */
 function _chPageNow() { const b = document.querySelector('#ch-timeline .ch-book'); return b ? Math.round(b.scrollLeft / Math.max(1, b.clientWidth)) : 0; }

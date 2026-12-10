@@ -3506,7 +3506,7 @@ function renderSpendXP(mode) {
   const ap = parseInt(char.advPts) || 0;
   const available = mode === 'skill' ? sp : ap;
   const fpHint = char.fpModeActive
-    ? `<br><small style="color:var(--gold);font-weight:600">⚠️ Fellowship Phase mode: 1 rank max per Skill/Prof per FP; Valour XOR Wisdom per FP. Already spent: ${Object.keys(char.fpSpend?.skills || {}).length} skill rank(s), ${Object.keys(char.fpSpend?.profs || {}).length} prof rank(s)${char.fpSpend?.valour ? ', Valour' : ''}${char.fpSpend?.wisdom ? ', Wisdom' : ''}.</small>`
+    ? `<br><small style="color:var(--gold);font-weight:600">In this Fellowship Phase you may raise each skill or weapon skill by one rank, and Valour or Wisdom, not both. Already spent: ${Object.keys(char.fpSpend?.skills || {}).length} skill rank(s), ${Object.keys(char.fpSpend?.profs || {}).length} prof rank(s)${char.fpSpend?.valour ? ', Valour' : ''}${char.fpSpend?.wisdom ? ', Wisdom' : ''}.</small>`
     : `<br><small style="color:var(--text-muted)">Outside a Fellowship Phase, so no per-phase limits apply. By the rules, points are spent at the end of an adventure.</small>`;
   budgetEl.innerHTML = (mode === 'skill' ? `Available: ${sp} Skill Points` : `Available: ${ap} Adventure Points`) + fpHint;
 
@@ -4577,13 +4577,16 @@ function renderBattleBoard() {
   const stName = { forward: 'Forward', open: 'Open', defensive: 'Defensive', rearward: 'Rearward', skirmish: 'Skirmish' };
   const end = parseInt(char.endCur) || 0, endMax = parseInt(char.endMax) || 0, hope = parseInt(char.hopeCur) || 0, hopeMax = parseInt(char.hopeMax) || 0;
   const sh = (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0);
-  const head = heroDown() ? 'You lie senseless' : turn === 'hero' ? 'Your turn' : 'The foes strike';
+  const spend = turn === 'foes' && !_bbBusy && Object.keys(_encPierceState).length > 0;
+  const head = heroDown() ? 'You lie senseless' : turn === 'hero' ? 'Your turn' : spend ? 'Your blow lands' : 'The foes strike';
+  const last = window._bbLast && window._bbLast.round === (parseInt(e.round) || 1) ? window._bbLast : null;
   bb.innerHTML = `
     <div class="bb-round" data-bot="board-round" data-bot-round="${parseInt(e.round) || 1}" data-bot-turn="${turn}" data-bot-busy="${!!_bbBusy}"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
     <div class="bb-foes">${foes}</div>
-    <div class="bb-cue">${mine ? `Tap a foe to strike with <button type="button" class="bb-weapon" onclick="boardWeapon()" aria-label="Weapon: ${escapeHtml(w ? w.name : 'none')} — tap to change">${escapeHtml(w ? w.name : 'bare hands')}</button>` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
-    <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong></div>
-    <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small></button>`).join('')}</div>
+    <div class="bb-cue">${mine ? `Tap a foe to strike with <button type="button" class="bb-weapon" onclick="boardWeapon()" aria-label="Weapon: ${escapeHtml(w ? w.name : 'none')} — tap to change">${escapeHtml(w ? w.name : 'bare hands')}</button>` : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : turn === 'foes' ? 'Their blows fall…' : ''}</div>
+    <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong>${last ? `<span class="bb-word bb-mine ${last.good ? 'good' : ''}" data-bot="board-mine">${escapeHtml(last.text)}</span>` : ''}</div>
+    <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}: ${STANCE_SHORT[s] || ''}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small></button>`).join('')}</div>
+    <p class="bb-st-say" data-bot="board-stance-say"><strong>${stName[st] || ''}:</strong> ${STANCE_SHORT[st] || ''}</p>
     ${!_bbBusy ? Object.keys(_encPierceState).map(id => encSpecialButtons(id, true)).join('') : ''}
     ${turn === 'foes' && !_bbBusy ? `<button type="button" class="btn ${Object.keys(_encPierceState).length ? 'btn-secondary' : ''} btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">${Object.keys(_encPierceState).length ? 'Done — the foes strike' : 'The fight goes on'}</button>` : ''}
     <div class="bb-acts">
@@ -4618,22 +4621,33 @@ function _bbSay(id) {
 async function boardAttack(id) {
   if (_bbBusy || encTurn() !== 'hero') return;
   _bbBusy = true;
-  try { await playTells(() => heroAttackFoe(id, { bare: true })); _bbSay(id); } finally { _bbBusy = false; }
+  try { await playTells(() => heroAttackFoe(id, { bare: true })); _bbSay(id); _bbRemember(id); } finally { _bbBusy = false; }
   if (typeof renderPlay === 'function') renderPlay();
   // A hit with ✦ to spare can Pierce (Core Rules p.99): the board waits for that choice instead of
   // letting the foes strike at once. Every ✦ on the board used to go to waste (playtest 7, M4).
   if (_encPierceState[id]) { renderBattleBoard(); return; }
   await _boardFoesTurn();
 }
-/** Spend one ✦ of the blow just struck, on the board. */
-function boardSpecial(id, kind) {
+/** Your own last blow, kept under your portrait for the round (the foe's card soon shows its reply). */
+function _bbRemember(id) {
+  const f = getFoe(id); if (!f) return;
+  const said = String(_encShows[id] || _encResults[id] || '').replace(/<[^>]+>/g, ' ');
+  const word = (said.match(/\b(Slain!|Hit|Miss)\b/) || [])[0];
+  if (!word) return;
+  window._bbLast = { round: parseInt(enc().round) || 1, good: word !== 'Miss', text: word === 'Miss' ? `You miss the ${f.name}` : word === 'Slain!' ? `You slay the ${f.name}` : `You hit the ${f.name}` };
+}
+/** Spend one ✦ of the blow just struck, on the board. When the last ✦ is spent the foes strike —
+    the board used to wait on "The fight goes on" with nothing left to choose (sweep 2026-12-10). */
+async function boardSpecial(id, kind) {
   if (_bbBusy || !_encPierceState[id]) return;
   playTells(() => encSpecial(id, kind)); _bbSay(id);
   if (typeof renderPlay === 'function') renderPlay();
+  if (!Object.keys(_encPierceState).length && battleBoardOn()) { await _boardFoesTurn(); return; }
   renderBattleBoard();
 }
 async function boardSkip() {
   if (_bbBusy || encTurn() !== 'hero') return;
+  window._bbLast = { round: parseInt(enc().round) || 1, good: false, text: 'You hold back this round' };
   await encHeroPass();
   await _boardFoesTurn();
 }

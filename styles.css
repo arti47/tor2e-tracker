@@ -3196,7 +3196,7 @@ body.night #ch-oracle-q, body.night #ch-search, body.night #history-search, body
 .beat-next { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-family: var(--font-body); font-size: var(--fs-sm); font-weight: 700; color: var(--gold); animation: nudge 1.4s ease-in-out infinite; }
 .beat-next .ic { width: 16px; height: 16px; }
 @keyframes nudge { 50% { transform: translateX(4px); } }
-#play-body.beats-waiting .play-choices { display: none; }
+#play-body.beats-waiting .play-choices, #play-body.beats-waiting .play-next { display: none; }
 @media (prefers-reduced-motion: reduce) { .ps-svg, .beat-next, .story-beat .beat-cur { animation: none; } }
 
 /* Choice cards: two columns of big picture cards, a few words each */
@@ -3280,6 +3280,8 @@ body.day .bboard { background: radial-gradient(ellipse 120% 70% at 50% 0%, #7a4a
 .bb-weapon { border: 1px solid rgba(243, 212, 138, .5); background: rgba(243, 212, 138, .12); color: #f3d48a; border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: var(--fs-sm); }
 .bb-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 6px 0 10px; }
 .bb-hero strong { font-family: var(--font-display); font-size: 18px; }
+.bb-hero .bb-word.bb-mine { position: static; font-size: 12px; margin-top: 2px; }
+.bb-st-say { text-align: center; margin: 6px 0 2px; font-size: var(--fs-sm); color: rgba(246, 234, 214, .78); }
 .bb-stances { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: rgba(0,0,0,.25); padding: 4px; border-radius: 14px; margin-bottom: 10px; }
 .bb-st { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border: 0; border-radius: 10px; background: transparent; color: rgba(246, 234, 214, .7); }
 .bb-st .ic { width: 22px; height: 22px; }
@@ -3315,7 +3317,7 @@ body.day .sboard { background: radial-gradient(ellipse 120% 80% at 50% 0%, #5a54
 .sb-skill.fav { border-color: rgba(243, 212, 138, .55); }
 .sb-more { width: 100%; margin-top: 10px; color: rgba(242, 234, 217, .75) !important; }
 .sb-hearth .pscene { height: 150px; border-radius: 20px 20px 0 0; }
-.sb-steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 14px; margin: 6px 0 0; counter-reset: st; }
+.sb-steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 14px; margin: 6px 0 0; counter-reset: st; }
 .sb-steps li { counter-increment: st; background: rgba(255,255,255,.06); border-radius: 12px; padding: 8px 6px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
 .sb-steps li::before { content: counter(st); font-family: var(--font-display); color: #f3d48a; font-size: 18px; }
 .sb-steps strong { font-size: var(--fs-sm); } .sb-steps small { font-size: 11px; color: rgba(242, 234, 217, .65); }
@@ -3339,6 +3341,7 @@ body.day .sboard { background: radial-gradient(ellipse 120% 80% at 50% 0%, #5a54
 .hp-dots { display: flex; justify-content: center; gap: 6px; margin: 0 0 var(--sp-2); position: sticky; top: 0; z-index: 2; }
 .hp-dot { font: inherit; font-size: var(--fs-xs); font-variant: small-caps; letter-spacing: .06em; padding: 6px 14px; min-height: 36px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text-muted); cursor: pointer; }
 .hp-dot.on { background: var(--gold); border-color: var(--gold); color: #1a140c; }
+body.theme-hc .hp-dot.on { color: #fff; }
 .hp-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 0; }
 .hp-track::-webkit-scrollbar { display: none; }
 .hp-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; padding: 0 1px; box-sizing: border-box; }
@@ -3408,6 +3411,7 @@ body.night .hp-vit .e strong { color: var(--red-light); }   /* red on the night 
 .fr-hero strong { font-family: var(--font-display, serif); font-size: var(--fs-lg); line-height: 1.1; margin-top: 6px; }
 .fr-hero small { color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.2; }
 .fr-hero .fr-call { color: var(--gold); font-variant: small-caps; letter-spacing: .04em; }
+.fr-hero .fr-good { color: var(--text-muted); font-size: 11px; line-height: 1.3; margin-top: 4px; }
 .fr-face { display: block; }
 .fr-face .silhouette { fill: rgba(255, 238, 205, .85); opacity: 1 !important; position: static !important; }
 .fr-face .silhouette .s-line, .fr-face .silhouette .s-thin { fill: none; stroke: rgba(255, 238, 205, .85); }
@@ -3521,3 +3525,27 @@ body.hdr-slim .header #char-name { display: none !important; }
 .play-next { margin: var(--sp-3) 2px var(--sp-2); font-size: var(--fs-md); line-height: 1.45; color: var(--text-muted); }
 .play-next .pn-lead { font-family: var(--font-display, serif); font-variant: small-caps; letter-spacing: .04em; color: var(--gold); }
 .play-next strong { color: var(--ink); }
+
+/* Sweep 2026-12-10: the last roll of a council / long task on its board. */
+.sb-last { margin: 10px 0 4px; padding: 8px 10px; border-radius: var(--r-sm); background: rgba(255,255,255,.05); }
+.sb-last > * { border: 0 !important; padding: 0 !important; margin: 0 !important; }
+.sb-pending { display: block; font-size: var(--fs-xs); color: var(--text-faint); padding: 6px 4px; text-align: center; }
+.sb-last .slog-n { display: none; }
+
+/* Sweep 2026-12-10: "Read on" looks like the one thing to tap while the choices wait. */
+.story-beat.waiting .beat-next { margin-top: 10px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--gold); background: rgba(217,176,101,.12); }
+.ccard .c-more-n { display: block; font-size: var(--fs-xs); color: var(--text-muted); margin-top: 2px; }
+
+.place-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.place-chips .seg-chip { width: auto !important; flex: 0 0 auto; margin: 0 !important; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--ink); }
+
+/* Sweep 2026-12-10: a scene's heading reads across the page; its Write here / rename / delete sit on
+   their own line instead of squeezing the date and the title into a narrow column. */
+#ch-timeline .ch-scene-h { flex-wrap: wrap; }
+#ch-timeline .ch-sc-acts { flex: 1 0 100%; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+#ch-timeline .ch-sc-acts button { min-height: 36px; }
+/* Sweep 2026-12-10: the vitals moved into the portrait, so the header row takes the whole width on a
+   desktop — the Eye and the menu button sat in the middle of the screen. */
+@media (min-width: 1100px) { .storybook .header-row { grid-column: 1 / -1; } }
+/* Sweep 2026-12-10: on a phone the Band chip shows three faces, so the hero's name is not cut to "Re…". */
+@media (max-width: 480px) { .storybook .bp-head:nth-child(n+4) { display: none; } }

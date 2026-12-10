@@ -1146,7 +1146,7 @@
   <div class="card" id="council-setup-card" style="display:none">
     <h3 class="card-title" id="council-setup-title" data-hint="Resistance">Set up the Council</h3>
     <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5" data-solo-text="A council is a formal gathering where the stakes are high — a plea, a bargain, a warning. To win it you must accumulate successful rolls equal to the <strong>Resistance</strong>, within a <strong>Time Limit</strong> set by your opening roll.">A council is a formal gathering where the stakes are high. To win, the Company must accumulate successful rolls equal to the Resistance, within a Time Limit determined by the Introduction roll.</p>
-    <div class="field"><label>Topic / Goal</label><input id="c-topic" placeholder="e.g. Petition Elrond for safe passage"></div>
+    <div class="field"><label>Topic / Goal</label><input id="c-topic" placeholder="e.g. Ask for safe passage"></div>
     <div style="margin-top:10px">
       <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Resistance</label>
       <div class="seg-btns" id="c-resistance-pick" style="margin-top:4px">
@@ -1169,7 +1169,7 @@
   </div>
 
   <div class="card" id="council-active-card" style="display:none">
-    <h3 class="card-title">Council in Progress</h3>
+    <h3 class="card-title">The council</h3>
     <div id="c-summary" style="font-size:var(--fs-sm);line-height:1.6;margin-bottom:10px"></div>
 
     <!-- Progress bars -->
@@ -1257,7 +1257,7 @@
   <div class="card" id="se-setup-card" style="display:none">
     <h3 class="card-title" id="endeavour-setup-title" data-hint="Resistance">Set up the Endeavour</h3>
     <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5">A Skill Endeavour is a complicated task that requires multiple rolls — searching a wide area, fortifying a steading, deciphering a riddle. Players accumulate successes equal to Resistance within the Time Limit.</p>
-    <div class="field"><label>Task</label><input id="se-task" placeholder="e.g. Search the ruined keep for clues"></div>
+    <div class="field"><label>Task</label><input id="se-task" placeholder="e.g. Search the ruins"></div>
     <div style="margin-top:10px">
       <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Resistance</label>
       <div class="seg-btns" id="se-resistance-pick" style="margin-top:4px">
@@ -1289,7 +1289,7 @@
   </div>
 
   <div class="card" id="se-active-card" style="display:none">
-    <h3 class="card-title">Endeavour in Progress</h3>
+    <h3 class="card-title">The long task</h3>
     <div id="se-summary" style="font-size:var(--fs-sm);line-height:1.6;margin-bottom:10px"></div>
 
     <div style="margin-bottom:10px">
@@ -1672,9 +1672,9 @@
     <div class="seg-btns" id="ask-odds" role="group" aria-label="How likely is yes?">
       <button class="seg-btn" data-val="certain" onclick="setAskOdds('certain')">Certain</button>
       <button class="seg-btn" data-val="likely" onclick="setAskOdds('likely')">Likely</button>
-      <button class="seg-btn active" data-val="middling" onclick="setAskOdds('middling')">Even</button>
+      <button class="seg-btn active" data-val="middling" onclick="setAskOdds('middling')">Middling</button>
       <button class="seg-btn" data-val="doubtful" onclick="setAskOdds('doubtful')">Doubtful</button>
-      <button class="seg-btn" data-val="unthinkable" onclick="setAskOdds('unthinkable')">Unlikely</button>
+      <button class="seg-btn" data-val="unthinkable" onclick="setAskOdds('unthinkable')">Unthinkable</button>
     </div>
     <div class="ask-btns">
       <button class="btn" onclick="askYesNo()">Yes or no?</button>
@@ -2150,7 +2150,7 @@
   <div class="menu" style="max-width:440px;width:92%">
     <h3 id="styled-modal-title" data-bot="modal-title">Confirm</h3>
     <div id="styled-modal-body" data-bot="modal-body" style="font-size:var(--fs-md);line-height:1.55;color:var(--ink);white-space:pre-wrap;margin-bottom:10px"></div>
-    <input id="styled-modal-input" data-bot="modal-input" style="display:none;width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg);color:var(--ink);font-size:var(--fs-md);margin-bottom:10px">
+    <textarea id="styled-modal-input" data-bot="modal-input" rows="1" style="display:none;width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg);color:var(--ink);font-size:var(--fs-md);margin-bottom:10px;resize:none;overflow:hidden;font-family:inherit;line-height:1.4"></textarea>
     <div id="styled-modal-buttons" style="display:flex;flex-direction:column;gap:6px"></div>
   </div>
 </div>
@@ -2487,8 +2487,8 @@
 
     <!-- Step 1: Phase Type -->
     <div class="fp-step" id="fp-step-1">
-      <p class="hint" style="text-align:left;line-height:1.6">A Fellowship Phase concludes the Adventuring Phase. <strong>Ordinary phases</strong> last a week to a season. <strong>Yule</strong> is the winter end-of-year — ages everyone by 1, restores all Hope, grants WITS bonus Skill Points, and unlocks Yule-only undertakings (Heal Scars, Raise an Heir, Recount a Story).</p>
-      <p class="hint" style="text-align:left;color:var(--text-muted)">Yule comes once every ~3 phases. Tap Yule if it's been about a year since your last Yule, or your group is treating this as the winter festival.</p>
+      <p class="hint" style="text-align:left;line-height:1.6">A Fellowship Phase is the rest between adventures: <strong>an ordinary one</strong> lasts a week to a season. <strong>Yule</strong> is the year's end: your hero grows a year older, all Hope returns, you gain extra Skill points (as many as your Wits), and three more things you can do open up.</p>
+      <p class="hint" style="text-align:left;color:var(--text-muted)">Yule comes about once every three phases. Pick it when about a year has passed since the last one.</p>
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="opt-card" onclick="fpSetPhaseType('ordinary')" id="fp-type-ord" aria-pressed="false"><svg class="opt-art" viewBox="0 0 120 48" aria-hidden="true"><path d="M20 46V20l40-16 40 16v26"/><path d="M42 46V32a18 18 0 0 1 36 0v14"/><path d="M60 44c-6 0-9-4-7-9 2 2 4 2 5 0 1-4 3-6 6-8 0 5 5 7 4 11-1 4-4 6-8 6z" class="fl"/><path d="M8 46h104"/></svg><strong>Ordinary</strong><small>a week to a season</small></button>
         <button class="opt-card" onclick="fpSetPhaseType('yule')" id="fp-type-yule" aria-pressed="false"><svg class="opt-art" viewBox="0 0 120 48" aria-hidden="true"><path d="M26 40h68l6-6H32z" class="log"/><path d="M40 34V22M60 34V18M80 34V22"/><path d="M40 20c-2-2-2-4 0-6 2 2 2 4 0 6zM60 16c-2-2-2-4 0-6 2 2 2 4 0 6zM80 20c-2-2-2-4 0-6 2 2 2 4 0 6z" class="fl"/><path d="M104 8v12M98 11l12 6M98 17l12-6M14 12v10M9 14.5l10 5M9 19.5l10-5"/><path d="M8 46h104"/></svg><strong>Yule</strong><small>year's end · age +1 · full Hope</small></button>
@@ -2502,13 +2502,16 @@
       <div id="fp-hope-recovery" style="padding:10px;background:var(--bg-deep);border-radius:var(--r-sm);margin-bottom:10px;font-size:var(--fs-sm);line-height:1.5"></div>
       <div id="fp-yule-extras" style="display:none;padding:10px;background:var(--gold-soft);border:1px solid var(--gold);border-radius:var(--r-sm);margin-bottom:10px;font-size:var(--fs-sm);line-height:1.5"></div>
       <div id="fp-shadow-taint" style="display:none;padding:10px;background:var(--red-soft);border:1px solid var(--red-dark);border-radius:var(--r-sm);margin-bottom:10px;font-size:var(--fs-sm);line-height:1.5"></div>
-      <h4 style="margin:14px 0 6px;color:var(--red-dark);font-size:var(--fs-sm)">Shadow Removal (Adventuring Phase outcome)</h4>
+      <p class="hint" id="fp-no-shadow" style="display:none;text-align:left">You carry no Shadow, so there is none to shed this time.</p>
+      <div id="fp-shadow-block">
+      <h4 style="margin:14px 0 6px;color:var(--red-dark);font-size:var(--fs-sm)">Shedding Shadow</h4>
       <p class="hint" style="text-align:left;margin-bottom:8px" data-solo-text="How well did your hero hold out against the Shadow this Adventuring Phase?">How effective was the Company against the Shadow this Adventuring Phase?</p>
       <div style="display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm)">
         <label><input type="radio" name="fp-shadow-rm" value="0"> None — no positive outcome (no Shadow removed)</label>
         <label><input type="radio" name="fp-shadow-rm" value="1" checked> Marginal interference with Shadow (−1 Shadow)</label>
         <label><input type="radio" name="fp-shadow-rm" value="2"> Actively hindered/damaged the Enemy (−2 Shadow)</label>
         <label><input type="radio" name="fp-shadow-rm" value="3"> Gained Dark Lord's attention (−3 Shadow)</label>
+      </div>
       </div>
       <button class="add-row-btn" onclick="fpApplyRecovery()" id="fp-recovery-apply" style="width:100%;margin-top:10px">Apply Recovery</button>
       <p class="hint" id="fp-recovery-status" style="margin-top:8px;text-align:center;color:var(--gold);font-weight:600"></p>
