@@ -1,22 +1,27 @@
 {
   "name": "tor2e-tracker",
   "version": "1.0.0",
-  "description": "TOR2E Character Tracker \u2014 a single-file offline PWA. This package.json only declares the dev-only headless regression harness; the shipped app has no runtime dependencies.",
+  "description": "TOR2E Character Tracker — a single-file offline PWA. This package.json only declares the dev-only headless regression harness; the shipped app has no runtime dependencies.",
   "private": true,
   "scripts": {
     "test": "node tests/run.js",
     "bots": "play-bots run",
     "bots:quick": "play-bots run --quick",
     "bots:update": "npx --yes github:arti47/play-bots init --update && npm install",
-    "pretest": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.3.1 || echo \"[play-bots] using the installed copy\")",
-    "prebots": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.3.1 || echo \"[play-bots] using the installed copy\")",
-    "prebots:quick": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.3.1 || echo \"[play-bots] using the installed copy\")",
+    "pretest": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.7.0 || echo \"[play-bots] using the installed copy\")",
+    "prebots": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.7.0 || echo \"[play-bots] using the installed copy\")",
+    "prebots:quick": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.7.0 || echo \"[play-bots] using the installed copy\")",
     "bots:ux": "play-bots ux",
     "bots:ux:all": "play-bots ux --personas all",
-    "prebots:ux": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.3.1 || echo \"[play-bots] using the installed copy\")"
+    "prebots:ux": "(play-bots latest || npm install --no-save --no-audit --no-fund github:arti47/play-bots#v1.7.0 || echo \"[play-bots] using the installed copy\")",
+    "bots:explore": "play-bots explore",
+    "bots:health": "play-bots health",
+    "bots:rules": "play-bots rules",
+    "bots:ui": "play-bots ui",
+    "bots:trends": "play-bots trends"
   },
   "devDependencies": {
-    "play-bots": "github:arti47/play-bots#v1.3.1",
+    "play-bots": "github:arti47/play-bots#v1.7.0",
     "playwright-core": "^1.49.0"
   }
 }
