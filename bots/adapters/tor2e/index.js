@@ -13,6 +13,8 @@
 const F = require("./flows");
 const ref = require("./referee");
 const T = require("./table");
+const RB = require("./rulebook");
+const UI = require("./ui");
 
 /* The real database.rules.json, with one change for play-bots' stand-in Firebase (fakefire):
    `.info/connected` is always readable in real Firebase, but fakefire checks it against the rules
@@ -247,6 +249,8 @@ module.exports = {
   screenMap: {
     "dialog-close": { css: ".menu-overlay.show button.close" },
     toast: { css: ".toast" },
+    ...RB.screenMap,
+    ...UI.screenMap,
   },
 
   styleHints: { fighter: {}, caster: {}, cautious: {}, chaos: {} },
@@ -311,6 +315,13 @@ module.exports = {
   },
 
   ux: require("./ux"),
+
+  // Rules checks (npm run bots:rules): dice odds through the Dice page's Roll button, edge values
+  // with set dice, heroes made on the Build page, planted changes to the culture numbers.
+  rulebook: { mode: "solo-strider", ...RB, screenMap: undefined },
+
+  // UI checks (npm run bots:ui): every main screen as an approved picture, odd screens, longer text.
+  ui: { ...UI, screenMap: undefined },
 
   drive: {
     route: "() => (document.body.dataset.botTab || 'play')",

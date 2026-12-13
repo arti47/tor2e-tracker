@@ -176,15 +176,16 @@ module.exports = {
     { id: "journal", goal: "Write a line about what just happened into your journal", budget: { taps: 8, seconds: 40 },
       async run(u) {
         await begin(u);
+        const notes = await u.eval(() => document.querySelectorAll(".beat-note").length);   // lines written on earlier attempts
         await u.tap("Ask around for news", { result: true });
         await walk(u, [
           // After a reload the story's lines are gone: ask around again for something to write about.
           { see: "Ask around for news", do: () => u.tap("Ask around for news", { result: true }) },
           { see: "Write about this in your journal", do: () => u.tap("Write about this in your journal", { why: "The feather beside a story line" }) },
           { see: "Save to journal", do: async () => { await u.type("#play-quill-ta", "I keep my sword close."); await u.tap("Save to journal"); } },
-        ], async () => (await u.eval(() => !!document.querySelector(".beat-note"))));
+        ], async () => (await u.eval((n) => document.querySelectorAll(".beat-note").length > n, notes)));
         // The chaos persona may write a blank line: the app refuses it, says so, and keeps the box open.
-        if (await u.eval(() => !document.querySelector(".beat-note") && /^\s*$/.test((document.getElementById("play-quill-ta") || {}).value || "x")))
+        if (await u.eval((n) => document.querySelectorAll(".beat-note").length <= n && /^\s*$/.test((document.getElementById("play-quill-ta") || {}).value || "x"), notes))
           await u.expect("#play-quill-ta", "A blank line is refused and the box stays open to write in");
         else await u.expect(".beat-note", "Your line shows in the story");
       } },
@@ -202,6 +203,12 @@ module.exports = {
     // ---- Deep flows (2026-12-08): what comes after the first hour. ----
     { id: "build-hero", goal: "Make your own hero instead of a ready-made one, then start the story", budget: { taps: 22, seconds: 120 },
       async run(u) {
+        // A repeat makes a second hero: the Menu's New blank hero brings the first screen back.
+        if (u.attempt > 1 && !(await u.sees("I'll make my own"))) {
+          await u.tap("Menu");
+          if (!(await u.sees("New blank hero"))) await u.tap("Heroes", { why: "The Menu's Heroes section holds New blank hero" });
+          await u.tap("New blank hero");
+        }
         await u.tap("I'll make my own", { why: "The first screen offers making your own" });
         await u.tap("Culture: — Select —");
         await u.tap("Bardings");
@@ -301,6 +308,10 @@ module.exports = {
         await begin(u);
         await u.tap("Menu");
         await u.tap("Plan a road", { why: "The Menu's Journey tool" });
+        if (u.attempt > 1 && (await u.sees("Abandon this journey"))) {
+          await u.tap("Abandon this journey", { why: "The road planned last time is still under way" });
+          if (await u.sees("Abandon journey")) await u.tap("Abandon journey");
+        }
         await u.tap("Pick on the map");
         await u.type("#map-to", "Rivend");
         await u.tap("Rivendell", { why: "The place the search found" });
@@ -323,6 +334,20 @@ module.exports = {
     { word: "Patron", plain: "the person who sends you on errands" }, { word: "Eye of Mordor", plain: "how close the Enemy is to noticing you" },
     { word: "Stance", plain: "how boldly you fight" }, { word: "Favoured", plain: "roll the big die twice, keep the better" },
     { word: "Loremaster", plain: "the game master" }, { word: "Fellowship Phase", plain: "the rest between adventures" },
+  ],
+
+  // The rulebook's own words (The One Ring 2E, Core Rules) and what other games call the same thing.
+  terms: [
+    { use: "Loremaster", not: ["Game Master", "GM", "Dungeon Master", "DM", "referee"] },
+    { use: "Company", not: ["party", "group of heroes"] },
+    { use: "Endurance", not: ["HP", "hit points"] },
+    { use: "Feat die", not: ["d12"] },
+    { use: "Success dice", not: ["d6", "skill dice"] },
+    { use: "Heroic Culture", not: ["race", "species", "ancestry"] },
+    { use: "Calling", not: ["class", "profession"] },
+    { use: "Target Number", not: ["DC", "difficulty class"] },
+    { use: "adversary", not: ["monster", "mob"] },
+    { use: "Fellowship Phase", not: ["downtime"] },
   ],
 
   // Words the screen explains: plain glosses under terms, tap/long-press terms, titles with help.
