@@ -237,7 +237,10 @@ module.exports = {
   seats: (m) => (isTable(m)
     ? [{ role: "gm", seat: 0, device: 0 }, ...Array.from({ length: nPlayers(m) }, (_, i) => ({ role: "player", seat: i + 1, device: i + 1 }))]
     : [{ role: "player", seat: 1 }]),
-  network: (m) => (isTable(m) ? { devices: ["Loremaster's phone", ...Array.from({ length: nPlayers(m) }, (_, i) => `P${i + 1}'s phone`)], rulesFile: fakefireRules(), sdk: "**/firebasejs/**" } : null),
+  network: (m) => (isTable(m) ? { devices: ["Loremaster's phone", ...Array.from({ length: nPlayers(m) }, (_, i) => `P${i + 1}'s phone`)], rulesFile: fakefireRules(), sdk: "**/firebasejs/**",
+    // A join code is read by whoever types it, before they are a member: that is how joining works.
+    // Only one code at a time can be read (there is no read rule on /joinCodes itself, so no list).
+    public: ["^/joinCodes/"] } : null),
 
   // Device storage before the app boots: no tutorial offer, no tips, no sound.
   initScript() {
@@ -315,6 +318,11 @@ module.exports = {
   },
 
   ux: require("./ux"),
+
+  // Free exploration (npm run bots:explore): random taps reach every screen but these two, which
+  // take several deliberate steps (set out, then travel; something attacks, then fight it) — the
+  // play bots and the UX tasks reach both.
+  explore: { accept: [{ kind: "unreached", screen: "Play · journey" }, { kind: "unreached", screen: "Play · fight" }] },
 
   // Rules checks (npm run bots:rules): dice odds through the Dice page's Roll button, edge values
   // with set dice, heroes made on the Build page, planted changes to the culture numbers.

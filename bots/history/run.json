@@ -1,0 +1,10 @@
+[
+ {
+  "at": "2026-12-13T23:50:17.505Z",
+  "modes": 2,
+  "failed": 2,
+  "flaky": 0,
+  "findings": 2,
+  "exercised": 13
+ }
+]
