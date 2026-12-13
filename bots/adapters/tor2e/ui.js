@@ -50,7 +50,7 @@ module.exports = {
       await u.tap("roll-a-skill"); await u.wait(500);
       await u.dice([[12, 9], [6, 6], [6, 4], [6, 3], [6, 2], [6, 1]]);
       await u.tap("peek-awareness");
-      await answer(u, /^No|Not|Keep|without/i);
+      await answer(u, /^Roll$/);   // the Hope question: Roll keeps it ("Not now" would cancel the roll)
       await u.wait(3000); await readOn(u);
       await u.eval(() => { const b = document.querySelector("#play-body .story-beat") || document.querySelector("#play-body .play-feed"); if (b) b.scrollIntoView({ block: "start" }); window.scrollBy(0, -90); });
     } },
