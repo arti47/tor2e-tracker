@@ -2892,6 +2892,34 @@ module.exports = {
     checks.push({ ok: !pbDlg.err && pbDlg.n >= 2 && pbDlg.inView === pbDlg.n && !pbDlg.gm && pbDlg.text < 420,
       msg: `The Moria start dialog is short and its buttons stay on screen on a small phone (${JSON.stringify(pbDlg)})` });
 
+    // The hero sheet lays out by its own width: no skill spills out of its card on a wide screen,
+    // and the Play peek keeps each skill's name apart from its dots.
+    await page.setViewportSize({ width: 1180, height: 820 });
+    const pbSheet = await page.evaluate(async () => {
+      const out = {};
+      try {
+        openNavGroup('hero'); await new Promise(r => setTimeout(r, 500));
+        let worst = 0;
+        document.querySelectorAll('#hero-sheet .s-skills button.s-skill').forEach(b => { const c = b.closest('.card').getBoundingClientRect(), r = b.getBoundingClientRect(); worst = Math.max(worst, r.right - c.right, c.left - r.left); });
+        out.spill = Math.round(worst);
+        openNavGroup('play');
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const pbPeek = await page.evaluate(async () => {
+      const out = {};
+      try {
+        openPeek('hero', 'skills'); await new Promise(r => setTimeout(r, 400));
+        const b = [...document.querySelectorAll('#peek-overlay button.s-skill')].find(x => x.checkVisibility());
+        if (b) { const n = b.firstElementChild.getBoundingClientRect(), pips = b.children[1].getBoundingClientRect(); out.gap = Math.round(pips.left - n.right); out.display = getComputedStyle(b).display; }
+        if (typeof closePeek === 'function') closePeek();
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;
+    });
+    checks.push({ ok: !pbSheet.err && pbSheet.spill <= 1 && !pbPeek.err && pbPeek.display === 'flex' && pbPeek.gap > 20,
+      msg: `On a wide screen no skill spills out of the hero sheet's card; the Play peek keeps a skill's name apart from its dots (${JSON.stringify({ pbSheet, pbPeek })})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
