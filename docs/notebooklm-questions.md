@@ -21,3 +21,44 @@ Paste each answer back with its page number.
 15–20. Ask one at a time, or better, photograph the bestiary entry: the full stat line of the **Orc Soldier**, **Orc Guard**, **Goblin Archer**, **Wild Wolf**, **Barrow-wight** and **Marsh-dweller** (Attribute Level, Endurance, Might, Hate or Resolve, Parry, Armour, each attack with its rating, Damage and Injury, and Fell Abilities).
 21. **Starter Set weapons:** the Starter Set booklet is not in the notebook. Photograph the weapons section of each of the eight Starter Set hero sheets.
 22. In the Moria solo campaign, does Strider Mode's "Inspired on all Skill rolls while journeying" also apply to a Moria journey, or does Moria replace Strider Mode's journey rules? *(from the 2026-12-10 sweep)*
+
+## For the play bots' rules checks (2026-12-14)
+
+Send one per message. Each asks for the page so the bots can cite it ("Rulebook — <chapter>, p. N").
+
+**Page numbers (Core Rules unless named):**
+
+23. What does the Feat die show, and on which page are its faces (1–10, the Eye, the Gandalf Rune) described?
+24. What does a Success die show, and on which page is it described?
+25. When a Player-hero rolls the Eye of Sauron on the Feat die, what is its value, and what does the Gandalf rune do? Give the page.
+26. How is the result of a roll worked out — the Feat die plus the Success dice against the Target Number? Give the page.
+27. What is a success icon (✦) on a Success die, and what are a great success and an extraordinary success? Give the page.
+28. What does the Weary condition do to Success dice, and when is a Player-hero Weary? Give the page.
+29. What happens when a Miserable Player-hero rolls the Eye on the Feat die? Give the page.
+30. How do adversaries read the Feat die — what do the Eye and the Gandalf rune mean for them? Give the page.
+31. When may a Player-hero spend Hope on a roll, what does it give, and what does being Inspired change? Give the page.
+32. How many Success dice does a skill roll use? Give the page.
+33. How are a hero's Attributes chosen from their Heroic Culture's sets? Give the page.
+34. How are a hero's maximum Endurance, maximum Hope and Parry worked out from the Attributes and the culture? Give the page.
+35. What is the Target Number for a Player-hero's attack roll? Give the page.
+36. When a Player-hero's attack hits, how much Endurance does the adversary lose? Give the page.
+37. What is the Target Number for an adversary's attack against a Player-hero, and how does a shield count against an opening volley? Give the page.
+38. How do the Forward and Defensive stances change an adversary's attack roll? Give the page.
+39. When an adversary hits a Player-hero, how much Endurance is lost? Give the page.
+40. What is a Piercing Blow, and what happens to the target? Give the page.
+41. What happens to a Player-hero at 0 Endurance, and when are they Dying? Give the page.
+42. How many days does a journey take — hexes, hard terrain, travelling mounted, a forced march? Give the page (End of the Journey).
+43. Strider Mode: when does Eye Awareness rise by 1 on a roll? Give the page.
+
+**Numbers (a photo of the culture's page is best):**
+
+44. Beornings: maximum Endurance = Strength + ?, maximum Hope = Heart + ?, Parry = Wits + ? (Peoples of Wilderland). Give the page.
+45. Elves of Mirkwood: the same three numbers. Give the page.
+46. Woodmen of Wilderland: the same three numbers. Give the page.
+47. Dwarves of Nogrod and Belegost: the same three numbers. Give the page.
+48. High Elves of Rivendell: the same three numbers. Give the page.
+
+**Wording:**
+
+49. Character Lifepaths: what die is rolled to pick a backstory, and what does the book call it?
+50. Moria, Mission Planning: what does the book call the group sent on a mission and its size — a party, a company, a band?
