@@ -103,9 +103,14 @@ function render() {
   renderHeroSheet();
   // Quick Build shows what the hero already is, not "— Select —" (setting .value fires no change
   // event, so nothing is re-applied; the player still has to press Apply to change anything).
+  // A different hero (New blank hero, a switch) starts from its own choices: the pickers used to keep
+  // the last hero's Culture and Calling (UX bots, a second hero made by hand).
+  const forHero = typeof activeCharId !== 'undefined' ? String(activeCharId) : '';
   [['culture-pick', char.culture], ['calling-pick', char.calling], ['patron-pick', char.patron]].forEach(([id, v]) => {
     const sel = document.getElementById(id);
-    if (!sel || !v || sel.value || document.activeElement === sel) return;
+    if (!sel || document.activeElement === sel) return;
+    if (sel.dataset.forHero !== forHero) { sel.dataset.forHero = forHero; sel.value = ''; if (typeof syncPickers === 'function') setTimeout(syncPickers, 0); }
+    if (!v || sel.value) return;
     const opt = [...sel.options].find(o => o.value === v || o.textContent.trim() === v ||
       (typeof patronKey === 'function' && id === 'patron-pick' && patronKey(o.value) === patronKey(v)));
     if (opt) sel.value = opt.value;
@@ -744,7 +749,7 @@ function fpRenderStep4() {
     if (!disabled) row.onclick = () => fpToggleUndertaking(u.id);
     // A keyboard and a screen reader can pick one too: it was a bare clickable div (playtest 6, L14).
     row.setAttribute('role', 'checkbox'); row.setAttribute('aria-checked', String(selected));
-    row.setAttribute('aria-label', u.name + (disabled ? ' (Yule only)' : ''));
+    // Its name is what it shows (the name, a badge, what it does): voice control says the words it sees.
     if (disabled) row.setAttribute('aria-disabled', 'true');
     else { row.tabIndex = 0; row.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fpToggleUndertaking(u.id); } }; }
     row.innerHTML = `
@@ -1796,7 +1801,7 @@ async function startJourney() {
   }
 
   const total = parseInt(document.getElementById('j-totalHexes').value) || 0;
-  if (total <= 0) { alert('Total Hexes must be greater than 0.'); return; }
+  if (total <= 0) { alert('How far is it? Choose a distance (or pick the road on the map) before you set out.'); return; }
   // Only Moria asks first; elsewhere the journey starts in this same tick (nothing is awaited).
   if (typeof isMoria === 'function' && isMoria() && !await moriaReadyToTravel()) return;
   char.journey = {
@@ -1842,6 +1847,7 @@ async function startJourney() {
 async function endJourney() {
   if (!await confirmStyled('Cancel this journey? All progress will be discarded.<br><br><small>(Does not retroactively undo Fatigue / Shadow already applied.)</small>', 'Cancel Journey', {yes:'Abandon journey', no:'Keep travelling'})) return;
   char.journey.active = false;
+  char.journey.abandoned = true;   // you never got there: the map's From stays where you set out from
   saveCharacter();
   renderJourney();
 }
@@ -5440,8 +5446,8 @@ function playMilestoneBanner() {
     const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
     const why = MILESTONE_WHY[m.name] || 'You reached a milestone';
     return `<div class="ms-item"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>${escapeHtml(why)}.</strong> <small>A milestone: ${escapeHtml(m.name)}. Claim ${escapeHtml(award)} (experience you spend to improve your hero) if it mattered to your story.</small></span></div>` +
-      `<div class="ms-acts"><button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim the milestone: ${escapeHtml(m.name)}">Claim it</button>` +
-      `<button type="button" class="btn btn-quiet ms-skip" data-bot="milestone-skip" onclick="dismissMilestone(${i})" aria-label="Let the milestone go: ${escapeHtml(m.name)}">Not this one</button></div></div>`;
+      `<div class="ms-acts"><button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim it — the milestone: ${escapeHtml(m.name)}">Claim it</button>` +
+      `<button type="button" class="btn btn-quiet ms-skip" data-bot="milestone-skip" onclick="dismissMilestone(${i})" aria-label="Not this one — let the milestone go: ${escapeHtml(m.name)}">Not this one</button></div></div>`;
   }).join('')}</div>`;
 }
 function _playFoesStanding() {
@@ -5534,7 +5540,7 @@ function _placeFight() {
     if (!_fightHomes[id] && el.parentNode !== slot) { const m = document.createComment('home:' + id); el.parentNode.insertBefore(m, el); _fightHomes[id] = m; }
     // A scene card on Play is always open: the Moria Fellowship Phase arrived folded, and its title
     // (a help term) opened help instead of unfolding it (playtest 6, L5).
-    if (want[id]) { if (el.parentNode !== slot) slot.appendChild(el); el.classList.remove('collapsed'); const h = el.querySelector(':scope > h3.card-title'); if (h) h.setAttribute('aria-expanded', 'true'); }
+    if (want[id]) { if (el.parentNode !== slot) slot.appendChild(el); el.classList.remove('collapsed'); const fb = el.querySelector(':scope > h3.card-title > .card-fold'); if (fb) fb.setAttribute('aria-expanded', 'true'); }
     else if (el.parentNode === slot && _fightHomes[id]) _fightHomes[id].parentNode.insertBefore(el, _fightHomes[id]);
   });
   const on = !!kind;
@@ -7226,7 +7232,7 @@ function playChoiceCards(choices) {
     const short = choiceShort(txt);
     const full = txt + (c.hint ? ' — ' + c.hint : '');
     const act = (String(c.fn).match(/[A-Za-z_$][\w$]*(?=\()/) || [''])[0];
-    return `<button type="button" class="choice ccard${i === 0 ? ' primary' : ''}${extra || ''}" data-bot="choice" data-bot-act="${act}" data-bot-short="${escapeHtml(short)}" onclick="${c.fn}" title="${escapeHtml(full)}" aria-label="${escapeHtml(full)}">
+    return `<button type="button" class="choice ccard${i === 0 ? ' primary' : ''}${extra || ''}" data-bot="choice" data-bot-act="${act}" data-bot-short="${escapeHtml(short)}" onclick="${c.fn}" title="${escapeHtml(full)}" aria-label="${escapeHtml(short === full ? full : short + ' — ' + full)}">
         <span class="c-ico" aria-hidden="true">${icId ? `<svg class="ic"><use href="#${icId}"/></svg>` : (ico || '•')}</span>
         <strong class="c-short" aria-hidden="true">${escapeHtml(short)}</strong>
         <span class="c-txt sr-only"><strong>${escapeHtml(txt)}</strong>${c.hint ? `<small>${escapeHtml(c.hint)}</small>` : ''}</span>
@@ -7257,8 +7263,8 @@ function _pregenGoodAt(p) {
     .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
 }
 function firstRunHtml() {
-  const card = (p, i) => `<button type="button" class="fr-hero" data-bot="first-hero" data-bot-i="${i}" data-bot-src="${escapeHtml(p.src || '')}" onclick="playPickHero(${i})" aria-label="Play ${escapeHtml(p.name)} — ${escapeHtml([p.culture, p.calling].filter(Boolean).join(', '))}">
-      ${_pregenFace(p, 76)}<strong>${escapeHtml(shortHeroName(p.name))}</strong><small>${escapeHtml(String(p.culture || '').replace(/ of .*$/, ''))}</small>${p.calling ? `<small class="fr-call">${escapeHtml(p.calling)}</small>` : ''}<small class="fr-good">Good at ${escapeHtml(_pregenGoodAt(p).join(', '))}</small></button>`;
+  const card = (p, i) => `<button type="button" class="fr-hero" data-bot="first-hero" data-bot-i="${i}" data-bot-src="${escapeHtml(p.src || '')}" onclick="playPickHero(${i})">
+      <span class="sr-only">Play </span>${_pregenFace(p, 76)}<strong>${escapeHtml(shortHeroName(p.name))}</strong><small>${escapeHtml(String(p.culture || '').replace(/ of .*$/, ''))}</small>${p.calling ? `<small class="fr-call">${escapeHtml(p.calling)}</small>` : ''}<small class="fr-good">Good at ${escapeHtml(_pregenGoodAt(p).join(', '))}</small></button>`;
   const first = PREGENS[0] && PREGENS[0].src;
   const main = [], more = [];
   PREGENS.forEach((p, i) => (p.src === first ? main : more).push(card(p, i)));
@@ -7287,7 +7293,7 @@ function plainTerm(term, plain) { return `<span class="term-gl">${escapeHtml(ter
 async function askHowYouPlay() {
   const where = await showModal({
     title: 'How will you play?',
-    message: `On your own, the app plays the world for you with the solo rules — ${plainTerm('Strider Mode', 'the rules for playing alone')}. At a table, a ${plainTerm('Loremaster', 'the game master')} tells the story and the others play their own heroes.`,
+    message: `On your own, the app plays the world for you with the solo rules — ${plainTerm('Strider Mode', 'the rules for playing alone')}. At a table, a ${plainTerm('Loremaster', 'the player who runs the game')} tells the story and the others play their own heroes.`,
     buttons: [
       { label: 'On my own', value: 'solo' },
       { label: 'At a table, with a Loremaster', value: 'table' }

@@ -4288,7 +4288,7 @@ const REFERENCE = {
     ['Adversary stat line', 'Reads: <strong>End</strong> (endurance) · <strong>Parry</strong> (how hard to hit) · <strong>Armour</strong> (Protection dice) · <strong>Might</strong>. An attack like “Broad-bladed sword 2d (5/16)” means 2 Success dice, Damage 5, Injury 16.']
   ],
   solo: [
-    ['Playing with no Game Master', 'Normally a <em>Loremaster</em> describes the world and decides what happens. Playing solo, <strong>you do both jobs</strong> — you play your hero, and you ask the app’s <strong>Oracle</strong> whenever you genuinely don’t know what the world does. The Oracle’s job is to surprise you so the story isn’t just what you already planned.'],
+    ['Playing with no Loremaster', 'Normally a <em>Loremaster</em> describes the world and decides what happens. Playing solo, <strong>you do both jobs</strong> — you play your hero, and you ask the app’s <strong>Oracle</strong> whenever you genuinely don’t know what the world does. The Oracle’s job is to surprise you so the story isn’t just what you already planned.'],
     ['Strider Mode', 'The official solo/no-Loremaster rules for one hero. Turn it on in ☰ Menu. It lowers your Target Numbers (18 − Rating instead of 20 − Rating, because nobody is helping you), and unlocks the Oracle, the Eye of Mordor, and the Chronicle.'],
     ['Moria Solo Mode', 'A second, self-contained solo campaign — Balin’s expedition into Moria. Adds your <strong>Band</strong> of dwarf allies and large-scale <strong>Battles</strong>, on top of everything Strider Mode gives you.'],
     ['The Oracle', 'Your stand-in for the Loremaster. Three tools: the <strong>Telling Table</strong> answers a yes/no question, the <strong>Lore Table</strong> throws you three inspiring words when you have no idea what happens, and <strong>Fortune / Ill-Fortune</strong> add a twist when your ordinary rolls come up with a Rune or an Eye.'],
@@ -4347,7 +4347,7 @@ function renderReference() {
     ['Combat Tasks', REFERENCE.combatTasks],
     ['Dice & Target Numbers', REFERENCE.tn],
     ['Key Terms', REFERENCE.terms],
-    ['Playing Solo (no Game Master)', REFERENCE.solo],
+    ['Playing Solo (no Loremaster)', REFERENCE.solo],
     ['Skills (18)', Object.entries(REFERENCE.skills)]
   ];
   let html = '';
@@ -4355,7 +4355,7 @@ function renderReference() {
     const matched = rows.filter(([t, d]) => !q || title.toLowerCase().includes(q) || (((t || '') + ' ' + (d || '')).toLowerCase().includes(q)));
     if (!matched.length) return;
     // Collapsed by default (the tab was 13 screens long); a search opens every matching group.
-    const rIc = ({ 'Stances (Combat)': 'i-st-forward', Conditions: 'i-weary', 'Combat Tasks': 'i-swords', 'Dice & Target Numbers': 'i-dice', 'Key Terms': 'i-book', 'Playing Solo (no Game Master)': 'i-compass', 'Skills (18)': 'i-star' })[title];
+    const rIc = ({ 'Stances (Combat)': 'i-st-forward', Conditions: 'i-weary', 'Combat Tasks': 'i-swords', 'Dice & Target Numbers': 'i-dice', 'Key Terms': 'i-book', 'Playing Solo (no Loremaster)': 'i-compass', 'Skills (18)': 'i-star' })[title];
     html += `<details class="ref-group"${q ? ' open' : ''}><summary><h3>${rIc ? `<svg class="ic ref-ic" aria-hidden="true"><use href="#${rIc}"/></svg>` : ''}${title}</h3><span class="ref-count">${matched.length}</span></summary><dl>`;
     matched.forEach(([t, d]) => {
       html += t ? `<dt>${escapeHtml(t)}</dt><dd>${d}</dd>` : `<dd class="solo">${d}</dd>`;

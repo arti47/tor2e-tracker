@@ -83,7 +83,7 @@ async function travelToArrival(u) {
     if (await u.sees("Not this time")) { await u.tap("Not this time", { why: "A Fortune or Ill-Fortune roll is offered; a newcomer passes" }); continue; }
     if (await u.sees("Got it")) { await u.tap("Got it"); continue; }
     // The story waits for a tap to read on ("2 more ›"); the choices come back after it.
-    if (await u.eval(() => { const b = document.querySelector(".story-beat.waiting"); return !!(b && b.checkVisibility()); })) { await u.tap({ css: ".story-beat.waiting", label: "Read on" }, { why: "The story says there is more to read" }); continue; }
+    if (await u.eval(() => { const b = document.querySelector(".story-beat.waiting"); return !!(b && b.checkVisibility()); })) { await u.tap("Read on", { why: "The story says there is more to read" }); continue; }
     if (await u.sees("We have arrived")) { await u.tap("We have arrived", { result: true }); continue; }
     if (await u.sees("It passes")) { await u.tap("It passes"); continue; }          // a noteworthy encounter, met in a line
     if (await u.sees("Something happens on the road")) { await u.tap("Something happens on the road", { result: true }); continue; }
@@ -128,7 +128,7 @@ async function onTheRoad(u) {
   for (let i = 0; i < 8 && (await pills()) <= before; i++) {
     if (await keepHope(u)) continue;
     if (await u.sees("Not this time")) { await u.tap("Not this time"); continue; }
-    if (await u.eval(() => { const b = document.querySelector(".story-beat.waiting"); return !!(b && b.checkVisibility()); })) { await u.tap({ css: ".story-beat.waiting", label: "Read on" }); continue; }
+    if (await u.eval(() => { const b = document.querySelector(".story-beat.waiting"); return !!(b && b.checkVisibility()); })) { await u.tap("Read on"); continue; }
     if (await u.sees("Something happens on the road")) { await u.tap("Something happens on the road", { result: true, why: "The road has something waiting" }); continue; }
     const roll = await cardStarting(u, "Roll ");
     if (roll && roll !== "Roll a skill") { await u.tap(roll, { result: true }); continue; }

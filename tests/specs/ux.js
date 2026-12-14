@@ -156,7 +156,8 @@ module.exports = {
       h.click();
       const collapsed = card.classList.contains('collapsed');
       const savedAfter = Object.keys(JSON.parse(localStorage.getItem('tor2e-collapsed') || '{}')).length;
-      const ariaCollapsed = h.getAttribute('aria-expanded');
+      // the state lives on the title's fold button (a heading may not be a button — play-bots 1.7.0 axe)
+      const fb = h.querySelector('.card-fold'); const ariaCollapsed = fb && h.getAttribute('role') !== 'button' ? fb.getAttribute('aria-expanded') : 'wrong';
       h.click();
       const expanded = !card.classList.contains('collapsed');
       const savedCleared = Object.keys(JSON.parse(localStorage.getItem('tor2e-collapsed') || '{}')).length;

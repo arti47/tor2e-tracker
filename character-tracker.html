@@ -61,12 +61,12 @@
 <header class="header">
   <div class="header-row">
     <button type="button" class="hero-portrait" id="hero-portrait" onclick="openVitals()" aria-label="Your hero — Endurance and Hope" hidden></button>
-    <button type="button" class="char-name" id="char-name" onclick="openPeek('hero')" aria-label="Your hero — look at the sheet">
+    <button type="button" class="char-name" id="char-name" onclick="openPeek('hero')">
       <span class="monogram" id="hdr-monogram" aria-hidden="true" style="display:none"></span>
-      <span class="hn-text" id="char-name-text">Unnamed hero</span>
+      <span class="hn-text" id="char-name-text">Unnamed hero</span><span class="sr-only"> — your hero, look at the sheet</span>
       <svg class="ic hn-chev" aria-hidden="true"><use href="#i-chev"/></svg>
     </button>
-    <button type="button" class="char-name lm-title" id="lm-title" onclick="openCampaign()" aria-label="Your table — code and players" hidden><span class="lm-kicker">Loremaster</span><span class="hn-text" id="lm-title-text">Your table</span><svg class="ic hn-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button type="button" class="char-name lm-title" id="lm-title" onclick="openCampaign()" hidden><span class="lm-kicker">Loremaster</span><span class="hn-text" id="lm-title-text">Your table</span><span class="sr-only"> — code and players</span><svg class="ic hn-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button type="button" id="band-pill" class="band-pill" onclick="openPeek('band')" hidden aria-label="Your Band — look at it"></button>
     <span id="retired-pill" style="display:none;background:var(--btn-alert-bg);color:white;padding:3px 10px;border-radius:10px;font-size:var(--fs-xs);font-weight:700;letter-spacing:1px;text-transform:uppercase" title=""></span>
     <button id="campaign-pill" onclick="openCampaign()" style="display:none;background:var(--gold-soft);color:var(--ink);border:1px solid var(--gold);padding:3px 10px;border-radius:10px;font-size:var(--fs-xs);font-weight:700" title="Fellowship campaign" aria-label="Fellowship campaign — open campaign panel"></button>
@@ -2141,7 +2141,7 @@
 <div class="menu-overlay pick-overlay" id="pick-overlay">
   <div class="menu pick-sheet">
     <h3 id="pick-title">Choose</h3>
-    <div id="pick-list" role="listbox" aria-labelledby="pick-title"></div>
+    <div id="pick-list" role="group" aria-labelledby="pick-title"></div>
     <button class="close" onclick="closePicker()">Cancel</button>
   </div>
 </div>

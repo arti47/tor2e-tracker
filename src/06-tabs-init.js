@@ -1790,7 +1790,7 @@ function renderNewcomerBanner() {
       '<button class="add-row-btn" style="width:100%;margin-bottom:6px" onclick="document.querySelector(\'.tab[data-tab=build]\').click()">🛠️ Build my hero (Build tab)</button>' +
       '<button class="add-row-btn" style="width:100%;margin-bottom:6px" onclick="openPregens()">✨ Just give me a ready-made hero</button>' +
       '<p class="hint" style="text-align:left;margin:8px 0 0 0">' +
-        'Playing alone, with no Game Master? That works — see ☰ Menu → <strong>🗡️ Solo Play</strong>, ' +
+        'Playing alone, with no Loremaster? That works — see ☰ Menu → <strong>🗡️ Solo Play</strong>, ' +
         'or read <strong>📖 Ref → How a solo session runs</strong>.' +
       '</p>' +
       '<button class="add-row-btn" style="width:100%;margin-top:8px;background:transparent;color:var(--text-muted);border:1px solid var(--text-faint)" onclick="dismissNewcomerBanner()">Dismiss</button>' +
@@ -1980,7 +1980,7 @@ function updateStickyAction() {
   let bar = document.getElementById('sticky-act');
   if (!bar) {
     bar = document.createElement('div'); bar.id = 'sticky-act'; bar.className = 'sticky-act';
-    bar.innerHTML = '<button type="button" class="btn"></button>';
+    bar.innerHTML = '<button type="button" class="btn">Go</button>';   // has words from the start, so it is never named "Button"
     bar.firstChild.onclick = () => { const t = _stickyTarget(); if (t) t.click(); };
     document.body.appendChild(bar);
   }
@@ -2016,18 +2016,22 @@ function initCollapsibleCards() {
     const panel = card.closest('.panel');
     card.dataset.ckey = (panel ? panel.id : '?') + '|' + h.textContent.trim().slice(0, 40);
     h.classList.add('collapsible');
-    h.setAttribute('role', 'button');
-    h.setAttribute('tabindex', '0');
+    // The title stays a heading; a real button in it (the chevron) folds the card for the keyboard
+    // and screen readers — a heading may not also be a button (UX bots, axe aria-allowed-role).
+    const fold = document.createElement('button');
+    fold.type = 'button'; fold.className = 'card-fold';
+    fold.setAttribute('aria-label', 'Show or hide: ' + h.textContent.trim().slice(0, 60));
+    h.appendChild(fold);
     // fold-default cards (the full Oracle tables under the Ask box) start folded until opened.
     if (saved[card.dataset.ckey] || (card.classList.contains('fold-default') && !saved[card.dataset.ckey + '|open'])) card.classList.add('collapsed');
-    h.setAttribute('aria-expanded', card.classList.contains('collapsed') ? 'false' : 'true');
+    fold.setAttribute('aria-expanded', card.classList.contains('collapsed') ? 'false' : 'true');
     const toggle = () => {
       const on = !card.classList.contains('collapsed');
       setCardCollapsed(card, on);
       if (!on) _accordionOnly(card);
     };
+    fold.addEventListener('click', e => { e.stopPropagation(); toggle(); });
     h.addEventListener('click', e => { if (e.target.closest('button, input, select, a')) return; toggle(); });
-    h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
   });
   // Accordion tabs (Band): one step open at a time. First visit opens only the first step.
   document.querySelectorAll('.panel.accordion').forEach(panel => {
@@ -2039,7 +2043,7 @@ function initCollapsibleCards() {
 function setCardCollapsed(card, on) {
   const h = card.querySelector(':scope > h2, :scope > h3.card-title');
   card.classList.toggle('collapsed', on);
-  if (h) h.setAttribute('aria-expanded', on ? 'false' : 'true');
+  const fb = h && h.querySelector(':scope > .card-fold'); if (fb) fb.setAttribute('aria-expanded', on ? 'false' : 'true');
   const key = card.dataset.ckey; if (!key) return;
   const s = loadCollapsed();
   if (on) s[key] = 1; else delete s[key];
@@ -2549,7 +2553,8 @@ function openPicker(sel) {
     if (o.hidden || o.style.display === 'none') return;
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'pick-opt' + (o.selected && sel.value === o.value ? ' on' : '') + (o.disabled ? ' off' : '');
-    b.setAttribute('role', 'option'); b.setAttribute('aria-selected', o.selected ? 'true' : 'false');
+    // Plain buttons, each a Tab stop (role=option said "use the arrow keys", which did nothing here).
+    if (o.selected && sel.value === o.value) b.setAttribute('aria-current', 'true');
     b.disabled = o.disabled;
     const desc = o.dataset.desc || _pickDesc(sel, o);
     const art = _pickArt(sel, o);

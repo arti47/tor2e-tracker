@@ -172,7 +172,7 @@ function openMapPicker(mode) {
     // What the Journey form already says comes first: it read "Hobbiton" while the map's From sat
     // empty (playtest 6, L11). Then your last destination, your haven, your people's home town.
     const formFrom = (document.getElementById('j-origin') || {}).value || '';
-    const guess = [formFrom.trim(), j.active ? null : j.destination, char.safeHaven, CULTURE_HOME[char.culture]].filter(Boolean);
+    const guess = [formFrom.trim(), (j.active || j.abandoned) ? null : j.destination, j.abandoned ? j.origin : null, char.safeHaven, CULTURE_HOME[char.culture]].filter(Boolean);
     for (const g of guess) { const hit = mapFindPlace(g)[0]; if (hit) { _mapSet('from', [hit[1], hit[2]], hit[0]); break; } }
   }
   // To = what the form already says, when the map knows the place (playtest 7, L7).
@@ -212,8 +212,11 @@ function _mapSummary() {
     : MapPick.setting === 'via' ? 'Tap a place to go by way of it'
     : `Tap to move your ${MapPick.setting === 'from' ? 'start' : 'destination'} · press and hold a hex to correct it`;
   if (!el) return;
-  const R = MapPick.result;
+  // A road from a place to itself is no road: it filled in 0 hexes and Set out then said
+  // "Total Hexes must be greater than 0" (UX bots, a repeated journey).
+  const R = MapPick.result && MapPick.result.hexes > 0 ? MapPick.result : null;
   if (use) use.disabled = !R;
+  if (MapPick.from && MapPick.to && MapPick.result && !MapPick.result.hexes) { el.innerHTML = `<p class="map-empty map-bad">You are already at <strong>${escapeHtml(MapPick.toName || 'that place')}</strong>. Tap where you want to go.</p>`; return; }
   if (!MapPick.from || !MapPick.to) { el.innerHTML = '<p class="map-empty">Pick a start and a destination and the app finds the quickest way.</p>'; return; }
   if (!R) { el.innerHTML = '<p class="map-empty map-bad">There is no way across from here — water or mountains stand between. Try another start or destination, or go by way of somewhere.</p>'; return; }
   const days = R.hexes + R.hard, mounted = Math.ceil(days / 2);
@@ -402,7 +405,7 @@ function mapChoosePlace(which, r, c, name) {
 
 /* fill the Journey setup from the route */
 function useMapRoute() {
-  const R = MapPick.result; if (!R) return;
+  const R = MapPick.result; if (!R || !R.hexes) return;
   const set = (id, v) => { const el = document.getElementById(id); if (el) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } };
   // The journey is called by the place's own name; the alias in brackets is there for searching
   // ("Weathertop (Amon Sûl)" became the journey's title).

@@ -1021,5 +1021,51 @@
    "budget": 1,
    "unvisited": 1
   }
+ },
+ {
+  "at": "2026-12-14T00:49:27.151Z",
+  "ease": 92,
+  "fails": 7,
+  "warns": 1096,
+  "ease:skimmer": 93,
+  "ease:chaos": 93,
+  "ease:one-handed": 92,
+  "ease:small-phone": 91,
+  "ease:tablet": 89,
+  "ease:colour-blind": 94,
+  "ease:low-light": 93,
+  "ease:bad-network": 93,
+  "byPersona": {
+   "skimmer": 93,
+   "chaos": 93,
+   "one-handed": 92,
+   "small-phone": 91,
+   "tablet": 89,
+   "colour-blind": 94,
+   "low-light": 93,
+   "bad-network": 93
+  },
+  "kinds": {
+   "off-book": 174,
+   "jargon": 472,
+   "small-target": 35,
+   "no-primary": 165,
+   "choice-overload": 40,
+   "out-of-thumb": 62,
+   "low-contrast": 35,
+   "cut-off": 10,
+   "help-needed": 47,
+   "dead-tap": 29,
+   "reading-level": 16,
+   "wander": 9,
+   "overflow": 2,
+   "attention": 1,
+   "no-feedback": 1,
+   "rage-tap": 1,
+   "budget": 1,
+   "stall": 1,
+   "dead-end": 2,
+   "unvisited": 1
+  }
  }
 ]

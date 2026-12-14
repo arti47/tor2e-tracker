@@ -658,6 +658,11 @@
 
 /* ---------- U3: collapsible cards (tap a card title; remembered per device) ---------- */
 .card h2.collapsible, .card h3.card-title.collapsible { cursor: pointer; user-select: none; }
+/* The fold button carries the chevron (the title's ::after used to); a keyboard reaches it. */
+.card-fold { float: right; width: 44px; height: 44px; margin: -12px -12px -12px 4px; padding: 0; border: 0; background: none; color: var(--text-faint); cursor: pointer; font: 16px/1 var(--font-body); }
+.card-fold::before { content: '⌄'; display: inline-block; transition: transform .15s; }
+.card.collapsed .card-fold::before { transform: rotate(-90deg); }
+.card h2.collapsible:has(> .card-fold)::after, .card h3.card-title.collapsible:has(> .card-fold)::after { content: none; }
 .card h2.collapsible::after, .card h3.card-title.collapsible::after { content: '⌄'; color: var(--text-faint); font-family: var(--font-body); font-size: 16px; float: right; line-height: 1; transition: transform .15s var(--ease); }
 .card.collapsed h2.collapsible::after, .card.collapsed h3.card-title.collapsible::after { transform: rotate(-90deg); }
 .card.collapsed h2.collapsible, .card.collapsed h3.card-title.collapsible { margin-bottom: 0; }
@@ -929,6 +934,12 @@ body.adjust-mode .adj-lock { background: var(--gold-soft); border-color: var(--g
 .menu .btn-quiet { background: transparent; color: var(--red); border-color: transparent; }
 #styled-modal-title:empty { display: none; }
 #styled-modal-buttons { margin-top: var(--sp-2); }
+/* A long dialog keeps its answers in view: on a small phone the Moria start was all text and no
+   buttons (UX bots, 320 px). The buttons stick to the bottom of the dialog while it scrolls. */
+#styled-modal-buttons { position: sticky; bottom: 0; z-index: 1; background: inherit; padding-top: var(--sp-2); box-shadow: 0 -10px 12px -8px rgba(0,0,0,.25); }
+.dlg-more { margin-top: var(--sp-3); font-size: var(--fs-sm); white-space: normal; }
+.dlg-more summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.dlg-more ul { text-align: left; font-size: var(--fs-xs); padding-left: 18px; margin: 4px 0 0; }
 .toast { display: flex; align-items: center; gap: var(--sp-3); background: var(--btn-secondary-bg); color: #fff;
   padding: 10px 14px; border-radius: var(--r-md); font-size: var(--fs-sm); max-width: 90vw; box-shadow: var(--elev-2);
   opacity: 0; transform: translateY(8px); transition: opacity .22s var(--ease), transform .22s var(--ease); }
@@ -3357,10 +3368,10 @@ body.theme-hc .hp-dot.on { color: #fff; }
 .hp-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; padding: 0 1px; box-sizing: border-box; }
 .hp-page { container: hp / inline-size; }
 /* A narrow You card (pages side by side): the Edit button gets its own row, clear of the name. */
-@container hp (max-width: 420px) {
-  .hp-you { grid-template-columns: auto 1fr; }
-  .hp-you .sh-edit { grid-column: 1 / -1; justify-self: start; }
-  .hp-portrait .portrait-svg { width: 96px; height: 96px; }
+@container hp (max-width: 340px) {
+  .hp-page .hp-you { grid-template-columns: auto 1fr; }
+  .hp-page .hp-you .sh-edit { grid-column: 1 / -1; justify-self: start; }
+  .hp-page .hp-portrait .portrait-svg { width: 96px; height: 96px; }
 }
 .hp-you { grid-template-columns: auto 1fr auto; align-items: center; }
 .hp-portrait .portrait-svg { display: block; }
@@ -3574,3 +3585,21 @@ body.hdr-slim .header #char-name { display: none !important; }
 @media (min-width: 1100px) { .storybook .header-row { grid-column: 1 / -1; } }
 /* Sweep 2026-12-10: on a phone the Band chip shows three faces, so the hero's name is not cut to "Re…". */
 @media (max-width: 480px) { .storybook .bp-head:nth-child(n+4) { display: none; } }
+
+/* ---- UX-bot fixes (2026-12-14, play-bots 1.7.0) ---- */
+/* Night: the dark red read at about 3:1 on the night page for small text; the theme's light red reads. */
+body.night .jev-chip.warn, body.night .pa-skills li span, body.night .j-map-note a,
+body.night .bs-dot.on .bs-name, body.night .map-viabox > summary { color: var(--red-light); }
+/* Finger-sized targets (44 px tall) without moving the layout. */
+.bs-dot { height: 44px; position: relative; isolation: isolate; background: none !important; }
+.bs-dot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg-deep); z-index: -1; }
+.bs-dot.past::after { background: color-mix(in srgb, var(--gold) 55%, var(--bg-deep)); }
+.bs-dot.on::after { background: var(--red); }
+@media (min-width: 900px), (min-width: 640px) and (max-height: 540px) and (orientation: landscape) {
+  .bs-dot { height: auto; } .bs-dot::after { display: none; }
+}
+.home-chip { min-height: 44px; padding: 4px 12px; }
+.map-viabox > summary { min-height: 44px; display: flex; align-items: center; }
+.hint.hint-clamp { padding-top: 13px; padding-bottom: 13px; margin-top: -9px !important; margin-bottom: -9px !important; }
+/* A very long word (a typed place name) wraps instead of pushing the page sideways. */
+#play-body, .story-beat, .play-sit, .route-cap, .ss-head { overflow-wrap: anywhere; }

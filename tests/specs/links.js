@@ -1549,7 +1549,7 @@ module.exports = {
       // 2. Plain words beside the game words on the first questions.
       askHowYouPlay(); await wait(50);
       const gtxt = (document.getElementById('styled-modal-body') || {}).textContent || '';
-      out.gloss = /Strider Mode \\(the rules for playing alone\\)/.test(gtxt) && /Loremaster \\(the game master\\)/.test(gtxt); closeAll();
+      out.gloss = /Strider Mode \\(the rules for playing alone\\)/.test(gtxt) && /Loremaster \\(the player who runs the game\\)/.test(gtxt); closeAll();
       // 3. A rest on Play is told in the story — no dialog.
       char.saga = Object.assign(char.saga || {}, { started: true, step: 'haven', premise: 'x' }); char.endCur = Math.max(1, char.endMax - 5); saveCharacter(); renderPlay();
       playRest(); await wait(150);
@@ -2780,6 +2780,117 @@ module.exports = {
     const swD = await page.evaluate(() => { const all = [...document.querySelectorAll('.menu-btn')].map(m => { const r = m.getBoundingClientRect(); return { id: m.id, cls: m.className, right: Math.round(r.right), w: Math.round(r.width) }; }); const m = all.find(x => x.w > 0); return m ? { right: m.right, w: innerWidth, all } : { right: 0, w: innerWidth, all, slim: document.body.className }; });
     await page.setViewportSize({ width: 390, height: 844 });
     checks.push({ ok: !!swD && swD.right > swD.w - 60, msg: `On a desktop the header's menu button sits at the right edge, not mid-screen (${JSON.stringify(swD)})` });
+
+    // ---- play-bots 1.7.0 findings (2026-12-14): each a fix the bots found, pinned here ----
+    const pbA = await safe(`
+      const out = {};
+      try {
+        const closeAll = () => document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        // The rulebook's word: Loremaster, not Game Master (the first question, the Rules groups, Moria's start).
+        const groups = [...document.querySelectorAll('#panel-reference *')].map(e => e.textContent).join(' ');
+        renderReference && renderReference();
+        out.gm = /Game Master/.test(document.getElementById('panel-reference').textContent + firstRunHtml());
+        // Voice control: a name starts with the words the control shows.
+        char.milestonesDue = [{ name: 'Complete a meaningful journey', core: true }]; saveCharacter();
+        const mb = document.createElement('div'); mb.innerHTML = playMilestoneBanner ? playMilestoneBanner() : '';
+        const claim = mb.querySelector('[data-bot=milestone-claim]'), skip = mb.querySelector('[data-bot=milestone-skip]');
+        out.claim = claim ? claim.getAttribute('aria-label').startsWith(claim.textContent.trim()) : 'none';
+        out.skip = skip ? skip.getAttribute('aria-label').startsWith(skip.textContent.trim()) : 'none';
+        char.milestonesDue = []; saveCharacter();
+        const fr = document.createElement('div'); fr.innerHTML = firstRunHtml();
+        const card = fr.querySelector('.fr-hero');
+        out.heroCard = card && !card.getAttribute('aria-label') && /^Play /.test(card.textContent.trim());
+        const hn = document.getElementById('char-name');
+        out.header = hn && !hn.getAttribute('aria-label');
+        // A heading is not a button: the fold is a real button inside the title.
+        out.headRole = document.querySelectorAll('h2[role=button], h3[role=button]').length;
+        out.folds = document.querySelectorAll('.card-title > .card-fold[aria-expanded]').length;
+        // The pick sheet's choices are ordinary buttons, each a Tab stop (no listbox/option).
+        out.pickRole = (document.getElementById('pick-list').getAttribute('role') || '') + '|' + (typeof openPicker === 'function');
+        closeAll();
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;`);
+    checks.push({ ok: !pbA.err && pbA.gm === false && pbA.claim === true && pbA.skip === true && pbA.heroCard === true && pbA.header === true && pbA.headRole === 0 && pbA.folds > 5 && /^group\|/.test(pbA.pickRole),
+      msg: `Loremaster, not Game Master; spoken names start with the words shown; card titles fold through a real button; the pick list is plain buttons (${JSON.stringify(pbA)})` });
+
+    // A new blank hero's Build page starts from its own choices, not the last hero's.
+    const pbHero = await safe(`
+      const out = {};
+      try {
+        loadPregen(0); render();
+        document.getElementById('culture-pick').value = 'Bardings'; render();
+        newCharacter(); render();
+        out.culture = document.getElementById('culture-pick').value;
+        out.calling = document.getElementById('calling-pick').value;
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;`);
+    checks.push({ ok: !pbHero.err && pbHero.culture === '' && pbHero.calling === '', msg: `After New blank hero, Build's Culture and Calling pickers start empty (${JSON.stringify(pbHero)})` });
+    await safe(reset + ' return 1;');
+
+    // The map: an abandoned journey leaves you where you set out; a road to where you are is no road.
+    const pbMap = await safe(`
+      const out = {};
+      try {
+        char.journey = { active: true, origin: 'Bree', destination: 'Rivendell', totalHexes: 16, currentHex: 2 };
+        window.confirmStyled = async () => true; await endJourney();
+        out.abandoned = !!char.journey.abandoned;
+        MapPick.from = null; MapPick.to = null; document.getElementById('j-origin').value = '';
+        if (typeof openMapPicker === 'function') openMapPicker();
+        out.from = MapPick.fromName || '';
+        const hit = mapFindPlace('Bree')[0];
+        MapPick.setting = 'to'; mapTapHex([hit[1], hit[2]], hit[0]);
+        out.useDisabled = !!(document.getElementById('map-use') || {}).disabled;
+        out.said = (document.getElementById('map-summary') || {}).textContent || '';
+        document.getElementById('map-overlay').classList.remove('show');
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;`);
+    await safe(reset + ' return 1;');
+    checks.push({ ok: !pbMap.err && pbMap.abandoned && /Bree/.test(pbMap.from) && !/Rivendell/.test(pbMap.from) && pbMap.useDisabled && /already at/.test(pbMap.said),
+      msg: `Abandoning a journey keeps the map's From where you set out; a road to where you already are is refused in words (${JSON.stringify(pbMap)})` });
+
+    // Night: the small red text reads; finger-sized targets; a long typed place name wraps.
+    const pbLook = await safe(`
+      const out = {};
+      try {
+        const lum = c => { const m = c.match(/\\d+(\\.\\d+)?/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
+        const chip = document.createElement('span'); chip.className = 'jev-chip warn'; chip.textContent = 'Noteworthy encounter'; document.getElementById('play-body').appendChild(chip);
+        out.chip = getComputedStyle(chip).color === getComputedStyle(document.body).getPropertyValue('--red-light').trim() || getComputedStyle(chip).color;
+        const bodyBg = 'rgb(17, 20, 27)';
+        out.chipRatio = +((Math.max(lum(getComputedStyle(chip).color), lum(bodyBg)) + .05) / (Math.min(lum(getComputedStyle(chip).color), lum(bodyBg)) + .05)).toFixed(2);
+        chip.remove();
+        openNavGroup('hero'); document.querySelector('.tab[data-tab=build]') && (document.querySelector('.tab[data-tab=build]').style.display = '');
+        if (typeof openBuild === 'function') openBuild();
+        await new Promise(r => setTimeout(r, 300));
+        const dot = [...document.querySelectorAll('.bs-dot')].find(d => d.checkVisibility());
+        out.dotH = dot ? Math.round(dot.getBoundingClientRect().height) : null;
+        openNavGroup('play');
+        playSay('You leave Dale for ' + 'x'.repeat(120) + '.'); render();
+        await new Promise(r => setTimeout(r, 200));
+        out.wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;`);
+    await safe(reset + ' return 1;');
+    checks.push({ ok: !pbLook.err && pbLook.chipRatio >= 4.5 && pbLook.dotH >= 44 && pbLook.wide <= 2,
+      msg: `Night's small red text reads (≥4.5:1), Build's step dots are finger-sized, a long typed place name wraps (${JSON.stringify(pbLook)})` });
+
+    // A long dialog keeps its answers on screen (the Moria start on a 320×568 phone).
+    await page.setViewportSize({ width: 320, height: 568 });
+    const pbDlg = await page.evaluate(async () => {
+      const out = {};
+      try {
+        char.moriaMode = false; toggleMoriaMode();
+        await new Promise(r => setTimeout(r, 400));
+        const b = [...document.querySelectorAll('#styled-modal-buttons button')];
+        out.n = b.length; out.inView = b.filter(x => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }).length;
+        out.text = document.getElementById('styled-modal-body').innerText.length;
+        out.gm = /Game Master/.test(document.getElementById('styled-modal-body').textContent);
+        const no = b.find(x => /Cancel/.test(x.textContent)); if (no) no.click();
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    checks.push({ ok: !pbDlg.err && pbDlg.n >= 2 && pbDlg.inView === pbDlg.n && !pbDlg.gm && pbDlg.text < 420,
+      msg: `The Moria start dialog is short and its buttons stay on screen on a small phone (${JSON.stringify(pbDlg)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
