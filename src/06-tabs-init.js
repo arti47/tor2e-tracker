@@ -2193,6 +2193,11 @@ function overlayCloser(ov, loose) {
 function initNoZoom() {
   const stop = e => e.preventDefault();
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, stop, { passive: false }));
+  // Two fingers moving is a pinch: stop it anywhere but the map (which pinches itself). One
+  // finger still scrolls. iOS Safari does not always honour touch-action, but it honours this.
+  document.addEventListener('touchmove', e => {
+    if (e.touches && e.touches.length > 1 && !(e.target && e.target.closest && e.target.closest('.map-view'))) e.preventDefault();
+  }, { passive: false });
 }
 function initA11y() {
   const activeTab = document.querySelector('.tab.active');

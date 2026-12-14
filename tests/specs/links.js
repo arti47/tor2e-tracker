@@ -2955,6 +2955,29 @@ module.exports = {
       char = JSON.parse(save); saveCharacter(); render();
       return out;
     });
+    // The app does not pinch-zoom anywhere: not over a box that scrolls (where html's
+    // touch-action stopped reaching), not with two fingers; the map still pinches; one finger scrolls.
+    const noZoom = await page.evaluate(() => {
+      const out = {};
+      try {
+        const inner = document.querySelector('#panel-play .story-beat, #panel-play button, #panel-play p') || document.body;
+        out.taInner = getComputedStyle(inner).touchAction;
+        const mv = document.querySelector('.map-view'); out.taMap = mv ? getComputedStyle(mv).touchAction : 'none';
+        out.bounce = getComputedStyle(document.documentElement).overscrollBehaviorY;
+        const move = (el, n) => {
+          const ts = Array.from({ length: n }, (_, i) => new Touch({ identifier: i + 1, target: el, clientX: 50 + 40 * i, clientY: 100 }));
+          const ev = new TouchEvent('touchmove', { touches: ts, targetTouches: ts, changedTouches: ts, bubbles: true, cancelable: true });
+          el.dispatchEvent(ev); return ev.defaultPrevented;
+        };
+        out.two = move(inner, 2); out.one = move(inner, 1);
+        const mapEl = document.createElement('div'); mapEl.className = 'map-view'; document.body.appendChild(mapEl);
+        out.twoMap = move(mapEl, 2); mapEl.remove();
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;
+    });
+    checks.push({ ok: !noZoom.err && noZoom.taInner === 'pan-x pan-y' && noZoom.taMap === 'none' && noZoom.two && !noZoom.one && !noZoom.twoMap && noZoom.bounce === 'none',
+      msg: `No pinch-zoom anywhere but the map; one finger scrolls; the page does not bounce (${JSON.stringify(noZoom)})` });
+
     // The books' words: Moria's mission group is a Band (Small/Medium/Large); the Lifepath
     // backstory is "one of six" entries (the book names no d6).
     const bookWords = await page.evaluate(() => ({

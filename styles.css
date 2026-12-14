@@ -3537,6 +3537,13 @@ body.night .campaign-box > summary span { color: var(--gold); }
    Appearance) is the way to bigger text. Text boxes stay at 16px on touch screens so iOS does not
    zoom on focus. The map keeps its own pinch (touch-action: none on its svg). */
 html { touch-action: pan-x pan-y; }
+/* 2026-12-14: on html alone that leaked — a touch that starts inside anything that scrolls (the
+   story, a sheet, the hero pages, the Journal) only reads touch-action up to that box, so a pinch
+   there zoomed the whole app. Every element says it now; the map's own rules (an id and a class)
+   still win. The page also no longer bounces past its top or bottom. (Nothing sticks out sideways:
+   the spillage spec guards that, so the page is not clipped, which would blind it.) */
+html, body, body * { touch-action: pan-x pan-y; }
+html, body { overscroll-behavior: none; }
 @media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }
 /* UX bots, round 2: every control a finger-sized target; nothing in the header before a hero exists. */
 body.no-hero #char-name, body.no-hero #hero-portrait { display: none !important; }
