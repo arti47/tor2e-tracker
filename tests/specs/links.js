@@ -2874,22 +2874,34 @@ module.exports = {
       msg: `Night's small red text reads (≥4.5:1), Build's step dots are finger-sized, a long typed place name wraps (${JSON.stringify(pbLook)})` });
 
     // A long dialog keeps its answers on screen (the Moria start on a 320×568 phone).
-    await page.setViewportSize({ width: 320, height: 568 });
-    const pbDlg = await page.evaluate(async () => {
+    // On its own page: dialogs left waiting by earlier checks queue in front of a new one.
+    const dlgPage = (await newPage(browser, baseUrl + '/character-tracker.html')).page;
+    await dlgPage.setViewportSize({ width: 320, height: 568 });
+    await dlgPage.evaluate(() => { loadPregen(0); document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show')); render(); });
+    await dlgPage.waitForTimeout(300);
+    const pbDlg = await dlgPage.evaluate(async () => {
       const out = {};
       try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => { const c = o.querySelector('[data-bot-cancel], button.close'); if (c) c.click(); o.classList.remove('show'); });
+        await new Promise(r => setTimeout(r, 300));
         char.moriaMode = false; toggleMoriaMode();
         await new Promise(r => setTimeout(r, 400));
+        out.title = document.getElementById('styled-modal-title').textContent;
+        const body = document.getElementById('styled-modal-body');
+        out.listShown = [...body.querySelectorAll('li')].filter(x => x.checkVisibility()).length;   // the details start folded
+        out.text = body.innerText.length;
+        const det = body.querySelector('details'); if (det) det.open = true;                          // open them: now it is long
+        await new Promise(r => setTimeout(r, 100));
         const b = [...document.querySelectorAll('#styled-modal-buttons button')];
         out.n = b.length; out.inView = b.filter(x => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }).length;
-        out.text = document.getElementById('styled-modal-body').innerText.length;
+        out.tall = document.querySelector('#styled-modal-overlay .menu').scrollHeight > innerHeight;
         out.gm = /Game Master/.test(document.getElementById('styled-modal-body').textContent);
         const no = b.find(x => /Cancel/.test(x.textContent)); if (no) no.click();
       } catch (e) { out.err = String(e && e.message || e); }
       return out;
     });
-    await page.setViewportSize({ width: 390, height: 844 });
-    checks.push({ ok: !pbDlg.err && pbDlg.n >= 2 && pbDlg.inView === pbDlg.n && !pbDlg.gm && pbDlg.text < 420,
+    await dlgPage.close();
+    checks.push({ ok: !pbDlg.err && pbDlg.n >= 2 && pbDlg.inView === pbDlg.n && pbDlg.tall && !pbDlg.gm && pbDlg.listShown === 0 && pbDlg.text < 420,
       msg: `The Moria start dialog is short and its buttons stay on screen on a small phone (${JSON.stringify(pbDlg)})` });
 
     // The hero sheet lays out by its own width: no skill spills out of its card on a wide screen,

@@ -428,6 +428,15 @@ module.exports = {
     { kind: "choice-overload", screen: "^Play · first run$" },
     // A reload closes an open question (the story itself is saved); the story then offers the way on.
     { kind: "lost-place" },
+    // Accepted 2026-12-14 (play-bots 1.7.0, owner's "accept what is deliberate design"):
+    // Build's pick lists are lists to choose from — a culture, an attribute set, a calling.
+    { kind: "choice-overload", screen: "^build" }, { kind: "no-primary", screen: "^build" },
+    // On the road the story's line folds to two lines under "Where you are" (tap to read it all).
+    { kind: "cut-off", screen: "^Play · journey$" },
+    // On the road the scene and the route map come first; the choices sit under them.
+    { kind: "out-of-thumb", screen: "^Play · journey$" },
+    // The map's place names are the map; "Set out" is under it.
+    { kind: "attention", screen: "^journey$" },
   ],
   quiz: [
     { q: "How much Endurance does your hero have right now?", answer: "() => document.body.dataset.botEnd + ' of ' + document.body.dataset.botEndmax" },
