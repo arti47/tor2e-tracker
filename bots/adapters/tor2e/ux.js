@@ -94,6 +94,11 @@ async function travelToArrival(u) {
     return;   // nothing a person would recognise: the persona reports where it stalled
   }
 }
+// The council board's roll buttons, in the order a person would reach for them.
+async function sceneRoll(u) {
+  for (const l of ["Roll Courtesy", "Roll Awe", "Roll Riddle", "Roll Persuade", "Roll Enhearten", "Roll Insight", "Roll Song"]) if (await u.sees(l)) return l;
+  return null;
+}
 // From a first launch to the place the errand leads to.
 async function arrive(u) {
   await begin(u);
@@ -103,15 +108,35 @@ async function arrive(u) {
 // Turn on the Moria campaign from the Menu, gather the Band and take the standard plan.
 async function moria(u) {
   await begin(u);
+  const on = await u.eval(() => document.body.dataset.botMoria === "true");   // a repeat: already in Moria
   await walk(u, [
-    { see: "Menu", do: () => u.tap("Menu") },
-    { see: "Solo Play: Moria campaign", do: () => u.tap("Solo Play: Moria campaign", { why: "The Menu offers the Moria campaign" }) },
+    ...(on ? [] : [
+      { see: "Menu", do: () => u.tap("Menu") },
+      { see: "Solo Play: Moria campaign", do: () => u.tap("Solo Play: Moria campaign", { why: "The Menu offers the Moria campaign" }) },
+    ]),
     { see: "Start the Moria campaign", do: () => u.tap("Start the Moria campaign") },
     { see: "Got it", do: () => u.tap("Got it") },
     { see: "Gather your Band", do: () => choice(u, "Gather your Band") },
     { see: "Roll my Band of six", do: () => u.tap("Roll my Band of six", { result: true }) },
     { see: "Use a standard plan", do: () => u.tap("Use a standard plan") },
-  ], async () => (await u.sees("Continue")) || (await u.eval(() => /Your Band: \d+ dwarves/.test((document.querySelector("#play-body") || {}).innerText || ""))));
+  ], async () => (await u.sees("Continue")) || (await u.sees("Travel onward")) || (await u.eval(() => /Your Band: \d+ dwarves/.test((document.querySelector("#play-body") || {}).innerText || ""))));
+}
+// One more step along a road already under way: march on, or meet what the road holds first.
+async function onTheRoad(u) {
+  const pills = () => u.eval(() => document.querySelectorAll("#play-body .roll-pill").length);
+  const before = await pills();
+  for (let i = 0; i < 8 && (await pills()) <= before; i++) {
+    if (await keepHope(u)) continue;
+    if (await u.sees("Not this time")) { await u.tap("Not this time"); continue; }
+    if (await u.eval(() => { const b = document.querySelector(".story-beat.waiting"); return !!(b && b.checkVisibility()); })) { await u.tap({ css: ".story-beat.waiting", label: "Read on" }); continue; }
+    if (await u.sees("Something happens on the road")) { await u.tap("Something happens on the road", { result: true, why: "The road has something waiting" }); continue; }
+    const roll = await cardStarting(u, "Roll ");
+    if (roll && roll !== "Roll a skill") { await u.tap(roll, { result: true }); continue; }
+    if (await u.sees("Travel onward")) { await u.tap("Travel onward", { result: true }); continue; }
+    if (await u.sees("It passes")) { await u.tap("It passes"); continue; }
+    if (await u.sees("More choices")) { await u.tap("More choices"); continue; }
+    break;
+  }
 }
 
 module.exports = {
@@ -134,6 +159,7 @@ module.exports = {
       async run(u) {
         await begin(u);
         await setOut(u);
+        if (u.attempt > 1) { await onTheRoad(u); await u.expect(".roll-pill", "The road goes on and says how it went"); return; }
         await u.tap("Travel onward");
         await noHope(u, { result: true });
         await u.expect("stretches", "The road shows how far you have come");
@@ -210,6 +236,7 @@ module.exports = {
           await u.tap("New blank hero");
         }
         await u.tap("I'll make my own", { why: "The first screen offers making your own" });
+        if (!(await u.sees("Culture: — Select —")) && (await u.sees("go to step 1 →"))) await u.tap("go to step 1 →");
         await u.tap("Culture: — Select —");
         await u.tap("Bardings");
         await u.tap("Attribute Set: — Pick set");
@@ -239,17 +266,20 @@ module.exports = {
     { id: "council", goal: "Arrive somewhere and try to win someone over in a council: make the first roll", budget: { taps: 39, seconds: 190 },
       async run(u) {
         await arrive(u);
-        await choice(u, "Win someone over", { why: "A council is how you win people over" });
-        await u.tap("Begin Council");
-        await u.tap("Roll Courtesy", { result: true, why: "First impressions: introduce yourself" });
+        const running = async () => (await u.sees("Begin Council")) || (await sceneRoll(u)) !== null;
+        if (await u.sees("Back to the council")) await u.tap("Back to the council");
+        if (!(await running())) await choice(u, "Win someone over", { why: "A council is how you win people over" });
+        if (await u.sees("Begin Council")) await u.tap("Begin Council");
+        await u.tap((await sceneRoll(u)) || "Roll Courtesy", { result: true, why: "First impressions: introduce yourself (then, argue your case)" });
         await keepHope(u);
         await u.expect(".roll-pill, #c-log-card", "The introduction's result shows");
       } },
     { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 39, seconds: 190 },
       async run(u) {
         await arrive(u);
-        await choice(u, "A long, hard task");
-        await u.tap("Begin Endeavour");
+        if (await u.sees("Back to the task")) await u.tap("Back to the task");
+        if (!(await u.sees("Begin Endeavour")) && !(await u.eval(() => !!document.querySelector("#scene-board .sb-skill")))) await choice(u, "A long, hard task");
+        if (await u.sees("Begin Endeavour")) await u.tap("Begin Endeavour");
         const roll = await u.eval(() => { const b = document.querySelector("#scene-board .sb-skill:not(.sb-other)"); return b ? b.getAttribute("aria-label") : null; });
         await u.tap(roll || "Roll", { result: true, why: "The task offers your best skills to try it with" });
         await keepHope(u);
@@ -273,6 +303,7 @@ module.exports = {
     { id: "moria", goal: "Start the Moria campaign: gather your Band, plan the mission and travel the first stretch", budget: { taps: 20, seconds: 110 },
       async run(u) {
         await moria(u);
+        if (u.attempt > 1 && (await u.sees("Travel onward") || await u.sees("Something happens on the road"))) { await onTheRoad(u); await u.expect(".roll-pill", "The Band travels on"); return; }
         if (!(await u.sees("Continue"))) await choice(u, "Set out on the road");
         await u.type("#styled-modal-input", "the Dwarrowdelf");
         await u.tap("Continue");
@@ -289,9 +320,11 @@ module.exports = {
         await u.tap("Menu");
         if (!(await u.sees("Band against an army"))) await u.tap("Menu", { why: "The Menu did not open on the first tap" });
         await u.tap("Battle", { why: "The Menu's tools include the Battle" });
-        await u.tap("Roll the War Party", { result: true });
-        if (await u.sees("Got it")) await u.tap("Got it");
-        await u.tap("Begin Battle");
+        if (await u.sees("Roll the War Party")) {
+          await u.tap("Roll the War Party", { result: true });
+          if (await u.sees("Got it")) await u.tap("Got it");
+        }
+        if (await u.sees("Begin Battle")) await u.tap("Begin Battle");
         if (await u.sees("Got it")) await u.tap("Got it");
         await u.tap("Command");
         await u.tap("Resolve Leader Focus", { result: true });
