@@ -269,6 +269,7 @@ module.exports = {
         const running = async () => (await u.sees("Begin Council")) || (await sceneRoll(u)) !== null;
         if (await u.sees("Back to the council")) await u.tap("Back to the council");
         if (await u.sees("Done — you won them over")) await u.tap("Done — you won them over", { why: "The last council is over: close it first" });
+        if (await u.sees("Start New Council")) await u.tap("Start New Council", { why: "The closed council offers a new one" });
         if (!(await running())) await choice(u, "Win someone over", { why: "A council is how you win people over" });
         if (await u.sees("Begin Council")) await u.tap("Begin Council");
         await u.tap((await sceneRoll(u)) || "Roll Courtesy", { result: true, why: "First impressions: introduce yourself (then, argue your case)" });
@@ -280,6 +281,7 @@ module.exports = {
         await arrive(u);
         if (await u.sees("Back to the task")) await u.tap("Back to the task");
         if (await u.sees("Done — the task is complete")) await u.tap("Done — the task is complete", { why: "The last task is finished: close it first" });
+        if (await u.sees("Start New Endeavour")) await u.tap("Start New Endeavour", { why: "The closed task offers a new one" });
         if (!(await u.sees("Begin Endeavour")) && !(await u.eval(() => !!document.querySelector("#scene-board .sb-skill")))) await choice(u, "A long, hard task");
         if (await u.sees("Begin Endeavour")) await u.tap("Begin Endeavour");
         const roll = await u.eval(() => { const b = document.querySelector("#scene-board .sb-skill:not(.sb-other)"); return b ? b.getAttribute("aria-label") : null; });

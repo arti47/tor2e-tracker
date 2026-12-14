@@ -933,5 +933,54 @@
    "late-in-reading-order": 7,
    "unvisited": 1
   }
+ },
+ {
+  "at": "2026-12-14T00:27:12.266Z",
+  "ease": 94,
+  "fails": 2,
+  "warns": 482,
+  "ease:newbie": 93,
+  "ease:impatient": 93,
+  "ease:rules-veteran": 98,
+  "ease:large-text": 93,
+  "taps:first-roll": 7,
+  "taps:journey": 10,
+  "taps:fight": 11,
+  "taps:rest": 4,
+  "taps:oracle": 6,
+  "taps:journal": 6,
+  "taps:look-up": 5,
+  "taps:build-hero": 13,
+  "taps:arrive": 27,
+  "taps:council": 32,
+  "taps:long-task": 32,
+  "taps:fellowship": 13,
+  "taps:moria": 15,
+  "taps:battle": 22,
+  "taps:map-route": 9,
+  "byPersona": {
+   "newbie": 93,
+   "impatient": 93,
+   "rules-veteran": 98,
+   "large-text": 93
+  },
+  "kinds": {
+   "off-book": 88,
+   "jargon": 198,
+   "out-of-thumb": 32,
+   "a11y": 11,
+   "small-target": 16,
+   "no-primary": 52,
+   "choice-overload": 25,
+   "repeat-stall": 2,
+   "low-contrast": 3,
+   "cut-off": 10,
+   "help-needed": 24,
+   "reading-level": 6,
+   "dead-tap": 15,
+   "dead-end": 1,
+   "a11y-serious": 1,
+   "unvisited": 1
+  }
  }
 ]
