@@ -82,6 +82,12 @@ module.exports = {
     "peek-awareness": { css: "#peek-overlay button[onclick=\"peekRoll('Awareness')\"]" },
     "add-adversary": { css: "#panel-combat button[onclick=\"openBestiary()\"]" },
   },
-  accept: [],
+  accept: [
+    // Looked at (2026-12-13): the "Great Success" off the edge is the result heading kept only for
+    // screen readers (clipped to 1px); the result's buttons "under" the bottom bar are scrolled inside
+    // the drawer, which ends above the bar — nothing a player sees overlaps.
+    { kind: "offscreen", screen: "Dice · after a roll", why: "a heading kept only for screen readers" },
+    { kind: "overlap", screen: "Dice · after a roll", why: "buttons scrolled inside the result drawer, which stops above the bottom bar" },
+  ],
 };
 void RB;
