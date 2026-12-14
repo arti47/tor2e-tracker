@@ -282,6 +282,7 @@ module.exports = {
         if (await u.sees("Back to the task")) await u.tap("Back to the task");
         if (await u.sees("Done — the task is complete")) await u.tap("Done — the task is complete", { why: "The last task is finished: close it first" });
         if (await u.sees("Start New Endeavour")) await u.tap("Start New Endeavour", { why: "The closed task offers a new one" });
+        if (!(await u.sees("Begin Endeavour")) && (await u.sees("Leave this for now — back to the story"))) await u.tap("Leave this for now — back to the story", { why: "The finished task's card leads back to the story" });
         if (!(await u.sees("Begin Endeavour")) && !(await u.eval(() => !!document.querySelector("#scene-board .sb-skill")))) await choice(u, "A long, hard task");
         if (await u.sees("Begin Endeavour")) await u.tap("Begin Endeavour");
         const roll = await u.eval(() => { const b = document.querySelector("#scene-board .sb-skill:not(.sb-other)"); return b ? b.getAttribute("aria-label") : null; });
@@ -437,6 +438,8 @@ module.exports = {
     { kind: "out-of-thumb", screen: "^Play · journey$" },
     // The map's place names are the map; "Set out" is under it.
     { kind: "attention", screen: "^journey$" },
+    // Build's nine step markers share one row on a phone: 34 px wide each, 44 px tall.
+    { kind: "small-target", screen: "^build$" },
   ],
   quiz: [
     { q: "How much Endurance does your hero have right now?", answer: "() => document.body.dataset.botEnd + ' of ' + document.body.dataset.botEndmax" },
