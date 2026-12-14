@@ -982,5 +982,44 @@
    "a11y-serious": 1,
    "unvisited": 1
   }
+ },
+ {
+  "at": "2026-12-14T00:47:39.803Z",
+  "ease": 94,
+  "fails": 1,
+  "warns": 891,
+  "ease:non-rpg": 93,
+  "ease:rpg-veteran": 97,
+  "ease:gm": 98,
+  "ease:child": 93,
+  "ease:parent-child": 94,
+  "ease:second-language": 93,
+  "ease:cautious": 93,
+  "ease:lost": 94,
+  "byPersona": {
+   "non-rpg": 93,
+   "rpg-veteran": 97,
+   "gm": 98,
+   "child": 93,
+   "parent-child": 94,
+   "second-language": 93,
+   "cautious": 93,
+   "lost": 94
+  },
+  "kinds": {
+   "off-book": 176,
+   "jargon": 365,
+   "small-target": 31,
+   "no-primary": 95,
+   "choice-overload": 50,
+   "out-of-thumb": 59,
+   "low-contrast": 5,
+   "cut-off": 16,
+   "help-needed": 46,
+   "reading-level": 19,
+   "dead-tap": 29,
+   "budget": 1,
+   "unvisited": 1
+  }
  }
 ]
