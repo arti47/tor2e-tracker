@@ -3471,7 +3471,7 @@ function renderMissionPreview() {
 
 /** The mission as it stands, in words — shown on the Band tab, the hero sheet and ▶ Play once planned. */
 const MISSION_LABEL = {
-  size: { small: 'Small party', medium: 'Medium party', large: 'Large party' },
+  size: { small: 'Small Band', medium: 'Medium Band', large: 'Large Band' },
   warGear: { travellingLight: 'travelling light', prepared: 'prepared', gearedForWar: 'geared for war' },
   spec: { sentinels: 'Sentinels', stalwarts: 'Stalwarts', experts: 'Experts' },
   outcome: { astounding: 'Astounding success', qualified: 'Qualified success', minorFail: 'Minor failure', devastating: 'Devastating failure' }
@@ -3479,16 +3479,16 @@ const MISSION_LABEL = {
 function missionActive() { return typeof isMoria === 'function' && isMoria() && !!(char.mission && char.mission.active); }
 function missionParty() {
   const m = char.mission || {};
-  return [MISSION_LABEL.size[m.size] || 'Medium party', MISSION_LABEL.warGear[m.warGear] || 'prepared', MISSION_LABEL.spec[m.specialisation]].filter(Boolean).join(', ');
+  return [MISSION_LABEL.size[m.size] || 'Medium Band', MISSION_LABEL.warGear[m.warGear] || 'prepared', MISSION_LABEL.spec[m.specialisation]].filter(Boolean).join(', ');
 }
-/** The party size a mission was planned for (Small 1–4, Medium 5–8, Large 9–12) against how many
-    allies it actually takes. They disagreed silently: "Small party · 6 dwarves on the mission". */
+/** The Band size a mission was planned for (Small 1–4, Medium 5–8, Large 9–12) against how many
+    allies it actually takes. They disagreed silently: "Small Band · 6 dwarves on the mission". */
 const MISSION_SIZE_RANGE = { small: [1, 4], medium: [5, 8], large: [9, 12] };
 function missionSizeFor(n) { return n >= 9 ? 'large' : n >= 5 ? 'medium' : 'small'; }
 function _missionSizeNote(size, n) {
   const r = MISSION_SIZE_RANGE[size]; if (!r || !n || (n >= r[0] && n <= r[1])) return '';
   const fit = missionSizeFor(n);
-  return `<div class="mn-row mn-warn">${n} ${n === 1 ? 'dwarf goes' : 'dwarves go'} — that is a ${MISSION_LABEL.size[fit].toLowerCase()} (${MISSION_SIZE_RANGE[fit].join('–')}), not a ${MISSION_LABEL.size[size].toLowerCase()}. Re-plan, or choose who goes.</div>`;
+  return `<div class="mn-row mn-warn">${n} ${n === 1 ? 'dwarf goes' : 'dwarves go'} — that is a ${MISSION_LABEL.size[fit].replace(/^./, c => c.toLowerCase())} (${MISSION_SIZE_RANGE[fit].join('–')}), not a ${MISSION_LABEL.size[size].replace(/^./, c => c.toLowerCase())}. Re-plan, or choose who goes.</div>`;
 }
 function missionSummaryHtml() {
   if (!missionActive()) return '';
@@ -5934,7 +5934,7 @@ async function moriaReadyToTravel() {
   if (!char.mission || !char.mission.active) {
     const go = await showModal({
       title: 'Plan the mission',
-      message: 'Before a Moria journey you plan the mission: how many go, how heavily armed, and what they are best at. That sets your Band\'s five <strong>Dispositions</strong>, its <strong>Readiness</strong>, and how aware the <strong>Eye</strong> is of you from the start.<br><br>A standard plan is a prepared party, sized to the dwarves who go, with no speciality.',
+      message: 'Before a Moria journey you plan the mission: how many go, how heavily armed, and what they are best at. That sets your Band\'s five <strong>Dispositions</strong>, its <strong>Readiness</strong>, and how aware the <strong>Eye</strong> is of you from the start.<br><br>A standard plan is a prepared Band, sized to the dwarves who go, with no speciality.',
       buttons: [
         { label: 'Use a standard plan', value: 'std' },
         { label: 'Plan it myself (the Band page)', value: 'band' },

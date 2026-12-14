@@ -617,7 +617,7 @@ module.exports = {
       out.before = !document.getElementById('mission-now');
       applyMissionSetup(true); renderBand();
       const cur = document.getElementById('m-current');
-      out.band = !!cur && /Reclaim an important landmark/.test(cur.textContent) && /Small party, geared for war, Sentinels/.test(cur.textContent) && /2 dwarves/.test(cur.textContent);
+      out.band = !!cur && /Reclaim an important landmark/.test(cur.textContent) && /Small Band, geared for war, Sentinels/.test(cur.textContent) && /2 dwarves/.test(cur.textContent);
       const sheet = document.getElementById('sheet-band');
       out.sheet = !!sheet && /Reclaim an important landmark/.test(sheet.textContent);
       char.saga = Object.assign({}, char.saga || {}, { started: true, ended: false }); renderPlay();
@@ -1168,7 +1168,7 @@ module.exports = {
       const out = {};
       const om = window.showModal, oas = window.alertStyled, ops = window.promptStyled, ocs = window.confirmStyled;
       // M16 — a mission sized for fewer than go says so.
-      out.m16 = /6 dwarves go — that is a medium party/.test(_missionSizeNote('small', 6)) && _missionSizeNote('medium', 6) === '';
+      out.m16 = /6 dwarves go — that is a medium Band/.test(_missionSizeNote('small', 6)) && _missionSizeNote('medium', 6) === '';
       // M17 — a hurt hero offered a still-deadly fight is told so, not "something you can survive".
       const realCtx = foeContext; foeContext = () => ({ story: 'dire confrontation', land: 'dark', terrain: '', eyeNear: true, hurt: true });
       const sg = suggestFoes({ pool: 'orcs' });   // a pool with deadly foes, so the dice cannot pick the case
@@ -2955,6 +2955,16 @@ module.exports = {
       char = JSON.parse(save); saveCharacter(); render();
       return out;
     });
+    // The books' words: Moria's mission group is a Band (Small/Medium/Large); the Lifepath
+    // backstory is "one of six" entries (the book names no d6).
+    const bookWords = await page.evaluate(() => ({
+      sizes: Object.values(MISSION_LABEL.size).join(','),
+      note: _missionSizeNote('small', 6).replace(/<[^>]+>/g, ''),
+      backstory: [...document.querySelectorAll('#lifepath-rollers strong')].map(x => x.textContent).join(' | '),
+    }));
+    checks.push({ ok: bookWords.sizes === 'Small Band,Medium Band,Large Band' && /that is a medium Band/.test(bookWords.note) && /Backstory \(one of six\)/.test(bookWords.backstory) && !/d6/.test(bookWords.backstory),
+      msg: `The books' words: Moria's mission group is a Band, a Lifepath backstory is one of six (no d6) (${JSON.stringify(bookWords)})` });
+
     checks.push({ ok: !stDice.err && stDice.fwdBlade === 3 && stDice.defBlade === 1 && stDice.fwdBow === 2 && stDice.defBow === 2,
       msg: `Forward/Defensive move a close-combat foe's dice (2 → 3 / 1) but not a foe that shoots (stays 2) (${JSON.stringify(stDice)})` });
 
