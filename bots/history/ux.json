@@ -899,5 +899,39 @@
    "a11y-serious": 1,
    "unvisited": 1
   }
+ },
+ {
+  "at": "2026-12-14T00:23:13.697Z",
+  "ease": 91,
+  "fails": 3,
+  "warns": 479,
+  "ease:keyboard": 90,
+  "ease:voice": 89,
+  "ease:screen-reader": 94,
+  "byPersona": {
+   "keyboard": 90,
+   "voice": 89,
+   "screen-reader": 94
+  },
+  "kinds": {
+   "off-book": 66,
+   "jargon": 176,
+   "low-contrast": 32,
+   "small-target": 13,
+   "far-by-keyboard": 6,
+   "no-primary": 42,
+   "choice-overload": 17,
+   "not-keyboard": 3,
+   "help-needed": 18,
+   "reading-level": 6,
+   "dead-tap": 11,
+   "attention": 1,
+   "label-not-in-name": 65,
+   "out-of-thumb": 8,
+   "cut-off": 3,
+   "a11y": 8,
+   "late-in-reading-order": 7,
+   "unvisited": 1
+  }
  }
 ]
