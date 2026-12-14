@@ -9,7 +9,9 @@
 
 // ---- the book's numbers (Core Rules) ----
 // Heroic Cultures: Endurance = Strength + n, Hope = Heart + n, Parry = Wits + n. The six Core
-// Rules cultures only; the supplement cultures are not checked (their pages are not to hand).
+// Rules cultures in full. The supplement cultures from the notebook's reading of the books
+// (2026-12-14): a number the text came through garbled is null and not checked until the
+// printed page is read (Peoples of Wilderland; Moria p. 187; Rivendell).
 const CULTURE_BONUS = {
   "Bardings": [20, 8, 12],
   "Dwarves of Durin's Folk": [22, 8, 10],
@@ -17,7 +19,14 @@ const CULTURE_BONUS = {
   "Hobbits of the Shire": [18, 10, 12],
   "Men of Bree": [20, 10, 10],
   "Rangers of the North": [20, 6, 14],
+  "Beornings": [22, 6, 12],
+  "Elves of Mirkwood": [null, null, 14],
+  "Woodmen of Wilderland": [22, null, null],
+  "Dwarves of Nogrod and Belegost": [22, null, null],
+  "High Elves of Rivendell": [22, 6, null],
 };
+// The supplement cultures' entries, for planted changes to the numbers the books gave clean.
+const lb = (names) => "(?<=(?:" + names.map((n) => "'" + n + "'").join("|") + "): \\{[^}]*?)";
 // Only inside the six Core cultures' entries in the data file (a look-behind back to the name).
 const CORE = "(?<=(?:'Bardings'|Durin's Folk\"|'Elves of Lindon'|'Hobbits of the Shire'|'Men of Bree'|'Rangers of the North'): \\{[^}]*?)";
 // Each culture's attribute sets add up to 14; Rangers (Kings of Men) and High Elves add 1 more.
@@ -173,9 +182,9 @@ module.exports = {
         for (const [a, t] of [["str", "strtn"], ["hrt", "hrttn"], ["wit", "wittn"]]) if (h[t] !== base - h[a]) p.push(`${h.culture}: ${a} ${h[a]} should give TN ${base - h[a]}, the app shows ${h[t]}`);
         const b = CULTURE_BONUS[h.culture];
         if (b) {
-          if (h.endmax !== h.str + b[0]) p.push(`${h.culture}: Endurance should be Strength + ${b[0]} = ${h.str + b[0]}, the app shows ${h.endmax}`);
-          if (h.hopemax !== h.hrt + b[1]) p.push(`${h.culture}: Hope should be Heart + ${b[1]} = ${h.hrt + b[1]}, the app shows ${h.hopemax}`);
-          if (h.parry !== h.wit + b[2]) p.push(`${h.culture}: Parry should be Wits + ${b[2]} = ${h.wit + b[2]}, the app shows ${h.parry}`);
+          if (b[0] != null && h.endmax !== h.str + b[0]) p.push(`${h.culture}: Endurance should be Strength + ${b[0]} = ${h.str + b[0]}, the app shows ${h.endmax}`);
+          if (b[1] != null && h.hopemax !== h.hrt + b[1]) p.push(`${h.culture}: Hope should be Heart + ${b[1]} = ${h.hrt + b[1]}, the app shows ${h.hopemax}`);
+          if (b[2] != null && h.parry !== h.wit + b[2]) p.push(`${h.culture}: Parry should be Wits + ${b[2]} = ${h.wit + b[2]}, the app shows ${h.parry}`);
         }
         return p;
       } },
@@ -187,6 +196,9 @@ module.exports = {
     { file: "src/02-data.js", pattern: CORE + "endBonus: \\d+, hopeBonus: (\\d+)" },
     { file: "src/02-data.js", pattern: CORE + "endBonus: \\d+, hopeBonus: \\d+, parryBonus: (\\d+)" },
     { file: "src/02-data.js", pattern: "attrSets: \\[\\[(\\d+)" },
+    { file: "src/02-data.js", pattern: lb(["Beornings", "Woodmen of Wilderland", "Dwarves of Nogrod and Belegost", "High Elves of Rivendell"]) + "endBonus: (\\d+), hopeBonus" },
+    { file: "src/02-data.js", pattern: lb(["Beornings", "High Elves of Rivendell"]) + "endBonus: \\d+, hopeBonus: (\\d+)" },
+    { file: "src/02-data.js", pattern: lb(["Beornings", "Elves of Mirkwood"]) + "endBonus: \\d+, hopeBonus: \\d+, parryBonus: (\\d+)" },
   ],
 };
 

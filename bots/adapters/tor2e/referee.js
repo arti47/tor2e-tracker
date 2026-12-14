@@ -109,8 +109,11 @@ function combat(r) {
     const fend = Number(r.fend) || 0;
     const tn = r.parry + r.shield + (r.volley ? r.shield : 0) + fend;
     if (r.tn !== tn) say("foe-attack-tn", `${r.foe}'s attack: TN ${r.tn}, but your Parry ${r.parry} + shield ${r.shield}${r.volley ? " (doubled, Opening Volley)" : ""}${fend ? ` + Fend Off ${fend}` : ""} = ${tn}`);
-    const want = r.baseDice + (r.stance === "forward" ? 1 : r.stance === "defensive" ? -1 : 0) - (r.thrust ? 1 : 0);
-    if (r.diceN !== Math.max(0, want) || r.dice.length !== Math.max(0, want)) say("foe-stance-dice", `${r.foe} rolled ${r.dice.length} dice against a hero in ${r.stance || "no"} stance; its ${r.baseDice} ${r.stance === "forward" ? "+1" : r.stance === "defensive" ? "−1" : ""} = ${Math.max(0, want)}`);
+    // Core Rules pp. 95–96: Forward and Defensive change only CLOSE-COMBAT attacks aimed at the hero;
+    // a foe that shoots rolls its own dice whatever the stance.
+    const st = r.ranged ? 0 : (r.stance === "forward" ? 1 : r.stance === "defensive" ? -1 : 0);
+    const want = r.baseDice + st - (r.thrust ? 1 : 0);
+    if (r.diceN !== Math.max(0, want) || r.dice.length !== Math.max(0, want)) say("foe-stance-dice", `${r.foe} ${r.ranged ? "shot" : "struck"} with ${r.dice.length} dice against a hero in ${r.stance || "no"} stance; its ${r.baseDice}${st > 0 ? " +1" : st < 0 ? " −1" : ""}${r.thrust ? " −1 (Shield Thrust)" : ""} = ${Math.max(0, want)}${r.ranged && st === 0 && /forward|defensive/.test(r.stance) ? " (a ranged attack: the stance does not count)" : ""}`);
     // Knocked back (Core Rules, Special Damage): the hero halves the loss, rounding up.
     const lost = r.knock ? Math.ceil(r.dmg / 2) : r.dmg;
     const end = hit ? Math.max(0, r.heroEndBefore - lost) : r.heroEndBefore;
