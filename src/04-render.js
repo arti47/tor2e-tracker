@@ -319,9 +319,9 @@ async function checkAutoTriggers() {
 function _namedOr(t, fb) { t = String(t || '').trim(); return !t || /^\(no (topic|task) set\)$/.test(t) ? fb : t; }
 const STANCE_SHORT = { forward: 'hit harder, get hit more', open: 'balanced', defensive: 'harder to hit you', rearward: 'bows only, out of reach', skirmish: 'shoot and slip away' };
 const STANCE_INFO = {
-  forward: '<strong>Forward</strong> — Attacks against you gain +1d (more likely to hit). Combat Task: <em>Intimidate Foe</em> (AWE) — on success, Might 1 enemies become Weary all round; great success: Might 2.',
+  forward: '<strong>Forward</strong> — Close-combat attacks against you gain +1d (more likely to hit); shots at you are not changed. Combat Task: <em>Intimidate Foe</em> (AWE) — on success, Might 1 enemies become Weary all round; great success: Might 2.',
   open: '<strong>Open</strong> — Normal combat, no advantage or disadvantage. Combat Task: <em>Rally Comrades</em> (ENHEARTEN) — on success, heroes in Forward gain +1d next round.',
-  defensive: '<strong>Defensive</strong> — Attacks against you lose 1d; your attacks also lose 1d per engaging foe. Combat Task: <em>Protect Companion</em> (ATHLETICS) — protected hero loses 1d next attack +1d per success icon.',
+  defensive: '<strong>Defensive</strong> — Close-combat attacks against you lose 1d (shots at you are not changed); your attacks also lose 1d per engaging foe. Combat Task: <em>Protect Companion</em> (ATHLETICS) — protected hero loses 1d next attack +1d per success icon.',
   rearward: '<strong>Rearward</strong> — Ranged attacks only; targeted only with ranged. Combat Task: <em>Prepare Shot</em> (SCAN) — gain +1d on next ranged attack +1d per success icon.',
   skirmish: '<strong>🗡️ Skirmish (Strider Mode)</strong> — Ranged-only. Melee adversaries lose 1d on attacks against you; ranged ones don\'t. You lose 1d on your ranged attacks. To escape combat, roll your ranged attack (no penalty); success = leave the battlefield (no damage). Combat Task: <em>Gain Ground</em> (ATHLETICS or SCAN) — on success, +1d on next ranged attack, +1d per success icon.'
 };

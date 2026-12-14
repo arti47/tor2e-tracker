@@ -2029,8 +2029,10 @@ async function foeAttackHero(foeId, attackIdx) {
   let stanceNote = volley ? ' · 🏹 Opening Volley: shield Parry doubled' : '';
   if (fend) stanceNote += ` · Fend Off: your Parry +${fend}`;
   if (parseInt(f.thrustRound) === round) { atkDice = Math.max(0, atkDice - 1); stanceNote += ' · pushed back by your shield −1d'; }
-  if (char.stance === 'forward') { atkDice += 1; stanceNote += ' · you Forward +1d'; }
-  else if (char.stance === 'defensive') { atkDice = Math.max(0, atkDice - 1); stanceNote += ' · you Defensive −1d'; }
+  // Core Rules pp. 95–96: Forward and Defensive change only CLOSE-COMBAT attacks aimed at you —
+  // a foe that shoots rolls its own dice whatever your stance.
+  if (!ranged && char.stance === 'forward') { atkDice += 1; stanceNote += ' · you Forward +1d'; }
+  else if (!ranged && char.stance === 'defensive') { atkDice = Math.max(0, atkDice - 1); stanceNote += ' · you Defensive −1d'; }
   if (heroDown()) {
     // An unconscious hero is struck without a roll to hit; the blow is a Protection test against Wounds.
     const injTN = parseInt(atk.inj) || 0;
@@ -2081,7 +2083,7 @@ async function foeAttackHero(foeId, attackIdx) {
     if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> The fight ends with you.'); }
     saveCharacter();
   } else { line += `miss`; said = []; }
-  botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, fend, thrust: parseInt(f.thrustRound) === round, diceN: atkDice, baseDice: parseInt(atk.dice) || 0,
+  botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, fend, thrust: parseInt(f.thrustRound) === round, diceN: atkDice, baseDice: parseInt(atk.dice) || 0, ranged,
     stance: char.stance || '', dmg: parseInt(atk.dmg) || 0, foe: f.name, heroEndBefore: _botBefore, heroEndAfter: parseInt(char.endCur) || 0, hit, knock });
   if (piercing && atk.inj && atk.inj !== '—' && parseInt(atk.inj) > 0) {
     const injTN = parseInt(atk.inj) || 14;

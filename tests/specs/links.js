@@ -2932,6 +2932,32 @@ module.exports = {
     checks.push({ ok: !pbSheet.err && pbSheet.spill <= 1 && !pbPeek.err && pbPeek.display === 'flex' && pbPeek.gap > 20,
       msg: `On a wide screen no skill spills out of the hero sheet's card; the Play peek keeps a skill's name apart from its dots (${JSON.stringify({ pbSheet, pbPeek })})` });
 
+    // Core Rules pp. 95–96: Forward / Defensive change only close-combat attacks aimed at the hero.
+    // A foe that shoots rolls its own dice whatever the stance.
+    const stDice = await page.evaluate(async () => {
+      const out = {};
+      const save = JSON.stringify(char), realRoll = window._doInlineRoll, realKnock = window._knockOff;
+      try {
+        window._knockOff = true;
+        let dice = null; window._doInlineRoll = (n) => { dice = n; return { total: 0, outcome: 'FAIL', icons: 0, featValue: 1, featSpecial: null }; };
+        const foe = (atk) => ({ id: 'sd1', name: 'Goblin', endMax: 9, endCur: 9, parry: 1, armour: 1, might: 1, hateMax: 2, hateCur: 2, atkTN: 13,
+          attacks: [atk], fell: '', engaged: true, wounded: false, slain: false });
+        const one = async (stance, atk) => {
+          char.stance = stance; char.endCur = 20; char.wounded = false; char.dying = false;
+          char.encounter = { active: true, round: 1, turn: 'foes', foes: [foe(atk)], weaponIdx: 0, adv: {} };
+          dice = null; await foeAttackHero('sd1', 0); return dice;
+        };
+        const blade = { name: 'Scimitar', dice: 2, dmg: 4, inj: 14 }, bow = { name: 'Bow', dice: 2, dmg: 3, inj: 14 };
+        out.fwdBlade = await one('forward', blade); out.fwdBow = await one('forward', bow);
+        out.defBlade = await one('defensive', blade); out.defBow = await one('defensive', bow);
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._doInlineRoll = realRoll; window._knockOff = realKnock;
+      char = JSON.parse(save); saveCharacter(); render();
+      return out;
+    });
+    checks.push({ ok: !stDice.err && stDice.fwdBlade === 3 && stDice.defBlade === 1 && stDice.fwdBow === 2 && stDice.defBow === 2,
+      msg: `Forward/Defensive move a close-combat foe's dice (2 → 3 / 1) but not a foe that shoots (stays 2) (${JSON.stringify(stDice)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
