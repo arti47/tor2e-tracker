@@ -856,5 +856,48 @@
    "a11y-serious": 1,
    "unvisited": 1
   }
+ },
+ {
+  "at": "2026-12-14T00:14:10.584Z",
+  "ease": 93,
+  "fails": 2,
+  "warns": 166,
+  "ease:newbie": 93,
+  "taps:first-roll": 7,
+  "taps:journey": 10,
+  "taps:fight": 11,
+  "taps:rest": 4,
+  "taps:oracle": 6,
+  "taps:journal": 6,
+  "taps:look-up": 5,
+  "taps:build-hero": 13,
+  "taps:arrive": 27,
+  "taps:council": 32,
+  "taps:long-task": 32,
+  "taps:fellowship": 13,
+  "taps:moria": 15,
+  "taps:battle": 22,
+  "taps:map-route": 9,
+  "byPersona": {
+   "newbie": 93
+  },
+  "kinds": {
+   "off-book": 22,
+   "jargon": 73,
+   "out-of-thumb": 11,
+   "a11y": 11,
+   "small-target": 4,
+   "no-primary": 15,
+   "choice-overload": 11,
+   "repeat-stall": 2,
+   "low-contrast": 1,
+   "cut-off": 4,
+   "help-needed": 6,
+   "reading-level": 2,
+   "dead-tap": 4,
+   "dead-end": 1,
+   "a11y-serious": 1,
+   "unvisited": 1
+  }
  }
 ]
