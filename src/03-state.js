@@ -1051,7 +1051,7 @@ function logTimeline(type, text) {
   if (!char) return;
   if (!Array.isArray(char.timeline)) char.timeline = [];
   char.timeline.unshift({ ts: Date.now(), type: type || 'note', text: String(text || '') });
-  if (char.timeline.length > 200) char.timeline.length = 200;
+  if (char.timeline.length > TIMELINE_KEEP) char.timeline.length = TIMELINE_KEEP;
   saveCharacter();
 }
 function openTimeline() {
@@ -1273,7 +1273,7 @@ function loadHistory() {
 }
 
 function saveHistory() {
-  localStorage.setItem(historyKey(), JSON.stringify(history.slice(0, 30)));
+  localStorage.setItem(historyKey(), JSON.stringify(history.slice(0, ROLL_KEEP)));
 }
 
 /* ============================================

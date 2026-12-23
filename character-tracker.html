@@ -2230,6 +2230,9 @@
     <details class="menu-sec">
       <summary class="menu-group"><svg class="ic mg-ic" aria-hidden="true"><use href="#i-warn"/></svg>Danger zone</summary>
       <button class="danger" onclick="resetCharacter()">Reset this hero to blank</button>
+      <button onclick="makeProblemReport()" data-bot="problem-report">Make a problem report</button>
+      <button id="taplog-btn" role="switch" aria-checked="false" onclick="toggleTaplog()" data-bot="record-taps"><span>Record my taps</span><span class="m-state" id="taplog-state">Off</span></button>
+      <p class="hint menu-note">A problem report holds everything about the game you are playing, for when something is wrong or confusing. Nothing is ever sent anywhere: you save or copy it and choose where it goes. Record my taps stays off until you switch it on; it never records what you type.</p>
     </details>
     <button class="close" onclick="toggleMenu()">Close</button>
   </div>
@@ -2590,5 +2593,6 @@
 <script src="src/10-map-data.js"></script>
 <script src="src/10-map.js"></script>
 <script src="src/11-table.js"></script>
+<script src="src/12-report.js"></script>
 </body>
 </html>

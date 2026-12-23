@@ -3610,3 +3610,10 @@ body.night .bs-dot.on .bs-name, body.night .map-viabox > summary { color: var(--
 .hint.hint-clamp { padding-top: 13px; padding-bottom: 13px; margin-top: -9px !important; margin-bottom: -9px !important; }
 /* A very long word (a typed place name) wraps instead of pushing the page sideways. */
 #play-body, .story-beat, .play-sit, .route-cap, .ss-head { overflow-wrap: anywhere; }
+
+/* Problem report + Record my taps (2026-12-23): a red dot on the menu button while taps are being
+   recorded, so recording is never secret. */
+.menu-btn[data-bot="menu-open"] { position: relative; }
+body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: #e0342c; box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
+#taplog-btn[aria-checked="true"] .m-state { color: #ff6b62; font-weight: 700; }
+.menu-note { text-align: left; margin: 6px 2px 2px; font-size: var(--fs-xs); }

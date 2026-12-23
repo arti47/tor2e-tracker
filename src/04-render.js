@@ -1659,10 +1659,10 @@ function _doInlineRoll(successDice, fav, tn, label, opts) {
   // One record of every roll: rolls made on Play, the Journey, the Council and the Endeavour
   // go into the Dice tab's history too (they used to leave no trace there).
   if (label && tn !== null && typeof history !== 'undefined' && Array.isArray(history)) {
-    history.unshift({ label, total: chosen.special === 'rune' ? '★' : total, outcome, tn, icons,
+    history.unshift({ at: Date.now(), label, total: chosen.special === 'rune' ? '★' : total, outcome, tn, icons,
       feat: chosen.special || chosen.value, dice: successRolls.map(x => x.value),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
-    if (history.length > 30) history.length = 30;
+    if (history.length > ROLL_KEEP) history.length = ROLL_KEEP;
     try { saveHistory(); if (typeof renderHistory === 'function') renderHistory(); } catch (e) {}
     if (!foe) showRollMoment(history[0]);
   }

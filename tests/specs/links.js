@@ -98,7 +98,7 @@ module.exports = {
     // ---- Every roll on every tab reaches the Dice history ----
     const hist = await safe(`
       const n = history.length; _doInlineRoll(2, 'normal', 14, 'Travel · Marching Test');
-      return { grew: history.length === Math.min(30, n + 1), label: history[0] && history[0].label };`);
+      return { grew: history.length === Math.min(ROLL_KEEP, n + 1), label: history[0] && history[0].label };`);
     checks.push({ ok: !hist.err && hist.grew && hist.label === 'Travel · Marching Test', msg: `an inline roll (Journey/Play/Council) is recorded in the Dice history (${JSON.stringify(hist)})` });
 
     // ---- RULES: an Eye is 0, not a failure, unless the hero is Miserable ----

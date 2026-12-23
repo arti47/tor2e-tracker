@@ -89,6 +89,7 @@ function applySpecialSuccess(id) {
   }
   // Log to roll history
   history.unshift({
+    at: Date.now(),
     label: `${spend.label} (spent ✦)`,
     total: '',
     outcome: spend.desc,
@@ -1731,8 +1732,8 @@ async function renameCombatGroup(id) {
 function encLogRoll(plain) {
   // Plain text, entities decoded: "Balin&#39;s Axe" used to be stored in the history, the Journal and the feed.
   const clean = typeof _playPlainText === 'function' ? _playPlainText(plain) : String(plain).replace(/<[^>]+>/g, '');
-  history.unshift({ label: '⚔️ Combat', total: '', outcome: clean, tn: '', icons: 0, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
-  if (history.length > 30) history.length = 30;
+  history.unshift({ at: Date.now(), label: '⚔️ Combat', total: '', outcome: clean, tn: '', icons: 0, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+  if (history.length > ROLL_KEEP) history.length = ROLL_KEEP;
   saveHistory(); renderHistory();
   _encEnsureGroup();  // open/refresh the group BEFORE logging so the block carries its combatId
   if (typeof journalAuto === 'function') journalAuto('dice', 'roll', clean);

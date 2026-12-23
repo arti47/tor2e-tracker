@@ -55,6 +55,10 @@ function applyTheme() {
   const btn = document.getElementById('dark-mode-btn');
   if (btn) setMenuLabel(btn, 'Theme', THEME_LABELS[eff]);
 }
+/* How much play history is kept (raised 2026-12-23 so a problem report can tell the whole game:
+   it was 30 rolls a hero, 30 Oracle answers and 200 timeline entries). */
+const ROLL_KEEP = 300, ORACLE_KEEP = 300, TIMELINE_KEEP = 500;
+
 /* ---------- CULTURE CRESTS ----------
    A heraldic device for each of the 11 heroic cultures, drawn as inline SVG (no images, works
    offline). Field colour + a device in gold line-work on a shield. cultureCrest() falls back to
@@ -1179,11 +1183,12 @@ const ILL_FORTUNE_TABLE = [
 
 let oracleHistory = JSON.parse(localStorage.getItem('tor2e-oracle-history') || '[]');
 function saveOracleHistory() {
-  oracleHistory = oracleHistory.slice(0, 30);
+  oracleHistory = oracleHistory.slice(0, ORACLE_KEEP);
   localStorage.setItem('tor2e-oracle-history', JSON.stringify(oracleHistory));
 }
 function logOracleRoll(label, result, journalText) {
   oracleHistory.unshift({
+    at: Date.now(),
     label, result,
     time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
   });

@@ -459,6 +459,10 @@ function importData(e) {
       localStorage.setItem(journalKey(), JSON.stringify(incomingJournal));
       journal = loadJournal();
     }
+    // A problem report's raw save also carries the rolls and Oracle answers, so a spare copy stands
+    // exactly where the player stood.
+    if (data && data._tor2e && Array.isArray(data.rolls)) { history = data.rolls.slice(0, ROLL_KEEP); saveHistory(); if (typeof renderHistory === 'function') renderHistory(); }
+    if (data && data._tor2e && Array.isArray(data.oracle) && typeof oracleHistory !== 'undefined') { oracleHistory = data.oracle.slice(0, ORACLE_KEEP); try { localStorage.setItem('tor2e-oracle-history', JSON.stringify(oracleHistory)); } catch (e) {} }
     render();
     renderChronicle();
     toggleMenu();
@@ -475,6 +479,7 @@ async function resetCharacter() {
     saveCharacter();
     saveHistory();
     saveJournal();
+    if (typeof taplogClear === 'function') taplogClear();   // the erase button also clears recorded taps
     renderHistory();
     renderChronicle();
     render();
@@ -1266,6 +1271,7 @@ function rollDice(skillLabel) {
   const stanceTag = diceState.stanceNote || '';
   const label = (skillLabel || `${successCount}d ${diceState.tn.toUpperCase()}`) + hopeTag + braveTag + stanceTag;
   history.unshift({
+    at: Date.now(),
     label, total: isAutoSuccess ? '★' : (isAutoFail ? '✗' : total),
     outcome, tn, icons,
     feat: chosenFeat.special || featValue, dice: successRolls.map(s => s.value),
@@ -2272,6 +2278,7 @@ function initA11y() {
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof Sync !== 'undefined') Sync.init();   // P3: boot cloud sync if configured; else a no-op (stays local)
   initA11y();                                      // P8: dialog/focus/keyboard accessibility
+  if (typeof initTaplog === 'function') initTaplog();   // Record my taps (off until switched on)
   initNoZoom();                                    // the page does not pinch-zoom (Menu → Text size instead)
   if (typeof pruneEmptyHeroes === 'function') pruneEmptyHeroes(activeCharId);   // blank heroes nobody started
   bindInputs();
