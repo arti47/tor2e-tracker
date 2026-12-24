@@ -319,6 +319,10 @@ module.exports = {
 
   ux: require("./ux"),
 
+  // Understanding checks (npm run bots:understand): does a person who has never played know
+  // what to do on each screen? Every screen with what is true there (for marking only).
+  understand: require("./understand"),
+
   // Free exploration (npm run bots:explore): random taps reach every screen but these two, which
   // take several deliberate steps (set out, then travel; something attacks, then fight it) — the
   // play bots and the UX tasks reach both.
