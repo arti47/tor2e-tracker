@@ -168,7 +168,7 @@ module.exports = {
         await u.tap("roll-a-skill"); await u.wait(500); await u.tap("peek-awareness"); await u.wait(500);
         if (!(await modalOpen(u))) { await u.eval(() => { if (typeof playTrayRoll === "function") playTrayRoll("Awareness"); }); await u.wait(500); }
       },
-      truth: "Before the roll the game asks whether to spend 1 Hope for one extra die. Spending makes success more likely but uses Hope, which is limited. 'Roll without it' rolls normally." },
+      truth: "Before the roll the game asks whether to spend 1 Hope for one extra die (the switch). Spending makes success more likely but uses Hope, which is limited. Leave the switch off and press 'Roll' to roll normally; 'Not now' cancels the roll." },
 
     // ---- after each kind of result ----
     { name: "Result · success", async open(u) { await rollWith(u, [[12, 8], [6, 4], [6, 3], [6, 2], [6, 1], [6, 2]]); },
@@ -222,7 +222,7 @@ module.exports = {
 
     // ---- ending a session, coming back, the end ----
     { name: "End the session", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { if (typeof sagaEndSession === "function") sagaEndSession(); }); await u.wait(600); },
-      truth: "Ending the session asks for one closing line about where the story stopped. It is optional; it is read back next time. Nothing is lost by stopping here." },
+      truth: "This asks whether to end today's play session. 'End the session' closes it (the story is saved and goes on next time); 'Keep playing' goes back. Nothing is lost by stopping here." },
     { name: "Coming back", async open(u) {
         await group(u, "play"); await readOn(u);
         await u.eval(() => { if (typeof playSay === "function") playSay("You make camp by the road."); });
