@@ -63,7 +63,7 @@ function renderGm() {
   const atTable = gmInCampaign();
   const eyeCard = document.getElementById('gm-eye-card'); if (eyeCard) eyeCard.style.display = atTable ? 'none' : '';
   const encNote = document.getElementById('gm-enc-note');
-  if (encNote) encNote.textContent = atTable ? 'The fight is shared with every player at the table. Run it from ▶ Play → The fight.' : "Adds to this device's Combat-tab encounter.";
+  if (encNote) encNote.textContent = atTable ? 'The fight is shared with every player at the table. Run it from Story → The fight.' : "Adds to this device's Combat-tab encounter.";
   if (atTable) { body.innerHTML = ''; renderGmNpc(); renderGmCampaign(); const el = document.getElementById('gm-enc-line'); if (el) { const en = enc(); const f = (en.foes || []).filter(x => !x.slain).length; el.textContent = en.active && f ? `${f} foe${f === 1 ? '' : 's'} standing · round ${en.round || 1}` : 'No fight right now.'; } return; }
   const r = loadRoster() || { activeId: activeCharId, list: [] };
   const sb = 'font-size:var(--fs-xs);padding:2px 7px';
@@ -146,7 +146,7 @@ function renderGmCampaign() {
   }).join('');
   box.innerHTML = `<div class="card gm-at-table">
     <h3 class="card-title">Your table</h3>
-    <p class="hint">Phases, roll calls, hand-outs, the road and the fight are all on <strong>▶ Play</strong>.</p>
+    <p class="hint">Phases, roll calls, hand-outs, the road and the fight are all on the <strong>Story</strong> screen.</p>
     <button type="button" class="btn btn-block" onclick="openNavGroup('play')">Go to the table console</button>
     <div class="gm-members">${rows || '<div class="hint">Nobody has joined yet.</div>'}</div>
   </div>`;

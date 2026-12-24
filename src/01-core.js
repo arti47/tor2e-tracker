@@ -510,7 +510,7 @@ async function toggleMoriaMode() {
   render();
   refreshStriderUI();
   showToast(turningOn
-    ? (isBalinHimself() ? 'The Moria campaign is on: +5 max Hope, and you lead the expedition. Gather your Band on ▶ Play.' : 'The Moria campaign is on: +5 max Hope, Balin is your Patron. Gather your Band on ▶ Play.')
+    ? (isBalinHimself() ? 'The Moria campaign is on: +5 max Hope, and you lead the expedition. Gather your Band on the Story screen.' : 'The Moria campaign is on: +5 max Hope, Balin is your Patron. Gather your Band on the Story screen.')
     : 'The Moria campaign is off. The Band\'s Hope bonus is removed.');
 }
 
@@ -974,7 +974,7 @@ async function openMilestonePicker() {
 /* ---------- Milestones offered at the moment they happen ----------
    Solo play earns XP by Experience Milestones, but only the Award-a-milestone list behind the
    portrait gave them: a whole adventure could end at 0 XP. When something matching a milestone
-   happens, it is put on ▶ Play as "Claim milestone: …"; the player taps to claim it (they judge
+   happens, it is put on the Story screen as "Claim milestone: …"; the player taps to claim it (they judge
    whether it was meaningful). Names must match the active list (XP_MILESTONES / MORIA_…). */
 function offerMilestone(name, moriaName) {
   if (!char || char.experienceMode !== 'milestone' || char.retired) return;
@@ -989,7 +989,7 @@ function offerMilestone(name, moriaName) {
   // On ▶ Play the milestone banner already says it; the note is for a player who is elsewhere.
   const onPlay = (() => { const p = document.getElementById('panel-play'); return !!(p && p.classList.contains('active')); })();
   if (onPlay) { if (typeof renderPlay === 'function') renderPlay(); }
-  else if (typeof showToast === 'function') showToast(`Milestone reached: ${m.name}. Claim it on ▶ Play.`);
+  else if (typeof showToast === 'function') showToast(`Milestone reached: ${m.name}. Claim it on the Story screen.`);
 }
 function claimMilestone(i) {
   const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];

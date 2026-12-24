@@ -21,8 +21,11 @@ function renderSpecialSuccessPanel(iconsAvailable) {
   // Track remaining icons on the panel itself for the spend handler
   panel.dataset.iconsLeft = String(iconsAvailable);
   const grid = panel.querySelector('div[style*="grid-template-columns"]');
-  grid.innerHTML = SPECIAL_SUCCESS_SPENDS.map(s => {
-    return `<button onclick="applySpecialSuccess('${s.id}')" title="${escapeHtml(s.desc)}" style="background:var(--card-bg);color:var(--ink);border:1px solid var(--border);border-radius:var(--r-sm);padding:5px 6px;font-size:var(--fs-xs);cursor:pointer;text-align:left;line-height:1.3"><strong>${s.label}</strong><br><small style="color:var(--text-muted);font-size:var(--fs-xs)">${escapeHtml(s.desc.substring(0, 60))}${s.desc.length>60?'…':''}</small></button>`;
+  // The whole description, never cut at 60 characters; and "Cancel a Failure" (helping another
+  // hero) is not offered to a hero playing alone (understand 2026-12-24).
+  const solo = typeof isSolo === 'function' && isSolo();
+  grid.innerHTML = SPECIAL_SUCCESS_SPENDS.filter(s => !(solo && s.id === 'cancel')).map(s => {
+    return `<button onclick="applySpecialSuccess('${s.id}')" title="${escapeHtml(s.desc)}" style="background:var(--card-bg);color:var(--ink);border:1px solid var(--border);border-radius:var(--r-sm);padding:5px 6px;font-size:var(--fs-xs);cursor:pointer;text-align:left;line-height:1.3"><strong>${s.label}</strong><br><small style="color:var(--text-muted);font-size:var(--fs-xs)">${escapeHtml(s.desc)}</small></button>`;
   }).join('');
   // Status line
   let status = panel.querySelector('.spend-status');
@@ -1298,7 +1301,7 @@ async function endEncounter(opts) {
   opts = opts || {};
   const e = enc();
   if (e.foes.length && !opts.fled && !opts.fell && !opts.won && !opts.ended && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
-  char.knockBack = null;   // a knock-back's lost action belongs to this fight only
+  char.knockBack = null; window._bbLast = null;   // a knock-back's lost action belongs to this fight only
   // A whole fight used to leave no mark on the Campaign Timeline; record it before it is cleared.
   if (typeof logTimeline === 'function' && e.foes.length) {
     const slain = e.foes.filter(f => f.slain).length;
@@ -2359,7 +2362,7 @@ function rollFromSheet(name) {
     return showModal({
       title: `Spend Hope on this ${name} roll?`,
       message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${parseInt(char.hopeCur) || 0} Hope. It is chosen before the dice are cast.`,
-      buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no' }]
+      buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no', secondary: true }]
     }).then(v => {
       if (v !== 'hope' && v !== 'no') return;          // closed: no roll
       diceState.hopeSpend = v === 'hope';
@@ -2382,7 +2385,7 @@ async function attackHope(what) {
   const v = await showModal({
     title: `Spend Hope on this ${what} attack?`,
     message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
-    buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Attack without it', value: 'no' }]
+    buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Attack without it', value: 'no', secondary: true }]
   });
   if (v !== 'hope') return 0;
   adj('hopeCur', -1);
@@ -3511,7 +3514,10 @@ function renderSpendXP(mode) {
   const fpHint = char.fpModeActive
     ? `<br><small style="color:var(--gold);font-weight:600">In this Fellowship Phase you may raise each skill or weapon skill by one rank, and Valour or Wisdom, not both. Already spent: ${Object.keys(char.fpSpend?.skills || {}).length} skill rank(s), ${Object.keys(char.fpSpend?.profs || {}).length} prof rank(s)${char.fpSpend?.valour ? ', Valour' : ''}${char.fpSpend?.wisdom ? ', Wisdom' : ''}.</small>`
     : `<br><small style="color:var(--text-muted)">Outside a Fellowship Phase, so no per-phase limits apply. By the rules, points are spent at the end of an adventure.</small>`;
-  budgetEl.innerHTML = (mode === 'skill' ? `Available: ${sp} Skill Points` : `Available: ${ap} Adventure Points`) + fpHint;
+  // Say why every row reads "Need 4 pts" when you hold 3: the cheapest rank costs 4 (understand 2026-12-24).
+  const cheapest = XP_COST_TO_REACH[1];
+  const short = available < cheapest ? `<br><small style="color:var(--text-muted)">Raising a ${mode === 'skill' ? 'skill' : 'weapon skill, Valour or Wisdom'} costs ${cheapest} points or more; you have ${available}. Keep them — they add up as you play.</small>` : '';
+  budgetEl.innerHTML = (mode === 'skill' ? `Available: ${sp} Skill Points` : `Available: ${ap} Adventure Points`) + short + fpHint;
 
   const makeRow = (label, currentRank, maxRank, onUpgrade, group) => {
     const newRank = currentRank + 1;
@@ -3526,7 +3532,7 @@ function renderSpendXP(mode) {
     let status;
     if (cost === null) status = 'At maximum';
     else if (fpBlock) status = 'Not this phase';
-    else if (!can) status = `Need ${cost} pts`;
+    else if (!can) status = `Costs ${cost} pts — you have ${available}`;
     else status = `Raise to ${newRank} · ${cost} pts`;
     const fpBlockHint = fpBlock ? `<div class="xp-why">${fpBlock}</div>` : '';
     row.innerHTML = `
@@ -4331,7 +4337,7 @@ const REFERENCE = {
     ['Sustaining a campaign', 'An <strong>Adventuring Phase</strong> runs about <strong>two or three sessions</strong>, then a <strong>Fellowship Phase</strong> — a week to a whole season of rest, where Hope returns and experience is spent. Roughly every third Fellowship Phase is <strong>Yule</strong>, which ends the year. Playing solo, award experience by <strong>Milestone</strong> rather than per session: solo sessions run from minutes to hours, so session rewards stop matching what your hero actually did.'],
     ['Ending a campaign', 'The rules define three endings: your hero <strong>dies</strong> fighting the Enemy; they <strong>succumb to the Shadow</strong> — a hero ending an Adventuring Phase with Shadow equal to their maximum Hope leaves the Company and is retired; or they <strong>retire willingly</strong>, going home in peace, ideally before sorrow and regret nest too deeply. A Moria campaign has its own finish line: build a Band of <strong>twelve Hardened Allies</strong> and make one final great mission into the depths.'],
     ['The adventure loop', 'One adventure runs: <strong>1</strong> at a Safe Haven you learn why you must leave → <strong>2</strong> a <strong>Journey</strong> to get there → <strong>3</strong> the place itself, where the adventure happens (skill rolls, and a <strong>Council</strong> if the stakes are social) → <strong>4</strong> the Journey home → <strong>5</strong> a <strong>Fellowship Phase</strong> after two or three sessions of that. <strong>Combat is not a step</strong> — a fight can interrupt any of them; run it on the Combat tab and return to where you were.'],
-    ['Play mode', 'The <strong>▶ Play</strong> tab runs the session for you. It says what is happening, offers a few things you could do, rolls whatever needs rolling when you pick one, tells you how it went, and writes it into your Chronicle. You can play a whole session without opening any other tab.'],
+    ['Play mode', 'The <strong>Story</strong> screen runs the session for you. It says what is happening, offers a few things you could do, rolls whatever needs rolling when you pick one, tells you how it went, and writes it into your Chronicle. You can play a whole session without opening any other tab.'],
     ['If you get stuck', 'Ask the Telling Table something small and concrete (“Does anyone come down the road?”). Or tap <strong>🎬 Scene</strong> in the Chronicle for a ready-made Where / Who / What / Mood prompt. Momentum beats planning — take the first answer and keep writing.']
   ],
   skills: {
@@ -4543,7 +4549,7 @@ function hideRollPreview() { const p = document.getElementById('roll-preview'); 
 })();
 
 /* ---------- BATTLE BOARD (storybook stage 3) ----------
-   A fight on ▶ Play is a picture: the foes stand across the top, each with its Endurance under it;
+   A fight on the Story screen is a picture: the foes stand across the top, each with its Endurance under it;
    you stand facing them. On your turn you tap a foe to strike it with the weapon shown; then the
    foes' turn plays itself out, one blow at a time, and the next round begins. Every number and
    control the Encounter tracker has is still one tap away ("All the numbers"). Only for a local
@@ -4582,7 +4588,10 @@ function renderBattleBoard() {
   const sh = (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0);
   const spend = turn === 'foes' && !_bbBusy && Object.keys(_encPierceState).length > 0;
   const head = heroDown() ? 'You lie senseless' : turn === 'hero' ? 'Your turn' : spend ? 'Your blow lands' : 'The foes strike';
-  const last = window._bbLast && window._bbLast.round === (parseInt(e.round) || 1) ? window._bbLast : null;
+  // Your own last blow stays under your portrait until you strike again: it used to vanish the
+  // moment the foes' turn ended the round, so a player never saw whether they had hit (understand 2026-12-24).
+  const lb = window._bbLast, rnd = parseInt(e.round) || 1;
+  const last = lb && (!lb.foe || getFoe(lb.foe)) && rnd >= lb.round && rnd - lb.round <= 1 ? { good: lb.good, text: (lb.round < rnd ? 'Last round: ' : '') + lb.text } : null;
   bb.innerHTML = `
     <div class="bb-round" data-bot="board-round" data-bot-round="${parseInt(e.round) || 1}" data-bot-turn="${turn}" data-bot-busy="${!!_bbBusy}"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
     <div class="bb-foes">${foes}</div>
@@ -4624,7 +4633,8 @@ function _bbSay(id) {
 async function boardAttack(id) {
   if (_bbBusy || encTurn() !== 'hero') return;
   _bbBusy = true;
-  try { await playTells(() => heroAttackFoe(id, { bare: true })); _bbSay(id); _bbRemember(id); } finally { _bbBusy = false; }
+  const f0 = getFoe(id), before = f0 ? parseInt(f0.endCur) || 0 : 0;
+  try { await playTells(() => heroAttackFoe(id, { bare: true })); _bbSay(id); _bbRemember(id, before); } finally { _bbBusy = false; }
   if (typeof renderPlay === 'function') renderPlay();
   // A hit with ✦ to spare can Pierce (Core Rules p.99): the board waits for that choice instead of
   // letting the foes strike at once. Every ✦ on the board used to go to waste (playtest 7, M4).
@@ -4632,12 +4642,14 @@ async function boardAttack(id) {
   await _boardFoesTurn();
 }
 /** Your own last blow, kept under your portrait for the round (the foe's card soon shows its reply). */
-function _bbRemember(id) {
+function _bbRemember(id, before) {
   const f = getFoe(id); if (!f) return;
   const said = String(_encShows[id] || _encResults[id] || '').replace(/<[^>]+>/g, ' ');
   const word = (said.match(/\b(Slain!|Hit|Miss)\b/) || [])[0];
   if (!word) return;
-  window._bbLast = { round: parseInt(enc().round) || 1, good: word !== 'Miss', text: word === 'Miss' ? `You miss the ${f.name}` : word === 'Slain!' ? `You slay the ${f.name}` : `You hit the ${f.name}` };
+  const lost = Math.max(0, (parseInt(before) || 0) - (parseInt(f.endCur) || 0));
+  window._bbLast = { round: parseInt(enc().round) || 1, foe: id, good: word !== 'Miss',
+    text: word === 'Miss' ? `You miss the ${f.name}` : word === 'Slain!' ? `You slay the ${f.name}` : `You hit the ${f.name}${lost ? ` — −${lost} Endurance` : ''}` };
 }
 /** Spend one ✦ of the blow just struck, on the board. When the last ✦ is spent the foes strike —
     the board used to wait on "The fight goes on" with nothing left to choose (sweep 2026-12-10). */

@@ -420,7 +420,7 @@ async function awardSessionXP() {
 function _freshFPState() {
   return {
     step: 1,
-    phaseType: null,  // 'ordinary' | 'yule'
+    phaseType: 'ordinary',  // 'ordinary' | 'yule' — Ordinary is ticked to start (understand 2026-12-24)
     shadowToRemove: 1,
     recoveryApplied: false,
     selectedUndertakings: [],  // ids
@@ -513,6 +513,9 @@ function fpRenderStep() {
   });
   document.getElementById('fp-prev-btn').style.display = fpState.step > 1 ? 'inline-block' : 'none';
   document.getElementById('fp-next-btn').style.display = fpState.step < 4 ? 'inline-block' : 'none';
+  // The last step finishes from the bar at the bottom, where Next was: "Complete" used to sit at the
+  // foot of a long list, under the bar, and a first-time player reached for Close (understand 2026-12-24).
+  const _cb = document.getElementById('fp-complete-btn'); if (_cb) _cb.style.display = fpState.step === 4 ? 'inline-block' : 'none';
   const _applied = fpState.recoveryApplied || (char.fpWizardState && char.fpWizardState.recoveryApplied);
   document.getElementById('fp-next-btn').textContent = fpState.step === 2 && !_applied ? 'Rest and continue\u00a0→' : 'Next\u00a0→';
   const _ab = document.getElementById('fp-recovery-apply'); if (_ab) _ab.style.display = 'none';
@@ -733,9 +736,9 @@ const UNDERTAKING_TELL = {
 function fpRenderStep4() {
   const isYule = fpState.phaseType === 'yule';
   const calling = char.calling || '';
-  document.getElementById('fp-undertaking-limits').innerHTML = isYule
+  document.getElementById('fp-undertaking-limits').innerHTML = '<strong>Pick one, then press Complete Fellowship Phase</strong> at the bottom. Picking none is fine too.<br>' + (isYule
     ? 'Yule phase: pick <strong>1 individual undertaking</strong> + <strong>1 free undertaking</strong> (only if your Calling unlocks it). Yule-only undertakings (Heal Scars / Raise an Heir / Recount a Story) can stack with another pick.'
-    : `Ordinary phase: pick <strong>1 ${isSolo() ? '' : 'group '}undertaking</strong>, plus <strong>1 free one</strong> if your Calling makes it free.`;
+    : `Ordinary phase: pick <strong>1 ${isSolo() ? '' : 'group '}undertaking</strong>, plus <strong>1 free one</strong> if your Calling makes it free.`);
 
   const list = document.getElementById('fp-undertaking-list');
   list.innerHTML = '';
@@ -1685,8 +1688,8 @@ async function storyHope(what) {
   const insp = spent || roadInsp, n = insp ? 2 : 1;
   const v = await showModal({
     title: `Spend Hope on this ${what} roll?`,
-    message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${roadInsp && !spent ? ' (a Strider is Inspired on the road)' : insp ? ' (you are Inspired)' : ''}? You have ${hope} Hope. It is chosen before the dice are cast.`,
-    buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no' }]
+    message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${roadInsp && !spent ? ' — 2 dice, not 1, because a Strider on the road is Inspired' : insp ? ' (you are Inspired)' : char.striderMode ? ' (on the road it would be 2 dice: a Strider travelling is Inspired)' : ''}? You have ${hope} Hope. Spending is up to you. It is chosen before the dice are cast.`,
+    buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no', secondary: true }]
   });
   if (v !== 'hope') return 0;
   adj('hopeCur', -1);
@@ -1698,7 +1701,7 @@ async function storyHope(what) {
 /* ---------- The roll moment (storybook stage 2) ----------
    A roll made in the story takes the whole screen for a breath: the dice land large, one word says
    how it went, one line says what was rolled. A tap (or two and a half seconds) returns to the
-   story, where the next beat says what it meant. Only on ▶ Play, only for the hero's own rolls.
+   story, where the next beat says what it meant. Only on the Story screen, only for the hero's own rolls.
    Deliberately NOT a .menu-overlay: the Fortune offer waits for those (GOTCHA 25). */
 function showRollMoment(h) {
   if (!h) return;
@@ -1714,7 +1717,10 @@ function showRollMoment(h) {
   }
   const ok = String(h.outcome || '').startsWith('SUCCESS');
   const icons = parseInt(h.icons) || 0;
-  const word = !ok ? 'Failure' : icons >= 2 ? 'Extraordinary success' : icons === 1 ? 'Great success' : 'Success';
+  // A failed Marching Test still covers ground, only less of it: "Failure" read as "you went nowhere"
+  // (understand 2026-12-24).
+  const march = /Marching Test/.test(String(h.label || ''));
+  const word = !ok ? (march ? 'Slow going — you still move on' : 'Failure') : icons >= 2 ? 'Extraordinary success' : icons === 1 ? 'Great success' : 'Success';
   const feat = h.feat === 'eye' ? `<span class="rm-die rm-feat eye">${DIE_GLYPH.eye}</span>`
     : h.feat === 'rune' ? `<span class="rm-die rm-feat rune">${DIE_GLYPH.rune}</span>`
     : `<span class="rm-die rm-feat">${escapeHtml(String(h.feat == null ? '?' : h.feat))}</span>`;
@@ -2051,7 +2057,7 @@ async function _askRoadAlong() {
   if ((typeof isMoria === 'function' && isMoria()) || window._storyHopeOff) return 'none';
   return await showModal({
     title: 'Is there a road?',
-    message: 'A journey event that happens on a road gives your roll 1 more die.',
+    message: 'A journey event that happens on a road gives your roll 1 more die. The map shows no roads, so you decide.<br><br><strong>Not sure?</strong> Choose <em>No road</em>.',
     buttons: ROAD_CHOICES.concat([{ label: 'Cancel', value: null, cancel: true }])
   });
 }
@@ -2064,14 +2070,14 @@ async function rollJourneyEvent() {
   if (pend.hard === null) {
     pend.hard = window._storyHopeOff ? false : (await showModal({
       title: `Roll ${pend.skill}`,
-      message: 'Is the ground rough where this happens — hard terrain? There the roll loses a die (Core Rules: only an event in a hard-terrain hex).',
+      message: 'Is the ground rough where this happens — mountains, marsh, thick forest? There the roll loses a die.<br><br><strong>Not sure?</strong> Choose <em>Not rough here</em>.',
       buttons: [{ label: 'Rough ground (−1d)', value: 'hard' }, { label: 'Not rough here', value: 'no' }]
     })) === 'hard';
   }
   if (pend.road === null) {
     pend.road = window._storyHopeOff ? false : (await showModal({
       title: `Roll ${pend.skill}`,
-      message: 'Did this happen on the road itself? A roll made on a road gains a die.',
+      message: 'Did this happen on the road itself? A roll made on a road gains a die.<br><br><strong>Not sure?</strong> Choose <em>Off the road</em>.',
       buttons: [{ label: 'On the road (+1d)', value: 'road' }, { label: 'Off the road', value: 'no' }]
     })) === 'road';
   }
@@ -2735,7 +2741,7 @@ function _battleAddArchfoeToEncounter(harried) {
   saveCharacter();
   if (typeof renderEncounter === 'function') renderEncounter();
   if (typeof _playFightable === 'function' && _playFightable()) _goTab('play'); else document.querySelector('.tab[data-tab=combat]')?.click();
-  alert(`The Archfoe is in the Encounter${typeof _playFightable === 'function' && _playFightable() ? ' on ▶ Play' : ' on the Combat tab'}${harried > 0 ? `, and your Harrying is applied as +${harried}d on your attack rolls` : ''}.\n\nIts stat line is a starting point — tap ✎ on the foe to set it to the adversary your story calls for. Fight three rounds, then go on with the Clash.`);
+  alert(`The Archfoe is in the Encounter${typeof _playFightable === 'function' && _playFightable() ? ' on the Story screen' : ' on the Combat tab'}${harried > 0 ? `, and your Harrying is applied as +${harried}d on your attack rolls` : ''}.\n\nIts stat line is a starting point — tap ✎ on the foe to set it to the adversary your story calls for. Fight three rounds, then go on with the Clash.`);
 }
 
 /* ---- Advantages / Complications / End ---- */
@@ -2841,7 +2847,7 @@ async function moriaFP(duration) {
   // A Dying hero has about an hour: only a HEALING roll saves them (Core Rules, Dying Heroes). A
   // Brief phase used to heal them outright, because it restored Endurance before it looked (playtest 7, M5).
   if (typeof heroDying === 'function' && heroDying()) {
-    return alertStyled('You are <strong>Dying</strong>. Only a HEALING roll within the hour can save you — a rest of days cannot. Save your life first (▶ Play: <strong>Save your life</strong>).', 'Not now');
+    return alertStyled('You are <strong>Dying</strong>. Only a HEALING roll within the hour can save you — a rest of days cannot. Save your life first (Story screen: <strong>Save your life</strong>).', 'Not now');
   }
   const lines = [];
   const wasDown = (parseInt(char.endCur) || 0) === 0;
@@ -4879,7 +4885,10 @@ async function sagaBegin() {
   s.started = true;
   s.premise = String(premise).trim() || seed || 'The road calls.';
   _setMoriaObjective(s.premise);
-  s.sessions = 0; s.adventures = 1; s.ended = false; s.endedHow = '';
+  // Beginning the saga is the first session: it used to read "Session 0" for days, since nothing
+  // asked a player to start one (understand 2026-12-24).
+  s.sessions = 1; s.inSession = true; s.sessionDay = new Date().toDateString();
+  s.adventures = 1; s.ended = false; s.endedHow = '';
   logTimeline('saga', 'Saga begins: ' + s.premise);
   if (char.patron) offerMilestone('Accept a mission from a patron', null);
   saveCharacter();
@@ -4906,8 +4915,10 @@ async function sagaBegin() {
 
 async function sagaStartSession() {
   const s = sagaState();
-  s.sessions = (parseInt(s.sessions) || 0) + 1;
-  s.inSession = true;
+  const today = new Date().toDateString();
+  // A session already counted today (the saga began, or the app was opened) is this one.
+  if (!(s.inSession && s.sessionDay === today)) s.sessions = (parseInt(s.sessions) || 0) + 1;
+  s.inSession = true; s.sessionDay = today;
   saveCharacter(); render();
   // char.timeline is stored NEWEST-FIRST, so the three most recent events are the first
   // three. The old slice(-3).reverse() recapped the three OLDEST events in the campaign.
@@ -4929,7 +4940,7 @@ async function sagaEndSession() {
       'End this play session?<br><br>' +
       (banksXp
         ? 'You will be awarded the session\'s experience (+3 Skill Points, +3 Adventure Points), and told whether a '
-        : 'You are on the <strong>Milestone</strong> experience scheme, so no session XP is awarded — milestones are offered on ▶ Play as you reach them. You will be told whether a ') +
+        : 'You are on the <strong>Milestone</strong> experience scheme, so no session XP is awarded — milestones are offered on the Story screen as you reach them. You will be told whether a ') +
       '<strong>Fellowship Phase</strong> is due — the rest between adventures where your hero heals and grows.',
       '🌙 End session', {yes:'End the session', no:'Keep playing'})) return;
   // Strider Mode advises AGAINST session-based XP for solo play: sessions "might last for a few
@@ -4959,7 +4970,7 @@ async function sagaEndSession() {
   await alertStyled(
     `<strong>Session ${s.sessions || 1} closed.</strong><br><br>` +
     (solo && char.experienceMode === 'milestone'
-      ? 'Playing solo, award experience by <strong>Milestone</strong> rather than by session — sessions vary too much in length for session rewards to track what your hero actually achieved. Milestones are offered on ▶ Play as you reach them (<em>Claim milestone</em>).<br><br>'
+      ? 'Playing solo, award experience by <strong>Milestone</strong> rather than by session — sessions vary too much in length for session rewards to track what your hero actually achieved. Milestones are offered on the Story screen as you reach them (<em>Claim milestone</em>).<br><br>'
       : '') +
     (due
       ? `That is ${sinceFp} sessions of adventuring. An Adventuring Phase normally runs <strong>two or three sessions</strong>, then a <strong>Fellowship Phase</strong> — a week to a season of rest, where Hope returns and experience is spent. This is a good moment for one.`
@@ -5133,9 +5144,9 @@ function renderAdventureLoop() {
     '<h3 class="card-title" data-hint="The adventure loop">Where you are in the adventure</h3>' +
     `<div style="margin:0 0 8px">${dots}</div>` +
     `<p class="hint" style="text-align:left;line-height:1.55;margin:0 0 6px"><strong>${cur.n} · ${escapeHtml(cur.name)}</strong><br>${cur.what}</p>` +
-    '<p class="hint" style="text-align:left;line-height:1.5;margin:0 0 0">The choices on ▶ Play lead you through each step in turn.</p>' +
+    '<p class="hint" style="text-align:left;line-height:1.5;margin:0 0 0">The choices on the Story screen lead you through each step in turn.</p>' +
     '<p class="hint" style="text-align:left;line-height:1.5;margin:10px 0 0;border-top:1px dashed var(--border);padding-top:8px">' +
-    '<strong>Combat is not a step.</strong> A fight can break out at any point above — on the road, in the ruin, at the gate. It plays out right here on ▶ Play, and then the story carries on where it was. Councils work the same way.</p>';
+    '<strong>Combat is not a step.</strong> A fight can break out at any point above — on the road, in the ruin, at the gate. It plays out right here on the Story screen, and then the story carries on where it was. Councils work the same way.</p>';
 }
 
 /* ============================================================================
@@ -5343,7 +5354,8 @@ function _playRetiredSituation() {
 /** At 0 Endurance a hero can do nothing: no story action, roll or road. Says why, returns true. */
 function _playDownGuard() {
   if (typeof heroDown !== 'function' || !heroDown()) return false;
-  showToast(heroDying() ? 'You are Dying. ' + dyingLine() : 'You are unconscious — you can do nothing until you come round.');
+  if (heroDying()) showToast('You are Dying. ' + dyingLine(), char.dyingSaveFailed ? null : { label: 'Save your life', fn: () => playFirstAid() });
+  else showToast('You are unconscious — you can do nothing until you come round.', { label: 'Come round', fn: () => heroComeRound() });
   return true;
 }
 
@@ -5379,7 +5391,7 @@ function _playChoices() {
   return all;
 }
 /** What the rules owe the hero right now — a Bout of Madness, a Revelation Episode, a Reward or
-    Virtue from a rank already paid for. One list, shown on ▶ Play and on the hero sheet. */
+    Virtue from a rank already paid for. One list, shown on the Story screen and on the hero sheet. */
 function owedChoices(C, opts) {
   C = C || ((label, fn, hint) => ({ label, fn, hint }));
   if (char.retired) return [];
@@ -5508,10 +5520,10 @@ function playEndScene() {
 }
 /** The setup tabs say so when what they hold is being played on ▶ Play, with one tap back there. */
 const ON_PLAY_TABS = {
-  combat:  () => _playFoesStanding() > 0 && 'This fight is being fought on ▶ Play.',
-  battle:  () => !!(char.battle && char.battle.active) && 'This battle is being led on ▶ Play.',
-  council: () => ((char.council && char.council.active) || (char.skillEndeavour && char.skillEndeavour.active)) && 'This is being played on ▶ Play.',
-  journey: () => !!(char.journey && char.journey.active) && 'This journey is being travelled on ▶ Play.'
+  combat:  () => _playFoesStanding() > 0 && 'This fight is being fought on the Story screen.',
+  battle:  () => !!(char.battle && char.battle.active) && 'This battle is being led on the Story screen.',
+  council: () => ((char.council && char.council.active) || (char.skillEndeavour && char.skillEndeavour.active)) && 'This is being played on the Story screen.',
+  journey: () => !!(char.journey && char.journey.active) && 'This journey is being travelled on the Story screen.'
 };
 function renderOnPlayBanner(tab) {
   Object.keys(ON_PLAY_TABS).forEach(t => {
@@ -5590,7 +5602,7 @@ function playNote(text) {
     return leg ended up with no Journey Events at all while the outbound leg had them. */
 function _playRoadChoices(C, homeward) {
   const jc = char.journey || {};
-  const camp = C('🔥 Make camp', 'playRest()', 'Stop for the night and recover.');
+  const camp = C('🔥 Make camp', 'playRest()', 'Sleep the night: your Endurance comes back. Hope and Fatigue stay.');
   // An event due at this hex BLOCKS the road (the Journey tab enforces the same order).
   // Play used to sail past it entirely — `applyMarchingTestResult` sets `nextEventHex`
   // and nothing here read it, so a player taking "you never need the other tabs" at its
@@ -5648,20 +5660,20 @@ function _playStepChoices() {
       if (jh.active) return [
         C('🥾 Back to the road', "playGoStep('journey')", `Your journey to ${jh.destination || 'somewhere'} is under way — ${parseInt(jh.currentHex) || 0}/${parseInt(jh.totalHexes) || 0} hexes.`),
         C('👂 Ask around for news', 'playAskAround()', 'The world tells you something you did not know.'),
-        C('🌙 Rest here a while', 'playRest()', 'Recover Endurance and Hope before you go.')
+        C('🌙 Rest here a while', 'playRest()', 'Sleep the night: your Endurance comes back, and somewhere safe 1 Fatigue lifts.')
       ];
       if (typeof isMoria === 'function' && isMoria() && (!moriaBandReady() || !(char.mission && char.mission.active))) return [
         C(moriaBandReady() ? '🗺️ Plan the mission' : '⛏️ Gather your Band', 'playSetOut()',
           moriaBandReady() ? 'How many go, how armed — it sets the Band\'s Dispositions and the Eye.' : 'In Moria you never go alone: roll the dwarves who travel with you.'),
         C('👂 Ask around for news', 'playAskAround()', 'The world tells you something you did not know.'),
-        C('🌙 Rest here a while', 'playRest()', 'Recover Endurance and Hope before you go.')
+        C('🌙 Rest here a while', 'playRest()', 'Sleep the night: your Endurance comes back, and somewhere safe 1 Fatigue lifts.')
       ];
       // The first card is the one the hint above the cards names: the news first, then the road.
       const news = C('👂 Ask around for news', 'playAskAround()', 'The world tells you something you did not know.'),
         go = C('🥾 Set out on the road', 'playSetOut()', 'Begin the journey to wherever this takes you.');
       return [
         ...(s.newsHeard ? [go, news] : [news, go]),
-        C('🌙 Rest here a while', 'playRest()', 'Recover Endurance and Hope before you go.')
+        C('🌙 Rest here a while', 'playRest()', 'Sleep the night: your Endurance comes back, and somewhere safe 1 Fatigue lifts.')
       ];
     }
     case 'journey': {
@@ -5684,8 +5696,11 @@ function _playStepChoices() {
       // Look around first at a new place; once you have, the hint and the gold card move to Try something.
       const look = C('👀 Look around', 'playLookAround()', 'What is here? The Oracle answers.'),
         tryIt = C('🎯 Try something', 'playAttempt()', 'Search, climb, persuade, sneak — anything that could fail.');
+      const homeCard = C('✅ Our business here is done', 'playHeadHome()', '');
+      const won = s.wonAt && s.wonAt === _playPlaceKey();
       return [
       ..._playMoriaChamberChoices(C),
+      ...(won ? [homeCard] : []),
       ...(s.lookedAt && s.lookedAt === _playPlaceKey() ? [tryIt, look] : [look, tryIt]),
       C('🔮 Ask a yes/no question', 'playAsk()', 'When you need the world to decide something.'),
       C('🗣 Win someone over', "playCouncil('council')", 'A Council — when the stakes are social.'),
@@ -5693,7 +5708,7 @@ function _playStepChoices() {
       C('⚔️ Something attacks!', 'playFight()', 'Pick the foe; the fight is fought right here.'),
       // An errand can lead on from here: Bree → Sarn Ford used to mean going home first (playtest 7, L20).
       C('🥾 Travel on elsewhere', 'playSetOut()', 'Set out for another place before you go home.'),
-      C('✅ Our business here is done', "playGoStep('home')", '')
+      ...(won ? [] : [homeCard])
     ]; }
     case 'home': return (char.journey && char.journey.active)
       ? _playRoadChoices(C, true)
@@ -5707,7 +5722,9 @@ function _playStepChoices() {
       // Once taken, it is not offered again until the next adventure ends (playtest 7, L18).
       ...(sagaState().fpTaken ? [] : [C('🌿 Take a Fellowship Phase', 'playFellowship()', 'Rest, recover Hope, spend experience.')]),
       ...endMis,
-      C('▶ Begin the next adventure', 'playNextAdventure()', 'Back to the haven, with a new reason to leave.')
+      C('▶ Begin the next adventure', 'playNextAdventure()', 'Back to the haven, with a new reason to leave.'),
+      // Ending the saga lived only in the grey campaign line under the cards (understand 2026-12-24).
+      C('📜 End the tale here', 'sagaEnd()', 'Your hero has done enough. Close the story — it can be reopened later.')
     ];
   }
   return [];
@@ -5789,6 +5806,8 @@ async function playAttempt() {
   await storyHope(pick);
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${pick} · ${(PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || pick}`);
   const ok = String(r.outcome).startsWith('SUCCESS');
+  // A roll that went your way at the place: the next hint offers the road home (understand 2026-12-24).
+  if (ok) try { const sg = sagaState(); if (sg.step === 'location') { sg.wonAt = _playPlaceKey(); saveCharacter(); } } catch (e) {}
   const entry = PLAY_ATTEMPTS.find(a => a.skill === pick) || { label: pick };
   // What happened, in words about this attempt; the dice as a pill after it.
   const said = ok ? (entry.ok || 'You succeed.') : (entry.fail || 'You fail.');
@@ -5797,7 +5816,7 @@ async function playAttempt() {
     `<strong style="color:var(${ok ? '--success-text' : '--error-text'})">${escapeHtml(said)}</strong>${great} ${_pillText(pick, r.total, sk.tn, ok)}`);
   playSay(ok
     ? '<em>Say what success looks like, then keep going.</em>'
-    : '<em>Say what goes wrong. A failure should cost something or change the situation — it is not just "nothing happens".</em>', 'aside');
+    : '<em>Say what goes wrong. A failure should cost something or change the situation — it is not just "nothing happens". For example: it takes far longer than you hoped; someone notices you; something is lost or broken; or the way ahead is shut and you must find another.</em>', 'aside');
   renderPlay();
 }
 
@@ -6140,7 +6159,7 @@ async function _askRoadKind() {
   if (!_roadKindsOk()) return 'full';
   return await showModal({
     title: 'What kind of road?',
-    message: 'Only a road through dangerous lands needs the full journey rules.',
+    message: 'Only a road through dangerous lands needs the full journey rules.<br><br><strong>Not sure?</strong> Choose <em>Dangerous lands</em> — the full journey, with its events.',
     buttons: [
       { label: 'Dangerous lands — the full journey', value: 'full' },
       { label: 'Some risk — one Travel roll', value: 'roll' },
@@ -6323,14 +6342,17 @@ async function playRest() {
   const more = r ? [r.hope ? `Hope ${r.hope}.` : '', r.healed ? 'The wound has closed — you are no longer Wounded.' : '', r.injury || ''].filter(Boolean).join(' ') : '';
   playSay(`You rest through the night. Endurance ${before} → ${char.endCur}.` +
     (fatBefore > fatNow ? ` Fatigue ${fatBefore} → ${fatNow}.` : fatBefore > 0 ? ' <em>Your Fatigue stays — it lifts only for a night somewhere sheltered and safe, off the road.</em>' : '') +
-    (more ? ' ' + more : ''));
+    (more ? ' ' + more : '') +
+    // Rest gives back Endurance, not Hope (only a hero at 0 Hope gets 1): say so, or a player
+    // waits for Hope that never comes (understand 2026-12-24).
+    ((parseInt(char.hopeCur) || 0) < (parseInt(char.hopeMax) || 0) && !(r && r.hope) ? ' <em>Hope does not come back with sleep — it returns in a Fellowship Phase.</em>' : ''));
   renderPlay();
 }
 
 /* ---------- Moria: explore chamber by chamber; orcs come as an Orc-band ----------
    The Moria Loremaster chapter builds the deep places one chamber at a time (the Random Chamber
    Generator) and its orcs as a Random Orc-Band. Both lived only on the Oracle tab, so a whole
-   session on ▶ Play never rolled either. Play now runs them where the story needs them. */
+   session on the Story screen never rolled either. Play now runs them where the story needs them. */
 function _playChamberHere() {
   const j = char.journey || {};
   if (j.active && j.pendingChamber && !j.pendingChamber.met) return j.pendingChamber;   // on the road
@@ -6523,7 +6545,7 @@ async function playFellowship() {
 async function playNextAdventure() {
   if (_playDownGuard()) return;
   const s = sagaState();
-  s.fpTaken = false; s.newsHeard = false; s.lookedAt = '';
+  s.fpTaken = false; s.newsHeard = false; s.lookedAt = ''; s.wonAt = '';
   // The button promises "Back to the haven, with a new reason to leave" — so ask for one.
   // Without this the Play tab went on restating the old, already-resolved premise as the
   // hero's motive for the next adventure.
@@ -6552,6 +6574,13 @@ async function playNextAdventure() {
   renderPlay();
 }
 
+/** "Our business here is done": one press goes straight to the way home. It used to open the
+    road-home step, which then showed a second "Head home" card (understand 2026-12-24). */
+async function playHeadHome() {
+  if (_playDownGuard()) return;
+  playGoStep('home');
+  if (!(char.journey && char.journey.active)) await playSetOutHome();
+}
 function playGoStep(step) {
   sagaState().step = step;
   saveCharacter();
@@ -7047,7 +7076,7 @@ function renderVitalsBody() {
   const sh = parseInt(char.shadow) || 0, sc = parseInt(char.scars) || 0;
   host.innerHTML =
     row('Endurance', 'endCur', parseInt(char.endCur) || 0, parseInt(char.endMax) || 0, 'Goes down when you are hurt or tire.') +
-    row('Hope', 'hopeCur', parseInt(char.hopeCur) || 0, parseInt(char.hopeMax) || 0, 'Spend it for +1 die. Rest restores it.') +
+    row('Hope', 'hopeCur', parseInt(char.hopeCur) || 0, parseInt(char.hopeMax) || 0, 'Spend it for +1 die. A Fellowship Phase restores it.') +
     row('Shadow', 'shadow', sh, null, sc ? `Plus ${sc} permanent Scar${sc > 1 ? 's' : ''}.` : 'Dread and misdeeds add it.') +
     row('Fatigue', 'fatigue', parseInt(char.fatigue) || 0, null, 'From travel. Each night somewhere sheltered and safe clears 1; a Fellowship Phase clears it all.') +
     `<div class="v-actions">
@@ -7068,9 +7097,19 @@ function _playConditionBanner() {
   if (!down && heroIsMiserable()) notes.push('<strong>You are Miserable.</strong> Shadow has caught up with you: an 👁 on the Feat die now fails the roll automatically.');
   if (!down && !heroIsMiserable() && heroIsWeary()) notes.push('<strong>You are Weary.</strong> Success dice showing 1–3 count as nothing until you rest.');
   if (!notes.length) return '';
+  // The way out sits in the warning itself: "Come round" and "Tend the wound" used to be cards
+  // further down, so a first-time player read the red card and saw nothing to press (understand 2026-12-24).
+  const acts = [];
+  if (dying) { if (!char.dyingSaveFailed) acts.push('<button type="button" class="btn" data-bot="cond-act" onclick="playFirstAid()">Save your life — a HEALING roll</button>'); }
+  else if (down) acts.push('<button type="button" class="btn" data-bot="cond-act" onclick="heroComeRound()">Come round</button>');
+  else if (char.wounded && !char.firstAidDone) {
+    const d = parseInt(char.injuryDays) || 0;
+    acts.push(`<button type="button" class="btn btn-secondary" data-bot="cond-act" onclick="playFirstAid()">Tend the wound${d ? ` — ${d} day${d === 1 ? '' : 's'} to mend` : ''}</button>`);
+  }
   return `<div class="card callout danger">
     <h3 class="card-title"${dying ? ' data-hint="Dying"' : down ? ' data-hint="Unconscious"' : ''}>${dying ? 'You are Dying' : down ? 'You are unconscious' : 'Take care'}</h3>
     <p>${notes.join('</p><p>')}</p>
+    ${acts.length ? `<div class="cond-acts">${acts.join('')}</div>` : ''}
   </div>`;
 }
 
@@ -7148,8 +7187,15 @@ function renderPlay() {
       // jumping down to the log would carry the board — and its candles and tally — off the screen.
       const pf = document.getElementById('play-fight');
       const boardUp = pf && !pf.hidden && (pf.classList.contains('sboard-on') || pf.classList.contains('board-on'));
-      const last = fresh && !boardUp && host.querySelector('.play-feed > :last-child');
-      if (last) last.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      // Bring the first new line of the story to the top of the screen (under the header): "nearest"
+      // on the last child stopped as soon as an aside was in view, leaving the result itself above
+      // the screen (understand 2026-12-24).
+      const first = fresh && !boardUp && (host.querySelector('.play-feed > .beat-cur') || host.querySelector('.play-feed > :last-child'));
+      if (first && first.checkVisibility && first.checkVisibility()) {
+        const hd = document.querySelector('header'), top = hd ? Math.max(0, hd.getBoundingClientRect().bottom) : 0;
+        const r = first.getBoundingClientRect();
+        if (r.top < top + 4 || r.top > window.innerHeight - 80) window.scrollBy(0, r.top - top - 12);
+      }
     }
     window._playFeedSeen = _playFeed.length;
   }
@@ -7183,7 +7229,8 @@ const NEXT_HINT = {
   playAskAround: ['Try this first', 'You get three words. Read them as a rumour about your errand.'],
   playSetOut: ['Next', 'Head for the place your errand points to.'],
   playLookAround: ['Try this first', 'See what is here before you act.'],
-  playAttempt: ['Next', 'Search, climb, sneak or persuade: anything that could fail is a roll.']
+  playAttempt: ['Next', 'Search, climb, sneak or persuade: anything that could fail is a roll.'],
+  playHeadHome: ['Done what you came for', 'It went your way. Head home — or stay and keep trying if there is more to do.']
 };
 function _playPlaceKey() { return String((char.journey || {}).destination || 'here'); }
 function playNextHint(s, choices) {
@@ -7213,7 +7260,7 @@ const CHOICE_SHORT = [
   [/^Set out somewhere else/, 'Elsewhere'], [/^Travel onward/, 'Travel on'], [/^Save your life/, 'Save yourself'], [/^Tend the wound/, 'Tend wound'],
   [/^Face the perilous area \((\d+) left\)/, 'Peril ($1)'], [/^Choose your Virtue/, 'Virtue'], [/^Choose your Reward/, 'Reward'],
   [/^Meet (?:it|the chamber): (.+)$/, '$1'], [/^Look around/, 'Look around'], [/^Try something/, 'Try something'], [/^Let it happen/, 'Let it happen'],
-  [/^Pass it by/, 'Pass it by'], [/^Come round/, 'Come round']
+  [/^Pass it by/, 'Pass it by'], [/^Come round/, 'Come round'], [/^End the tale here/, 'End the tale']
 ];
 function choiceShort(txt) {
   const t = String(txt).trim();
@@ -7340,7 +7387,20 @@ function teachDue(fight) {
     ['roll', !!(history && history.length)]
   ];
   const hit = order.find(([k, on]) => on && !seen['solo_' + k]);
-  return hit ? hit[0] : null;
+  if (!hit) return null;
+  // A lesson is read once the player has moved on from where it appeared: it used to stay on every
+  // screen until "Got it" was pressed (understand 2026-12-24). "Got it" still closes it at once.
+  const k = hit[0], at = { k, step: s.step || '', n: typeof _playFeedN !== 'undefined' ? _playFeedN : 0 };
+  const was = window._teachShownAt;
+  if (was && was.k === k && (was.step !== at.step || at.n - was.n >= 4)) { _teachMark(k); return teachDue(fight); }
+  if (!was || was.k !== k) window._teachShownAt = at;
+  return k;
+}
+function _teachMark(k) {
+  let all = {}; try { all = JSON.parse(localStorage.getItem(TEACH_KEY)) || {}; } catch (e) {}
+  all[activeCharId] = Object.assign({}, all[activeCharId], { ['solo_' + k]: 1 });
+  try { localStorage.setItem(TEACH_KEY, JSON.stringify(all)); } catch (e) {}
+  window._teachShownAt = null;
 }
 function teachCardHtml(fight) {
   const k = teachDue(fight); if (!k) return '';
@@ -7348,9 +7408,7 @@ function teachCardHtml(fight) {
   return `<div class="teach-card" role="note" data-teach="${k}"><svg class="ic tc-ic" aria-hidden="true"><use href="#${ic}"/></svg><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(text)}</p></div><button type="button" class="btn btn-quiet tc-ok" onclick="teachDone('${k}')">Got it</button></div>`;
 }
 function teachDone(k) {
-  let all = {}; try { all = JSON.parse(localStorage.getItem(TEACH_KEY)) || {}; } catch (e) {}
-  all[activeCharId] = Object.assign({}, all[activeCharId], { ['solo_' + k]: 1 });
-  try { localStorage.setItem(TEACH_KEY, JSON.stringify(all)); } catch (e) {}
+  _teachMark(k);
   if (typeof renderPlay === 'function') renderPlay();
 }
 
@@ -7370,6 +7428,10 @@ function playWelcomeBack() {
   if (!char.culture || !s.started || s.ended || char.retired) return false;
   if (typeof tableActive === 'function' && tableActive()) return false;
   if (_playFeed.length) return false;
+  // Opening the app to play again is a new session: count it, so the campaign line does not read
+  // "Session 0" after days of play (understand 2026-12-24). A reload in the same session is not.
+  const today = new Date().toDateString();
+  if (!s.inSession || s.sessionDay !== today) { s.sessions = (parseInt(s.sessions) || 0) + 1; s.inSession = true; s.sessionDay = today; saveCharacter(); }
   // "Last time" quotes the player's own words when there are any; otherwise the last story line,
   // with the roll in brackets and the rule bits ("Roll Hunting. +2 Travel Fatigue.") taken out —
   // the raw lines put a dice pill and rules text into the first thing a returning player reads.
@@ -7456,7 +7518,7 @@ function _renderPlayBody(host, s, pp) {
        ${road}
        ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Read on">Read on · ${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
-     ${playFortuneBanner()}${playMilestoneBanner()}${playNextHint(s, choices)}${playChoiceCards(choices)}${teachCardHtml(false)}
+     ${playFortuneBanner()}${playNextHint(s, choices)}${playChoiceCards(choices)}${playMilestoneBanner()}${teachCardHtml(false)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;
   // Round 8: when the story moves (home → road → place), the scene cross-fades and its heading writes in
   const key = (s.step || '') + '|' + terrain + '|' + (jr.active ? 1 : 0);
@@ -7617,7 +7679,7 @@ async function playBandTest(kind) {
 }
 
 /* ---------- SCENE BOARDS (storybook stage 3) ----------
-   A Council, a Skill Endeavour and a Fellowship Phase on ▶ Play each get a drawn board in place of
+   A Council, a Skill Endeavour and a Fellowship Phase on the Story screen each get a drawn board in place of
    the form: who you face (or what you attempt), candles for the time you have, tally marks toward
    the goal, and the skills you can try as big cards. The full cards — modifiers, logs, outcome
    choices — are one tap away ("All the numbers") and take over again when the scene ends. */
@@ -7634,6 +7696,12 @@ function _sbSkillCard(name, fn, sub) {
 function _sbLast(rolls) {
   rolls = rolls || []; if (!rolls.length) return '';
   return `<div class="sb-last" data-bot="board-last" aria-live="polite">${_skillLogRow(rolls[rolls.length - 1], rolls.length)}</div>`;
+}
+/** A council or task that is over says so at the top, with the way back: the outcome used to sit
+    in the log, with "Back to the story" at the foot of the page (understand 2026-12-24). */
+function _sbDone(title, said) {
+  return `<div class="sb-done card"><div class="sb-kicker">Done</div><strong class="sb-title">${escapeHtml(title)}</strong>${said ? `<p>${escapeHtml(said)}</p>` : ''}
+    <button type="button" class="btn btn-block" data-bot="scene-done-back" onclick="playEndScene()">Back to the story</button></div>`;
 }
 function renderSceneBoard() {
   const slot = document.getElementById('play-fight'); if (!slot) return;
@@ -7656,7 +7724,7 @@ function renderSceneBoard() {
         ${_sbLast(c.rolls)}
         <div class="sb-ask">${c.introRolled ? 'Make your case — choose how:' : 'First impressions — introduce yourself:'}</div>
         <div class="sb-skills">${skills.map(([n, f]) => _sbSkillCard(n, `${f}('${n}')`)).join('')}</div>`;
-    }
+    } else if (c.outcome) html = _sbDone(_namedOr(c.topic, 'The council'), { success: 'You won them over.', failure: 'They refused.', woe: 'You got your way, at a price.' }[c.outcome] || '');
   } else if (kind === 'endeavour') {
     const e = char.skillEndeavour || {};
     const done = (e.successesScored >= e.resistance) || (e.timeLimit > 0 && e.attemptsUsed >= e.timeLimit);
@@ -7672,13 +7740,13 @@ function renderSceneBoard() {
         <div class="sb-ask">Try it with:</div>
         <div class="sb-skills">${best.map(n => _sbSkillCard(n, `rollSkillEndeavourAttempt('${n}')`)).join('')}
           <button type="button" class="sb-skill sb-other" onclick="document.getElementById('play-fight').classList.add('show-numbers')"><span class="sb-g"><svg class="ic" aria-hidden="true"><use href="#i-dot"/></svg></span><strong>Another skill</strong></button></div>`;
-    }
+    } else if (e.outcome) { const w = SE_OUTCOME_WORDS[e.outcome] || ''; html = _sbDone(_namedOr(e.task, 'The task'), w ? w.charAt(0).toUpperCase() + w.slice(1) + '.' : ''); }
   } else if (kind === 'fp' || kind === 'mfp') {
     html = `<div class="sb-hearth" aria-hidden="true">${typeof paintedScene === 'function' ? paintedScene('haven', { time: 'night', season: (typeof _sceneMood === 'function' ? ((_sceneMood(sagaState()).match(/data-season="([a-z]+)"/) || [])[1]) : '') }) : ''}</div>
       <div class="sb-top hearth"><div><div class="sb-kicker">Between adventures</div><strong class="sb-title">The Fellowship Phase</strong></div></div>
       <ol class="sb-steps"><li><strong>Kind</strong><small>Ordinary or Yule</small></li><li><strong>Rest</strong><small>Hope and heart return</small></li><li><strong>Grow</strong><small>Spend what you earned</small></li><li><strong>Spend the time</strong><small>One thing you do</small></li></ol>`;
   }
-  const board = !!html && kind !== 'fp' && kind !== 'mfp';
+  const board = !!html && kind !== 'fp' && kind !== 'mfp' && !/sb-done/.test(html);
   slot.classList.toggle('sboard-on', board);
   if (!html) { if (sb) sb.remove(); return; }
   if (!sb) { sb = document.createElement('div'); sb.id = 'scene-board'; sb.className = 'sboard'; slot.insertBefore(sb, slot.firstChild); }

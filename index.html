@@ -158,7 +158,7 @@
       <button class="add-row-btn" onclick="newScene()" style="background:var(--gold);font-size:var(--fs-xs)">+ New Scene</button>
     </div>
     <div id="ch-active-scene" style="font-size:var(--fs-xs);color:var(--red-dark);font-weight:600;margin-bottom:6px"></div>
-    <span class="ch-quill" id="ch-quill" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-quill"/></svg></span><textarea id="ch-compose" placeholder="Write what happens…" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);resize:vertical;font-size:var(--fs-md);line-height:1.5"></textarea>
+    <span class="ch-quill" id="ch-quill" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-quill"/></svg></span><textarea id="ch-compose" placeholder="What happened? What did your hero see, say or feel? One line is enough." rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);resize:vertical;font-size:var(--fs-md);line-height:1.5"></textarea>
     <div style="display:flex;gap:6px;margin-top:6px">
       <button class="add-row-btn primary" onclick="addProseToScene()" style="flex:1;background:var(--gold)">Add to scene</button>
       <button class="add-row-btn" onclick="rollWritingPrompt()" title="Scene seed — Where · Who/What · Happening · Mood, tuned to your situation. A journaling aid, not a Strider Mode rule" style="background:var(--btn-secondary-bg);font-size:var(--fs-xs)">🎬 Scene</button>
@@ -241,7 +241,7 @@
 <section class="panel" id="panel-gm">
   <div class="card">
     <h2>🎲 GM Screen</h2>
-    <p class="hint" style="text-align:left" id="gm-intro">Loremaster tools. At a table you run the game from ▶ Play; this tab holds the extras — reading a hero's sheet, group Shadow tests, NPCs, tactics and tables.</p>
+    <p class="hint" style="text-align:left" id="gm-intro">Loremaster tools. At a table you run the game from the Story screen; this tab holds the extras — reading a hero's sheet, group Shadow tests, NPCs, tactics and tables.</p>
   </div>
   <div id="gm-campaign-body"></div>
   <div id="gm-party-body"></div>
@@ -1146,6 +1146,7 @@
   <div class="card" id="council-setup-card" style="display:none">
     <h3 class="card-title" id="council-setup-title" data-hint="Resistance">Set up the Council</h3>
     <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5" data-solo-text="A council is a formal gathering where the stakes are high — a plea, a bargain, a warning. To win it you must accumulate successful rolls equal to the <strong>Resistance</strong>, within a <strong>Time Limit</strong> set by your opening roll.">A council is a formal gathering where the stakes are high. To win, the Company must accumulate successful rolls equal to the Resistance, within a Time Limit determined by the Introduction roll.</p>
+    <p class="hint" style="text-align:left;margin:0 0 10px"><strong>Not sure?</strong> Leave these as they are and press <em>Begin Council</em> at the bottom.</p>
     <div class="field"><label>Topic / Goal</label><input id="c-topic" placeholder="e.g. Ask for safe passage"></div>
     <div style="margin-top:10px">
       <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Resistance</label>
@@ -1257,6 +1258,7 @@
   <div class="card" id="se-setup-card" style="display:none">
     <h3 class="card-title" id="endeavour-setup-title" data-hint="Resistance">Set up the Endeavour</h3>
     <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5">A Skill Endeavour is a complicated task that requires multiple rolls — searching a wide area, fortifying a steading, deciphering a riddle. Players accumulate successes equal to Resistance within the Time Limit.</p>
+    <p class="hint" style="text-align:left;margin:0 0 10px"><strong>Not sure?</strong> Leave these as they are and press <em>Begin Endeavour</em> at the bottom.</p>
     <div class="field"><label>Task</label><input id="se-task" placeholder="e.g. Search the ruins"></div>
     <div style="margin-top:10px">
       <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Resistance</label>
@@ -2169,7 +2171,7 @@
 
 <div class="menu-overlay" id="menu-overlay" onclick="if(event.target===this)toggleMenu()">
   <div class="menu main-menu">
-    <h3>Menu</h3>
+    <div class="menu-head"><h3>Menu</h3><button type="button" class="close menu-close" onclick="toggleMenu()" aria-label="Close the menu">Close</button></div>
     <div id="sync-status-line" class="menu-status">Saved locally on this device.</div>
     <input type="search" id="menu-search" class="menu-search" placeholder="Find: roll Stealth, add a foe, spend points…" aria-label="Find an action" oninput="menuSearch(this.value)" autocomplete="off">
     <div id="menu-search-results" class="menu-search-results"></div>
@@ -2542,12 +2544,12 @@
       <p class="hint" id="fp-undertaking-limits" style="text-align:left;line-height:1.6"></p>
       <div id="fp-undertaking-list" style="display:flex;flex-direction:column;gap:6px"></div>
       <div id="fp-undertaking-followup" style="margin-top:10px"></div>
-      <button class="add-row-btn" data-bot="scene-act" data-bot-act="fpComplete" onclick="fpComplete()" style="width:100%;margin-top:14px;background:var(--gold)">✅ Complete Fellowship Phase</button>
     </div>
 
     <div class="fp-nav" style="display:flex;gap:8px;margin-top:14px">
       <button class="close" onclick="fpPrevStep()" id="fp-prev-btn" style="flex:1;display:none">← Back</button>
       <button class="close" data-bot="scene-act" data-bot-act="fpNextStep" onclick="fpNextStep()" id="fp-next-btn" style="flex:1;background:var(--red);color:white;border-color:var(--red-dark)">Next →</button>
+      <button class="close" data-bot="scene-act" data-bot-act="fpComplete" onclick="fpComplete()" id="fp-complete-btn" style="flex:2;display:none;background:var(--red);color:white;border-color:var(--red-dark)">✅ Complete Fellowship Phase</button>
       <button class="close" onclick="fpClose()" style="flex:1">Close</button>
     </div>
   </div>

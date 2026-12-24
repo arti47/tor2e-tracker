@@ -754,7 +754,7 @@ module.exports = {
       char.encounter = { active: true, round: 1, foes: [{ id: 'b1', name: 'Orc', endCur: 8, endMax: 8, hateCur: 2, hateMax: 2, parry: 2, armour: 1, slain: false, engaged: true, attacks: [] }], weaponIdx: 0, adv: {} };
       saveCharacter(); render(); openNavGroup('adventure'); document.querySelector('.tab[data-tab="combat"]').click();
       const ban = document.querySelector('#panel-combat > .on-play');
-      out.banner = !!ban && /▶ Play/.test(ban.textContent) && !!document.querySelector('#panel-combat #encounter-card-wrap');
+      out.banner = !!ban && /Story screen/.test(ban.textContent) && !!document.querySelector('#panel-combat #encounter-card-wrap');
       ban && ban.querySelector('button').click();
       out.back = document.querySelector('.tab.active').dataset.tab === 'play' && !!document.querySelector('#play-fight #encounter-card-wrap');
       const o = JSON.parse(save); char.encounter = o.enc; char.saga = o.saga; saveCharacter(); render();

@@ -891,6 +891,8 @@ body.dark .m-bar > i.shadow { background: repeating-linear-gradient(135deg, #000
 .callout { border: none; }
 .callout.danger { background: var(--red-soft); }
 .callout.danger .card-title { color: var(--red-dark); }
+.cond-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.cond-acts .btn { width: 100%; }
 .callout.info { background: var(--gold-paler); }
 
 /* One-time tips + menu */
@@ -2095,7 +2097,8 @@ body.bigscreen-on { overflow: hidden; }
 }
 .fp-nav { display: grid !important; grid-template-columns: 1fr 1.6fr 1fr; }
 .fp-nav button { white-space: nowrap; padding-left: 6px; padding-right: 6px; }
-.fp-nav button[style*="display: none"] + button { grid-column: span 2; }
+#fp-prev-btn[style*="display: none"] + #fp-next-btn { grid-column: span 2; }
+#fp-complete-btn { white-space: normal; line-height: 1.2; }
 /* Build: the wizard's header reads on one line where it can. */
 .bs-row .btn-quiet { white-space: nowrap; flex: 0 0 auto; }
 .bs-row .bs-label { text-wrap: balance; }
@@ -2943,7 +2946,7 @@ button.xp-token:hover, button.xp-token:focus-visible { background: color-mix(in 
 .ch-row .blk-tools { display: none; align-items: baseline; gap: 2px; flex: 0 0 auto; }
 .ch-row.tools-on .blk-tools { display: inline-flex; }
 .ch-row.tools-on .blk-more { color: var(--ink); }
-.blk-more { flex: 0 0 auto; background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: var(--fs-md); line-height: 1; padding: 0 4px; min-width: 28px; }
+.blk-more { flex: 0 0 auto; background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: var(--fs-xs); line-height: 1; padding: 0 4px; min-width: 28px; }
 @media (hover: hover) { .ch-row:hover .blk-tools, .ch-row:focus-within .blk-tools { display: inline-flex; } }
 .foe-note { display: block; color: var(--text-muted); font-size: var(--fs-xs); margin-top: 2px; }
 
@@ -3419,7 +3422,7 @@ body.night .hp-vit .e strong { color: var(--red-light); }   /* red on the night 
 #ch-timeline .ch-pno { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: var(--fs-sm); color: var(--text-faint); font-variant-numeric: oldstyle-nums; }
 #ch-timeline .ch-scene-h ~ .ch-scene-h::before { display: none; }
 .ch-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: -4px 0 8px; }
-.ch-turn { min-width: 44px; min-height: 40px; border: 1px solid var(--line); border-radius: 999px; background: var(--card-bg); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; }
+.ch-turn { min-width: 44px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card-bg); color: var(--ink); font-size: var(--fs-sm); line-height: 1; cursor: pointer; }
 .ch-turn:disabled { opacity: .35; cursor: default; }
 .ch-folio { font-family: var(--font-display); font-variant: small-caps; letter-spacing: .06em; color: var(--text-muted); min-width: 110px; text-align: center; }
 .ch-quill-fab { position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-bot) + 16px); z-index: 140; width: 56px; height: 56px; border-radius: 50%;
@@ -3617,3 +3620,8 @@ body.night .bs-dot.on .bs-name, body.night .map-viabox > summary { color: var(--
 body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: #e0342c; box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
 #taplog-btn[aria-checked="true"] .m-state { color: #ff6b62; font-weight: 700; }
 .menu-note { text-align: left; margin: 6px 2px 2px; font-size: var(--fs-xs); }
+
+/* The Menu has a Close button you can see (understand 2026-12-24); it is not a menu row. */
+.main-menu .menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.main-menu .menu-head h3 { margin: 0; }
+.main-menu .menu-head .menu-close { width: auto; min-height: 40px; padding: 6px 14px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; }

@@ -1,0 +1,213 @@
+// understand — fixes for what confused first-time players in the understanding test of
+// 2026-12-24 (docs/understand-2026-12-24/report.html). Each check does what a player does and
+// reads what a player sees (GOTCHA 20), and was proven to fail with its fix reverted.
+module.exports = {
+  name: 'understand',
+  async run({ browser, baseUrl, newPage }) {
+    const checks = [];
+    const { context, page, errors } = await newPage(browser, baseUrl + '/character-tracker.html');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const safe = fn => page.evaluate(async src => { try { return await (new Function('return (async()=>{' + src + '})()'))(); } catch (e) { return { err: String(e && e.message || e) }; } }, fn);
+    const reset = `
+      loadPregen(0); document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      char.striderMode = true; char.saga = Object.assign(char.saga || {}, { started: true, premise: 'Orcs on the East Road.', step: 'haven', scene: null, ended: false });
+      char.journey = { active: false }; char.encounter = { active: false, round: 1, foes: [], weaponIdx: 0, adv: {} };
+      char.endCur = char.endMax; char.fatigue = 0; char.weary = false; char.miserable = false; char.shadow = 0; char.scars = 0;
+      char.wounded = false; char.dying = false; char.injury = ''; char.injuryDays = 0; char.milestonesDue = [];
+      saveCharacter(); render(); refreshStriderUI(); openNavGroup('play'); renderPlay();`;
+    const shut = `document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));`;
+    await safe(reset + ' return 1;');
+
+    // ---- 1. In a fight you see what your own blow did, into the next round ----
+    const blow = await safe(reset + `
+      sagaState().step = 'location'; saveCharacter();
+      const B = allBestiary(); addFoeFromBestiary(B.findIndex(x => /Orc Soldier/.test(x.name))); ${shut}
+      openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 50));
+      const real = window._doInlineRoll;
+      window._doInlineRoll = (d, fav, tn, label, opts) => (opts && opts.foe) ? { featValue: 1, featSpecial: null, featLabel: '1', total: 1, icons: 0, outcome: 'FAIL' } : { featValue: 8, featSpecial: null, featLabel: '8', total: 30, icons: 0, outcome: 'SUCCESS' };
+      const r0 = enc().round;
+      document.querySelector('#battle-board .bb-foe:not([disabled])').click();
+      for (let i = 0; i < 60 && enc().round === r0; i++) await new Promise(x => setTimeout(x, 100));
+      await new Promise(x => setTimeout(x, 100));
+      const mine = document.querySelector('#battle-board [data-bot="board-mine"]');
+      const out = { round: enc().round, r0, mine: mine ? mine.textContent : null, vis: !!(mine && mine.checkVisibility()) };
+      window._doInlineRoll = real; endEncounter({ fled: true }); renderPlay();
+      return out;`);
+    checks.push({ ok: !blow.err && blow.round === blow.r0 + 1 && blow.vis && /^Last round: You hit the .+ — −\d+ Endurance$/.test(blow.mine || ''),
+      msg: `after the foes strike back and the round turns, your own last blow stays under your portrait, with what it cost the foe (${JSON.stringify(blow)})` });
+
+    // ---- 2. Milestones wait under the choices, not over them ----
+    const ms = await safe(reset + `
+      sagaState().step = 'location'; char.experienceMode = 'milestone';
+      char.milestonesDue = [{ name: 'Accept a mission from a patron', sp: 1, ap: 0 }, { name: 'Complete a meaningful journey', sp: 0, ap: 1 }];
+      saveCharacter(); renderPlay();
+      const card = document.querySelector('#play-body button.ccard'), ban = document.querySelector('#play-body .ms-banner');
+      return { card: !!card, ban: !!ban, cardFirst: !!(card && ban && (card.compareDocumentPosition(ban) & Node.DOCUMENT_POSITION_FOLLOWING)), cardTop: card ? Math.round(card.getBoundingClientRect().top) : null };`);
+    checks.push({ ok: !ms.err && ms.card && ms.ban && ms.cardFirst,
+      msg: `milestones waiting to be claimed sit under the choice cards, so the choices stay in view (${JSON.stringify(ms)})` });
+
+    // ---- 3. A warning carries its own way out ----
+    const warn = await safe(reset + `
+      char.endCur = 0; saveCharacter(); renderPlay();
+      const cardD = document.querySelector('#play-body .callout.danger');
+      const btnD = cardD && [...cardD.querySelectorAll('button')].find(b => /^Come round/.test(b.textContent));
+      const out = { downBtn: !!btnD };
+      if (btnD) { btnD.click(); out.cameRound = (parseInt(char.endCur) || 0) === 1; }
+      char.wounded = true; char.injury = 'Severe Injury'; char.injuryDays = 6; char.injuryKind = 'severe'; char.firstAidDone = false; saveCharacter(); renderPlay();
+      const cardW = document.querySelector('#play-body .callout.danger');
+      const btnW = cardW && [...cardW.querySelectorAll('button')].find(b => /^Tend the wound/.test(b.textContent));
+      out.woundBtn = btnW ? btnW.textContent : null;
+      char.endCur = 0; saveCharacter(); renderPlay();
+      document.querySelectorAll('#toast-wrap .toast').forEach(t => t.remove());
+      _playDownGuard();
+      const t = [...document.querySelectorAll('#toast-wrap .toast')].pop();
+      out.toastBtn = !!(t && [...t.querySelectorAll('button')].some(b => /Come round/.test(b.textContent)));
+      return out;`);
+    checks.push({ ok: !warn.err && warn.downBtn && warn.cameRound && /6 days to mend/.test(warn.woundBtn || '') && warn.toastBtn,
+      msg: `"You are unconscious" carries Come round (and it works), "You are Wounded" carries Tend the wound with the days left, and the "come round first" note has the button too (${JSON.stringify(warn)})` });
+
+    // ---- 4. Rest says what it gives ----
+    const rest = await safe(reset + `
+      char.journey = { active: true, origin: 'Bree', destination: 'Weathertop', totalHexes: 6, currentHex: 2, nextEventHex: 99, events: [], daysElapsed: 1 };
+      sagaState().step = 'journey'; char.hopeCur = 3; char.endCur = 5; saveCharacter(); renderPlay();
+      const camp = [...document.querySelectorAll('#play-body button.ccard')].find(b => /Make camp/.test(b.getAttribute('aria-label') || ''));
+      const hint = camp ? camp.getAttribute('aria-label') + ' ' + (camp.title || '') : '';
+      await playRest();
+      const said = [...document.querySelectorAll('#play-body .play-feed > *')].map(x => x.textContent).join(' ');
+      return { hint, hope: char.hopeCur, said: /Hope does not come back with sleep/.test(said), hopeRow: (typeof row === 'undefined') };`);
+    checks.push({ ok: !rest.err && /Hope and Fatigue stay/.test(rest.hint) && !/recover/i.test(rest.hint) && rest.said,
+      msg: `"Make camp" says sleep brings back Endurance and Hope and Fatigue stay, and after the night the story says Hope returns in a Fellowship Phase (${JSON.stringify(rest)})` });
+
+    // ---- 5. The newest result is brought into view ----
+    const scr = await safe(reset + `
+      sagaState().step = 'location'; char.journey = { active: false, destination: 'Bree' }; saveCharacter(); renderPlay();
+      for (let i = 0; i < 6; i++) playSay('Line ' + i + ' of the story so far, long enough to wrap on a phone screen.', 'story');
+      window._beatSeen = _playFeedN; renderPlay();
+      window.scrollTo(0, document.body.scrollHeight); await new Promise(r => setTimeout(r, 80));
+      const btn = [...document.querySelectorAll('button.ccard')].find(b => /Look around/.test(b.getAttribute('aria-label') || ''));
+      btn.click(); await new Promise(r => setTimeout(r, 400));
+      const first = document.querySelector('#play-body .play-feed > .beat-cur');
+      const hd = document.querySelector('header').getBoundingClientRect().bottom;
+      const top = first ? first.getBoundingClientRect().top : null;
+      return { top: Math.round(top), header: Math.round(hd), inView: top !== null && top >= hd - 2 && top < innerHeight - 60, text: first ? first.textContent.slice(0, 40) : '' };`);
+    checks.push({ ok: !scr.err && scr.inView,
+      msg: `after Look around, the first new line of the story is on screen, under the header (${JSON.stringify(scr)})` });
+
+    // ---- 6. The story can be ended from the Story screen; sessions are counted ----
+    const end = await safe(reset + `
+      const op = window.promptStyled; window.promptStyled = async () => 'The road east is no longer safe.';
+      char.saga = { started: false }; saveCharacter();
+      await sagaBegin(); window.promptStyled = op; ${shut}
+      const afterBegin = char.saga.sessions;
+      char.saga.sessionDay = 'Mon Jan 01 2001'; _playFeed.length = 0; saveCharacter();
+      playWelcomeBack();
+      const afterReturn = char.saga.sessions;
+      sagaState().step = 'fellowship'; saveCharacter(); renderPlay();
+      const all = [...document.querySelectorAll('#play-body button.ccard')].map(b => b.getAttribute('aria-label') || '');
+      return { afterBegin, afterReturn, endCard: all.some(a => /^End the tale/.test(a) || / — End the tale here/.test(a)) };`);
+    checks.push({ ok: !end.err && end.afterBegin === 1 && end.afterReturn === 2 && end.endCard,
+      msg: `beginning the saga is session 1, coming back another day is session 2, and after a Fellowship Phase "End the tale here" is a choice (${JSON.stringify(end)})` });
+
+    // ---- 7. Questions a beginner can't answer suggest an answer ----
+    const q = await safe(reset + `
+      const msgs = [];
+      const real = window.showModal; window.showModal = async o => { msgs.push(o.message || ''); return null; };
+      const off = window._storyHopeOff; window._storyHopeOff = false;
+      try { await _askRoadKind(); await _askRoadAlong(); } finally { window.showModal = real; window._storyHopeOff = off; }
+      return { msgs, ok: msgs.length === 2 && msgs.every(m => /Not sure\\?/.test(m)) };`);
+    checks.push({ ok: !q.err && q.ok, msg: `"What kind of road?" and "Is there a road?" each say what to choose when you are not sure (${JSON.stringify(q && q.msgs && q.msgs.map(m => m.slice(-60)))})` });
+
+    // ---- 8. The Fellowship Phase: Ordinary ticked at the start; its last step finishes from the bottom bar ----
+    const fp = await safe(reset + `
+      char.fpWizardState = null; openFPWizard(true);
+      const ord = document.querySelector('#fp-type-ord.on[aria-pressed="true"]');
+      fpState.step = 4; fpState.recoveryApplied = true; fpRenderStep && fpRenderStep();
+      const cb = document.getElementById('fp-complete-btn'), nx = document.getElementById('fp-next-btn');
+      const nav = document.querySelector('.fp-nav');
+      const out = { ordinary: !!ord, ordText: ord ? ord.textContent.trim().slice(0, 20) : null, complete: !!(cb && cb.checkVisibility()), inNav: !!(cb && nav && nav.contains(cb)), nextHidden: !!(nx && !nx.checkVisibility()),
+        limits: (document.getElementById('fp-undertaking-limits') || {}).textContent || '' };
+      fpClose(); ${shut}
+      return out;`);
+    checks.push({ ok: !fp.err && fp.ordinary && /Ordinary/i.test(fp.ordText || '') && fp.complete && fp.inNav && fp.nextHidden && /^Pick one, then press Complete/.test(fp.limits),
+      msg: `a Fellowship Phase starts with Ordinary ticked, and its last step says "Pick one, then Complete" and puts Complete in the bottom bar (${JSON.stringify(fp)})` });
+
+    // ---- 9. A finished long task says so at the top, with the way back ----
+    const task = await safe(reset + `
+      sagaState().step = 'location'; saveCharacter();
+      char.skillEndeavour = { active: true, task: 'Mend the boat', resistance: 3, timeLimit: 4, riskLevel: 'standard', attemptsUsed: 2, successesScored: 3, rolls: [], outcome: null };
+      saveCharacter(); playOpenScene('endeavour'); await new Promise(r => setTimeout(r, 50));
+      finalizeSkillEndeavour('success'); renderPlay(); await new Promise(r => setTimeout(r, 50));
+      const d = document.querySelector('#scene-board .sb-done');
+      const b = d && [...d.querySelectorAll('button')].find(x => /^Back to the story/.test(x.textContent));
+      const out = { done: !!d, text: d ? d.textContent.replace(/\\s+/g, ' ').trim().slice(0, 80) : null, back: !!b, top: d ? Math.round(d.getBoundingClientRect().top) : null };
+      if (b) { b.click(); out.left = !sagaState().scene; }
+      const form = document.getElementById('se-setup-card');
+      out.notSure = /Not sure\\?/.test(form ? form.textContent : '');
+      char.skillEndeavour = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.skillEndeavour)); saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !task.err && task.done && /You managed it/.test(task.text || '') && task.back && task.left && task.notSure,
+      msg: `a finished long task says "Done" at the top with Back to the story, and its set-up says to leave the numbers if unsure (${JSON.stringify(task)})` });
+
+    // ---- 10. When a roll goes your way at the place, the next step is the road home, in one press ----
+    const home = await safe(reset + `
+      sagaState().step = 'location'; char.journey = { active: false, destination: 'Bree' }; saveCharacter();
+      const real = window._doInlineRoll; window._doInlineRoll = () => ({ featValue: 9, featSpecial: null, featLabel: '9', total: 30, icons: 0, outcome: 'SUCCESS' });
+      const realM = window.showModal; let asked = null;
+      window.showModal = async o => { if (/What do you do/i.test(o.title || '')) return (o.buttons.find(b => b.value) || {}).value; asked = o.title; return null; };
+      try { await playAttempt(); } finally { window._doInlineRoll = real; }
+      renderPlay();
+      const first = document.querySelector('#play-body button.ccard');
+      const hint = (document.querySelector('#play-body [data-bot="next-hint"]') || {}).textContent || '';
+      const out = { first: first ? first.getAttribute('aria-label') : null, hint };
+      first && first.click(); await new Promise(r => setTimeout(r, 80));
+      window.showModal = realM; ${shut}
+      out.asked = asked;
+      return out;`);
+    checks.push({ ok: !home.err && /^Head home|business here is done/.test(home.first || '') && /Done what you came for/.test(home.hint) && home.asked === 'The road home',
+      msg: `after a roll goes your way at the place, "Head home" leads with a hint, and one press asks the way home (${JSON.stringify(home)})` });
+
+    // ---- 11. The Hope question: "without it" is the quiet answer, and +2 on the road is explained ----
+    const hope = await safe(reset + `
+      char.hopeCur = 3; char.journey = { active: true, destination: 'Weathertop', totalHexes: 6, currentHex: 2 }; saveCharacter();
+      const off = window._storyHopeOff; window._storyHopeOff = false;
+      const p = storyHope('Travel'); await new Promise(r => setTimeout(r, 60));
+      const btns = [...document.querySelectorAll('#styled-modal-buttons button')].map(b => ({ t: b.textContent, quiet: b.classList.contains('btn-secondary') }));
+      const msg = document.getElementById('styled-modal-body').textContent;
+      const no = [...document.querySelectorAll('#styled-modal-buttons button')].find(b => /without it/.test(b.textContent)); no && no.click(); await p;
+      window._storyHopeOff = off;
+      return { btns, msg: msg.slice(0, 160) };`);
+    checks.push({ ok: !hope.err && hope.btns.some(b => /Spend 1 Hope/.test(b.t) && !b.quiet) && hope.btns.some(b => /without it/.test(b.t) && b.quiet) && /2 dice, not 1, because a Strider on the road is Inspired/.test(hope.msg),
+      msg: `the Hope question's two answers look different, and it says why Hope gives 2 dice on the road (${JSON.stringify(hope)})` });
+
+    // ---- 12. Smaller things ----
+    const small = await safe(reset + `
+      const out = {};
+      toggleMenu(); const mc = document.querySelector('#menu-overlay .menu-close'); out.menuClose = !!(mc && mc.checkVisibility() && /Close/.test(mc.textContent));
+      mc && mc.click(); out.menuShut = !document.getElementById('menu-overlay').classList.contains('show');
+      char.skillPts = 3; saveCharacter(); openSpendXP('skill');
+      out.xp = document.getElementById('spend-xp-budget').textContent;
+      out.row = ([...document.querySelectorAll('#spend-xp-list .xp-row')][0] || {}).textContent || '';
+      ${shut}
+      renderSpecialSuccessPanel(2);
+      const sp = document.getElementById('strider-special-success');
+      out.special = sp ? sp.textContent : '';
+      if (sp) sp.style.display = 'none';
+      ensureActiveScene(); pushBlock('prose', 'note', 'We left at dawn.', 'manual'); journal.activeSceneId = null; ensureActiveScene(); pushBlock('prose', 'note', 'Rain at noon.', 'manual');
+      renderChronicle && renderChronicle();
+      const tl = document.getElementById('ch-timeline');
+      out.journal = tl ? tl.innerHTML : '';
+      out.compose = (document.getElementById('ch-compose') || {}).placeholder || '';
+      return out;`);
+    checks.push({ ok: !small.err && small.menuClose && small.menuShut, msg: `the Menu has a Close button you can see, and it closes the Menu (${JSON.stringify({ c: small.menuClose, s: small.menuShut })})` });
+    checks.push({ ok: !small.err && /costs 4 points or more; you have 3/.test(small.xp) && !/Need \d+ pts/.test(small.row),
+      msg: `with 3 Skill points the Spend sheet says a skill costs 4 or more and you have 3 (${JSON.stringify((small.xp || '').slice(0, 140))})` });
+    checks.push({ ok: !small.err && !/Cancel a Failure|Co-op only/.test(small.special) && /not necessarily related to the task at hand/.test(small.special) && !/…/.test(small.special),
+      msg: `a solo Special Success offers no co-op spend and shows each description in full (${JSON.stringify((small.special || '').slice(0, 120))})` });
+    checks.push({ ok: !small.err && !/>OPEN</.test(small.journal) && /Earlier/.test(small.journal) && /Later/.test(small.journal) && /One line is enough/.test(small.compose),
+      msg: `the Journal's page buttons have words, no "OPEN" badge, and the writing box gives an idea (${JSON.stringify(small.compose)})` });
+
+    checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
+    await context.close();
+    return { checks };
+  }
+};

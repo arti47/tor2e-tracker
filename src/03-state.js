@@ -1771,7 +1771,7 @@ function renderChronicleTimeline() {
     </div>`;
   // Five tools under every line (▲ ▼ ✎ describe edit ×) made the journal read like a form. They
   // now sit behind one quiet "⋯" per line (always shown on a device with a mouse, on hover).
-  const blkMore = `<button class="blk-more" type="button" aria-label="Line options" aria-expanded="false" onclick="toggleBlkTools(this)">⋯</button>`;
+  const blkMore = `<button class="blk-more" type="button" aria-label="Edit this line" title="Edit, move or delete this line" aria-expanded="false" onclick="toggleBlkTools(this)">Edit</button>`;
   const moveBtns = (id) => `<button onclick="moveBlock('${id}',-1)" title="Move up" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-xs)">▲</button><button onclick="moveBlock('${id}',1)" title="Move down" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-xs)">▼</button>`;
   // Storybook: a book — one page per scene, oldest first, opening on the scene being written.
   const pages = [];
@@ -1784,16 +1784,16 @@ function renderChronicleTimeline() {
     const collapsed = !!sc.collapsed;
     const sceneCombats = (journal.combats || []).filter(c => c.sceneId === sc.id && !c.active);
     html += `<div id="ch-scene-${sc.id}" class="ch-scene-h" style="margin:10px 0 4px;padding:6px 8px;background:var(--gold-soft);border-radius:var(--r-sm);display:flex;align-items:center;gap:6px">
-      <button onclick="toggleSceneCollapse('${sc.id}')" title="${collapsed ? 'Expand' : 'Collapse'}" style="flex:0 0 auto;background:none;border:none;cursor:pointer;color:var(--ink);font-size:var(--fs-xs)">${collapsed ? '▸' : '▾'}</button>
+      <button onclick="toggleSceneCollapse('${sc.id}')" title="${collapsed ? 'Show this chapter' : 'Fold this chapter away'}" aria-label="${collapsed ? 'Show this chapter' : 'Fold this chapter away'}" style="flex:0 0 auto;background:none;border:none;cursor:pointer;color:var(--ink);font-size:var(--fs-xs)">${collapsed ? '▸ Show' : '▾ Fold'}</button>
       ${typeof dateSeal === 'function' ? dateSeal(sc.date) : ''}
       <div style="flex:1;min-width:0">
         <div class="ch-date">${dateLabel(sc.date)}</div>
-        <div class="ch-title" style="font-weight:700;color:var(--ink);font-size:var(--fs-sm)">${escapeHtml(sc.title)}${active ? ' <span style="font-size:var(--fs-xs);background:var(--gold);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle">OPEN</span>' : ''}${collapsed ? ` <span style="font-size:var(--fs-xs);color:var(--text-faint);font-weight:400">(${blocks.length})</span>` : ''}</div>
+        <div class="ch-title" style="font-weight:700;color:var(--ink);font-size:var(--fs-sm)">${escapeHtml(sc.title)}${active && !(char.saga && char.saga.ended) ? ' <span style="font-size:var(--fs-xs);background:var(--gold);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle">Writing here</span>' : ''}${collapsed ? ` <span style="font-size:var(--fs-xs);color:var(--text-faint);font-weight:400">(${blocks.length})</span>` : ''}</div>
         <div class="ch-state" style="font-size:var(--fs-xs);color:var(--text-faint)">${sc.state ? stateLabel(sc.state) : ''}</div>
       </div>
       <span class="ch-sc-acts">${active ? '' : `<button onclick="setActiveScene('${sc.id}')" title="Write here" style="background:none;border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-xs);padding:2px 6px;cursor:pointer;color:var(--ink)">Write here</button>`}
-      <button onclick="renameScene('${sc.id}')" title="Rename" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:var(--fs-sm)">✎</button>
-      <button onclick="deleteScene('${sc.id}')" title="Delete scene" aria-label="Delete scene" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:var(--fs-md)">×</button></span>
+      <button onclick="renameScene('${sc.id}')" title="Rename this chapter" aria-label="Rename this chapter" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:var(--fs-xs)">✎ Rename</button>
+      <button onclick="deleteScene('${sc.id}')" title="Delete this chapter" aria-label="Delete this chapter" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:var(--fs-xs)">× Delete</button></span>
     </div>`;
     if (collapsed) { pages.push({ id: sc.id, title: sc.title, html: html.slice(pageStart) }); html = html.slice(0, pageStart); return; }
     // Interleaved play-log: blocks in written order — a dimmed roll result, then its description.
@@ -1871,7 +1871,7 @@ function renderChronicleTimeline() {
   // A count alone let a different journal of the same length open on a stale page.
   const bookKey = pages.map(p => p.id).join(',') + '|' + (journal.activeSceneId || '');
   const keep = wrap.querySelector('.ch-book'); const prevLeft = keep && keep.dataset.key === bookKey && keep.dataset.placed === '1' ? keep.scrollLeft : null;
-  wrap.innerHTML = html + `<div class="ch-pager"><button type="button" class="ch-turn" onclick="chTurn(-1)" aria-label="Previous page">‹</button><span class="ch-folio" aria-live="polite"></span><button type="button" class="ch-turn" onclick="chTurn(1)" aria-label="Next page">›</button></div>
+  wrap.innerHTML = html + `<div class="ch-pager"><button type="button" class="ch-turn" onclick="chTurn(-1)" aria-label="Earlier page">‹ Earlier</button><span class="ch-folio" aria-live="polite"></span><button type="button" class="ch-turn" onclick="chTurn(1)" aria-label="Later page">Later ›</button></div>
     <div class="ch-book" data-n="${pages.length}" data-key="${escapeHtml(bookKey)}" onscroll="chFolio()">${pages.map((p, i) => `<section class="ch-page" data-i="${i}" aria-label="Page ${i + 1} — ${escapeHtml(p.title)}">${p.html}<div class="ch-pno">${i + 1}</div></section>`).join('')}</div>`;
   const book = wrap.querySelector('.ch-book');
   // The book is often drawn while the Journal is hidden (offsetLeft 0), so it opened on page 1 — the

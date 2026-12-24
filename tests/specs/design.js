@@ -131,7 +131,7 @@ module.exports = {
       // Chromium (content-visibility:hidden) yet are not on screen.
       const vis = el => el.checkVisibility ? el.checkVisibility() : !!(el.offsetWidth || el.offsetHeight);
       const topLevel = [...m.querySelectorAll(':scope > button')].filter(vis).length;
-      const visible = [...m.querySelectorAll('button:not(.tool-tile)')].filter(vis).length;
+      const visible = [...m.querySelectorAll('button:not(.tool-tile):not(.menu-close)')].filter(vis).length;   // Close is not a menu row
       const tiles = [...m.querySelectorAll('.tool-tile')].filter(vis).filter(t => t.querySelector('svg use')).length;
       const text = m.innerText;
       toggleMenu();
