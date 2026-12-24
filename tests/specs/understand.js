@@ -79,6 +79,8 @@ module.exports = {
       msg: `"Make camp" says sleep brings back Endurance and Hope and Fatigue stay, and after the night the story says Hope returns in a Fellowship Phase (${JSON.stringify(rest)})` });
 
     // ---- 5. The newest result is brought into view ----
+    // A small phone, where the story is long enough to scroll: on a tall screen the bug cannot show.
+    await page.setViewportSize({ width: 375, height: 600 });
     const scr = await safe(reset + `
       sagaState().step = 'location'; char.journey = { active: false, destination: 'Bree' }; saveCharacter(); renderPlay();
       for (let i = 0; i < 6; i++) playSay('Line ' + i + ' of the story so far, long enough to wrap on a phone screen.', 'story');
@@ -90,6 +92,7 @@ module.exports = {
       const hd = document.querySelector('header').getBoundingClientRect().bottom;
       const top = first ? first.getBoundingClientRect().top : null;
       return { top: Math.round(top), header: Math.round(hd), inView: top !== null && top >= hd - 2 && top < innerHeight - 60, text: first ? first.textContent.slice(0, 40) : '' };`);
+    await page.setViewportSize({ width: 390, height: 844 });
     checks.push({ ok: !scr.err && scr.inView,
       msg: `after Look around, the first new line of the story is on screen, under the header (${JSON.stringify(scr)})` });
 
@@ -203,7 +206,7 @@ module.exports = {
       msg: `with 3 Skill points the Spend sheet says a skill costs 4 or more and you have 3 (${JSON.stringify((small.xp || '').slice(0, 140))})` });
     checks.push({ ok: !small.err && !/Cancel a Failure|Co-op only/.test(small.special) && /not necessarily related to the task at hand/.test(small.special) && !/…/.test(small.special),
       msg: `a solo Special Success offers no co-op spend and shows each description in full (${JSON.stringify((small.special || '').slice(0, 120))})` });
-    checks.push({ ok: !small.err && !/>OPEN</.test(small.journal) && /Earlier/.test(small.journal) && /Later/.test(small.journal) && /One line is enough/.test(small.compose),
+    checks.push({ ok: !small.err && !/>OPEN</.test(small.journal) && />‹ Earlier</.test(small.journal) && />Later ›</.test(small.journal) && /One line is enough/.test(small.compose),
       msg: `the Journal's page buttons have words, no "OPEN" badge, and the writing box gives an idea (${JSON.stringify(small.compose)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
