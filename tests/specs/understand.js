@@ -209,6 +209,19 @@ module.exports = {
     checks.push({ ok: !small.err && !/>OPEN</.test(small.journal) && />‹ Earlier</.test(small.journal) && />Later ›</.test(small.journal) && /One line is enough/.test(small.compose),
       msg: `the Journal's page buttons have words, no "OPEN" badge, and the writing box gives an idea (${JSON.stringify(small.compose)})` });
 
+    // ---- The Journal: the box and its save button are on the first screen; the floating Write steps aside ----
+    const jw = await safe(`
+      openNavGroup('journal'); renderChronicle(); window.scrollTo(0, 0); await new Promise(r => setTimeout(r, 250));
+      const save = [...document.querySelectorAll('#panel-chronicle button')].find(b => /^Save to the journal/.test(b.textContent));
+      const r = save ? save.getBoundingClientRect() : null, fab = document.querySelector('.ch-quill-fab');
+      const out = { save: !!save, inView: !!(r && r.top > 0 && r.bottom < innerHeight - 70), fabHidden: !!(fab && !fab.checkVisibility()) };
+      window.scrollTo(0, document.body.scrollHeight); await new Promise(r => setTimeout(r, 250));
+      out.fabLater = !!(fab && fab.checkVisibility() && /Write/.test(fab.textContent));
+      openNavGroup('play');
+      return out;`);
+    checks.push({ ok: !jw.err && jw.save && jw.inView && jw.fabHidden,
+      msg: `opening the Journal, the writing box's "Save to the journal" is on the first screen and the floating Write is out of the way (${JSON.stringify(jw)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

@@ -1788,7 +1788,7 @@ function renderChronicleTimeline() {
       ${typeof dateSeal === 'function' ? dateSeal(sc.date) : ''}
       <div style="flex:1;min-width:0">
         <div class="ch-date">${dateLabel(sc.date)}</div>
-        <div class="ch-title" style="font-weight:700;color:var(--ink);font-size:var(--fs-sm)">${escapeHtml(sc.title)}${active && !(char.saga && char.saga.ended) ? ' <span style="font-size:var(--fs-xs);background:var(--gold);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle">Writing here</span>' : ''}${collapsed ? ` <span style="font-size:var(--fs-xs);color:var(--text-faint);font-weight:400">(${blocks.length})</span>` : ''}</div>
+        <div class="ch-title" style="font-weight:700;color:var(--ink);font-size:var(--fs-sm)">${escapeHtml(sc.title)}${active && !(char.saga && char.saga.ended) ? ' <span style="font-size:var(--fs-xs);background:var(--gold);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle;white-space:nowrap">Writing here</span>' : ''}${collapsed ? ` <span style="font-size:var(--fs-xs);color:var(--text-faint);font-weight:400">(${blocks.length})</span>` : ''}</div>
         <div class="ch-state" style="font-size:var(--fs-xs);color:var(--text-faint)">${sc.state ? stateLabel(sc.state) : ''}</div>
       </div>
       <span class="ch-sc-acts">${active ? '' : `<button onclick="setActiveScene('${sc.id}')" title="Write here" style="background:none;border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-xs);padding:2px 6px;cursor:pointer;color:var(--ink)">Write here</button>`}
@@ -1897,6 +1897,12 @@ function chTurn(d) {
   b.scrollTo({ left: b.children[i].offsetLeft - b.offsetLeft, behavior: 'auto' }); chFolio();
   if (typeof sfx === 'function') try { sfx('page'); } catch (e) {}
 }
+/* Hide the floating "Write" while the writing box itself is on screen. */
+document.addEventListener('DOMContentLoaded', () => {
+  const card = document.getElementById('ch-write-card');
+  if (!card || typeof IntersectionObserver === 'undefined') return;
+  new IntersectionObserver(es => es.forEach(e => document.body.classList.toggle('ch-write-seen', e.isIntersecting))).observe(card);
+});
 /** The quill: straight to the page you are writing on. */
 function chQuill() {
   const box = document.getElementById('ch-compose'); if (!box) return;
