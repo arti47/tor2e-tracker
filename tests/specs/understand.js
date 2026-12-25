@@ -63,7 +63,7 @@ module.exports = {
       const t = [...document.querySelectorAll('#toast-wrap .toast')].pop();
       out.toastBtn = !!(t && [...t.querySelectorAll('button')].some(b => /Come round/.test(b.textContent)));
       return out;`);
-    checks.push({ ok: !warn.err && warn.downBtn && warn.cameRound && /6 days to mend/.test(warn.woundBtn || '') && warn.toastBtn,
+    checks.push({ ok: !warn.err && warn.downBtn && warn.cameRound && /heals in 6 days/.test(warn.woundBtn || '') && warn.toastBtn,
       msg: `"You are unconscious" carries Come round (and it works), "You are Wounded" carries Tend the wound with the days left, and the "come round first" note has the button too (${JSON.stringify(warn)})` });
 
     // ---- 4. Rest says what it gives ----
@@ -276,6 +276,44 @@ module.exports = {
     checks.push({ ok: !r3.err && /reopen the story later/.test(r3.end) && /Your story is saved/.test(r3.session) && !/scheme|session XP/.test(r3.session),
       msg: `ending the saga says it can be reopened, and ending a session says the story is saved, without "scheme" or "session XP" (${JSON.stringify(r3.session.slice(0, 90))})` });
     checks.push({ ok: !r3.err && !r3.toast, msg: `choosing a ready-made hero on the Story screen puts no note over the cards (${r3.toast})` });
+
+    // ---- Round 3 (2026-12-25): what the beginners still guessed at ----
+    const r4 = await safe(reset + `
+      const out = {};
+      const realM = window.showModal, realR = Math.random, off = window._storyHopeOff;
+      window.showModal = async () => true; window._storyHopeOff = true;
+      const feedText = () => _playFeed.slice(-2).map(f => f.text.replace(/<[^>]+>/g, '')).join(' ¶ ');
+      try {
+        const rated = _rollables().find(x => !x.item.isProf && parseInt(x.s.rating) > 0).item.name; Math.random = () => 0.999; await playTrayRoll(rated); out.rune = feedText();
+        Math.random = () => 0.0001; await playTrayRoll('Awareness'); out.fail = feedText();
+      } finally { Math.random = realR; window.showModal = realM; window._storyHopeOff = off; }
+      char.milestonesDue = [{ name: XP_MILESTONES[0].name, sp: 1, ap: 0 }, { name: XP_MILESTONES[1].name, sp: 0, ap: 1 }]; saveCharacter(); renderPlay();
+      const fold = document.querySelector('#play-body details.ms-fold');
+      out.fold = !!fold && !fold.open && /2 milestones you can claim/.test(fold.querySelector('summary').textContent);
+      char.milestonesDue = []; saveCharacter();
+      openNavGroup('hero'); render();
+      const sheet = document.getElementById('hero-sheet'); out.sheet = sheet ? sheet.textContent : '';
+      openNavGroup('play'); renderPlay();
+      out.seals = [...document.querySelectorAll('#camp-seals .seal-word')].map(x => x.textContent).join('|');
+      out.date = dateLabel({ year: 2965, month: SHIRE_MONTHS[3], day: 13 });
+      toggleMenu(); const wb = document.getElementById('where-btn'); out.where = wb ? wb.textContent : ''; toggleMenu();
+      sagaState().ended = true; sagaState().endedHow = 'She went home to Dale.'; saveCharacter(); renderPlay();
+      out.end = (document.getElementById('play-body') || {}).innerText || '';
+      out.endBtns = [...document.querySelectorAll('#play-body button')].map(b => b.textContent.trim());
+      sagaState().ended = false; saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !r4.err && /The Rune on the big die/.test(r4.rune) && /Each ✦/.test(r4.rune),
+      msg: `a roll that shows the Rune says so on the line, and says what a ✦ is (${JSON.stringify((r4.rune || '').slice(0, 160))})` });
+    checks.push({ ok: !r4.err && /Failure/.test(r4.fail) && /Say what it costs you/.test(r4.fail) && /someone notices/.test(r4.fail) && /feather/.test(r4.fail),
+      msg: `after a failed roll the story suggests what it might cost and points at the feather to write it (${JSON.stringify((r4.fail || '').slice(-180))})` });
+    checks.push({ ok: !r4.err && r4.fold, msg: `two milestones fold into one closed line, "2 milestones you can claim" (${r4.fold})` });
+    checks.push({ ok: !r4.err && /Fellowship rating/.test(r4.sheet) && /Fellowship points left/.test(r4.sheet),
+      msg: `the hero page tells the Fellowship rating apart from the Fellowship points left (${/Fellowship rating/.test(r4.sheet)}, ${/Fellowship points left/.test(r4.sheet)})` });
+    checks.push({ ok: !r4.err && /session/.test(r4.seals) && /adventure/.test(r4.seals) && /\(about April\)/.test(r4.date) && /^Alone or at a table\?/.test(r4.where.trim()),
+      msg: `the wax seals say what they count, a Shire date gives the month it falls in, and the menu asks "Alone or at a table?" (${JSON.stringify({ s: r4.seals, d: r4.date, w: r4.where })})` });
+    checks.push({ ok: !r4.err && /The last line of .+'s story/.test(r4.end) && /She went home to Dale\./.test(r4.end) && !/retired/i.test(r4.end)
+      && r4.endBtns.includes('Start a new hero') && r4.endBtns.includes('Read the story in your journal'),
+      msg: `the end screen shows the story's last line and offers a new hero or the journal (${JSON.stringify(r4.endBtns)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

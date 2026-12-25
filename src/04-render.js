@@ -317,7 +317,7 @@ async function checkAutoTriggers() {
 /** A council's topic or a task's name, or a plain fallback when none was typed. Older saves held the
     placeholder "(no topic set)" / "(no task set)", which leaked into the story (sweep 2026-12-10). */
 function _namedOr(t, fb) { t = String(t || '').trim(); return !t || /^\(no (topic|task) set\)$/.test(t) ? fb : t; }
-const STANCE_SHORT = { forward: 'hit harder, get hit more', open: 'balanced', defensive: 'harder to hit you', rearward: 'bows only, out of reach', skirmish: 'shoot and slip away' };
+const STANCE_SHORT = { forward: 'your blows get 1 more die; blows at you get 1 more too', open: 'no bonus and no cost', defensive: 'blows at you lose a die; yours lose a die for each foe on you', rearward: 'bows only; foes in close combat cannot reach you', skirmish: 'shoot and slip away; your shots lose a die' };
 const STANCE_INFO = {
   forward: '<strong>Forward</strong> — Close-combat attacks against you gain +1d (more likely to hit); shots at you are not changed. Combat Task: <em>Intimidate Foe</em> (AWE) — on success, Might 1 enemies become Weary all round; great success: Might 2.',
   open: '<strong>Open</strong> — Normal combat, no advantage or disadvantage. Combat Task: <em>Rally Comrades</em> (ENHEARTEN) — on success, heroes in Forward gain +1d next round.',
@@ -4990,7 +4990,7 @@ async function sagaEnd() {
     : await promptStyled(
     'How does your hero\'s story end?<br><br>' +
     'There is no wrong answer. Common endings: they <em>retire</em> to the safe haven they fought for; ' +
-    'they <em>fall</em>, and the Chronicle becomes their memorial; they <em>pass on</em> — sailing West, ' +
+    'they <em>fall</em>, and your journal becomes their memorial; they <em>pass on</em> — sailing West, ' +
     'or going under the Mountain; or they simply <em>stop</em>, because the tale you wanted to tell is told.<br><br>' +
     'Write the last line. (You can reopen the story later if you change your mind.)',
     '', '🏁 End your saga', 'e.g. He went home to Bree, and did not travel again.');
@@ -5011,13 +5011,13 @@ async function sagaEnd() {
   render();
   await alertStyled(
     `<strong>${escapeHtml(possessive(char.name || 'Your hero'))} tale is finished.</strong><br><em>${escapeHtml(s.endedHow)}</em><br><br>` +
-    'Save a copy of the Chronicle from the Journal (Search, save a copy, clear) to keep it. Your hero stays in the roster — nothing is deleted — ' +
+    'Save a copy of your journal from the Journal (Search, save a copy, clear) to keep it. Your hero stays in the roster — nothing is deleted — ' +
     'and Menu → Your heroes → New begins the next one whenever you are ready.',
     '🏁 The tale is told');
 }
 
 async function sagaReopen() {
-  if (!await confirmStyled('Continue this saga after all? The ending you wrote stays in the Chronicle.', '↩ Reopen', {yes:'Continue the saga', no:'Leave it ended'})) return;
+  if (!await confirmStyled('Continue this saga after all? The ending you wrote stays in your journal.', '↩ Reopen', {yes:'Continue the saga', no:'Leave it ended'})) return;
   const s = sagaState(); s.ended = false; saveCharacter(); render();
 }
 
@@ -5348,7 +5348,7 @@ function _playRoadLine(j) {
 function _playRetiredSituation() {
   return { title: (char.name || 'Your hero') + ' has left the story',
     text: escapeHtml(char.retiredReason || 'This hero is retired from play.') +
-          '<br><br>Nothing more is asked of them. Their tale is on the Character tab, and the Chronicle keeps what they did.' };
+          '<br><br>Nothing more is asked of them. Their tale is on the Hero page, and your journal keeps what they did.' };
 }
 
 /** At 0 Endurance a hero can do nothing: no story action, roll or road. Says why, returns true. */
@@ -5454,13 +5454,15 @@ function playMilestoneBanner() {
   // Each milestone says what earned it, and can be claimed or let go: it used to wait with
   // only a Claim button, so "Accept a mission from a patron", earned the moment the errand was
   // taken, sat over the story from the first screen until claimed (owner, 2026-12-10).
-  return `<div class="ms-banner" role="note">${due.map((m, i) => {
+  // Two or more fold into one line, so they do not stack up under the cards (understand 2026-12-24).
+  const many = due.length > 1;
+  return `${many ? `<details class="ms-fold"><summary class="ms-sum"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg> ${due.length} milestones you can claim <small>— tap to see</small></summary>` : ''}<div class="ms-banner" role="note">${due.map((m, i) => {
     const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
     const why = MILESTONE_WHY[m.name] || 'You reached a milestone';
-    return `<div class="ms-item"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>${escapeHtml(why)}.</strong> <small>A milestone: ${escapeHtml(m.name)}. Claim ${escapeHtml(award)} (experience you spend to improve your hero) if it mattered to your story.</small></span></div>` +
+    return `<div class="ms-item"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span><strong>${escapeHtml(why)}.</strong> <small>A milestone: ${escapeHtml(m.name)}. Claim ${escapeHtml(award)} (experience you spend to improve your hero) if it felt like a real step in your story — it is your choice.</small></span></div>` +
       `<div class="ms-acts"><button type="button" class="btn btn-secondary ms-claim" data-bot="milestone-claim" onclick="claimMilestone(${i})" aria-label="Claim it — the milestone: ${escapeHtml(m.name)}">Claim it</button>` +
       `<button type="button" class="btn btn-quiet ms-skip" data-bot="milestone-skip" onclick="dismissMilestone(${i})" aria-label="Not this one — let the milestone go: ${escapeHtml(m.name)}">Not this one</button></div></div>`;
-  }).join('')}</div>`;
+  }).join('')}</div>${many ? '</details>' : ''}`;
 }
 function _playFoesStanding() {
   try { const e = typeof enc === 'function' ? enc() : char.encounter; if (!e || e.active === false) return 0; return (e.foes || []).filter(f => !f.slain).length; } catch (e) { return 0; }
@@ -5815,8 +5817,8 @@ async function playAttempt() {
   playSay(`<strong>${escapeHtml(entry.label.replace(/^\S+\s/u, ''))}:</strong> ` +
     `<strong style="color:var(${ok ? '--success-text' : '--error-text'})">${escapeHtml(said)}</strong>${great} ${_pillText(pick, r.total, sk.tn, ok)}`);
   playSay(ok
-    ? '<em>Say what success looks like, then keep going.</em>'
-    : '<em>Say what goes wrong. A failure should cost something or change the situation — it is not just "nothing happens". For example: it takes far longer than you hoped; someone notices you; something is lost or broken; or the way ahead is shut and you must find another.</em>', 'aside');
+    ? '<em>Say what success looks like — in your head, or with the feather beside the line to write it down — then keep going.</em>'
+    : '<em>Say what goes wrong (the feather beside the line writes it down). A failure should cost something or change the situation — it is not just "nothing happens". For example: it takes far longer than you hoped; someone notices you; something is lost or broken; or the way ahead is shut and you must find another.</em>', 'aside');
   renderPlay();
 }
 
@@ -6033,7 +6035,7 @@ async function playSetOut() {
     message: byMap ? `By the map, ${escapeHtml(dest)} is ${byMap} stretches from ${escapeHtml(here)}.` : 'Roughly. This only sets how many times you travel before you arrive.',
     buttons: [
       ...(byMap ? [{ label: `By the map — ${byMap} stretches`, value: byMap }] : []),
-      { label: 'Close by — a stretch of road', value: 4 },
+      { label: 'Close by — a few days', value: 4 },
       { label: 'A fair way — several days', value: 9 },
       { label: 'Far — a long road', value: 18 },
       // Moria's journeys are measured in the dark, not on the map of Middle-earth.
@@ -6160,10 +6162,10 @@ async function _askRoadKind(from, to) {
   const where = from && to ? `The road from <strong>${escapeHtml(from)}</strong> to <strong>${escapeHtml(to)}</strong>. ` : '';
   return await showModal({
     title: 'What kind of road?',
-    message: `${where}Dangerous lands are played out stretch by stretch, with things happening on the way. Some risk is settled with one Travel roll; safe lands with none.<br><br><strong>Not sure?</strong> Choose <em>Dangerous lands</em> — the full journey, with its events.`,
+    message: `${where}Dangerous lands are played out stretch by stretch (a stretch is about a day's walk), with things happening on the way. Some risk is settled with one roll; safe lands with none.<br><br><strong>Not sure?</strong> Choose <em>Dangerous lands</em> — the full journey, with its events.`,
     buttons: [
       { label: 'Dangerous lands — the full journey', value: 'full' },
-      { label: 'Some risk — one Travel roll', value: 'roll', secondary: true },
+      { label: 'Some risk — one roll to see how the road goes', value: 'roll', secondary: true },
       { label: 'Safe lands — no rolls', value: 'safe', secondary: true },
       { label: 'Cancel', value: null, cancel: true }
     ]
@@ -6771,7 +6773,7 @@ function heroSheetHtml() {
   </div>
   <div class="card">
     <div class="s-attrs">${attr('str', 'Strength', 'body')}${attr('hrt', 'Heart', 'spirit')}${attr('wit', 'Wits', 'mind')}</div>
-    <div class="s-stats">${stat('Parry', typeof statBadge === 'function' ? statBadge('shield', n(char.parry) + n(char.shieldTotal)) : n(char.parry) + n(char.shieldTotal))}${stat('Armour', typeof statBadge === 'function' ? statBadge('mail', protection + 'd') : protection + 'd')}${stat('Valour', n(char.valour), 1)}${stat('Wisdom', n(char.wisdom), 1)}${stat('Fellowship', n(char.fellowshipRating))}</div>
+    <div class="s-stats">${stat('Parry', typeof statBadge === 'function' ? statBadge('shield', n(char.parry) + n(char.shieldTotal)) : n(char.parry) + n(char.shieldTotal))}${stat('Armour', typeof statBadge === 'function' ? statBadge('mail', protection + 'd') : protection + 'd')}${stat('Valour', n(char.valour), 1)}${stat('Wisdom', n(char.wisdom), 1)}${stat('Fellowship rating', n(char.fellowshipRating))}</div>
     ${meta ? `<div class="sh-meta">${meta}${char.shadowPath ? `<span class="meta"><small>Shadow path</small>${escapeHtml(char.shadowPath)}</span>` : ''}</div>` : ''}
   </div>`)}
   ${page('skills', 'Skills', `<div class="card">
@@ -6790,7 +6792,7 @@ function heroSheetHtml() {
   ${traits ? `<div class="card"><h3 class="card-title">Traits</h3>${traits}</div>` : ''}
   <div class="card">
     <h3 class="card-title">Experience &amp; wealth</h3>
-    <div class="xp-tokens">${_xpToken('skill', 'Skill points', n(char.skillPts), 'i-quill')}${_xpToken('adv', 'Adventure pts', n(char.advPts), 'i-swords')}${_xpToken('', 'Treasure', n(char.treasure), 'i-coins')}${_xpToken('', 'Fellowship pts', n(char.fellowship), 'i-link')}</div>
+    <div class="xp-tokens">${_xpToken('skill', 'Skill points', n(char.skillPts), 'i-quill')}${_xpToken('adv', 'Adventure pts', n(char.advPts), 'i-swords')}${_xpToken('', 'Treasure', n(char.treasure), 'i-coins')}${_xpToken('', 'Fellowship points left', n(char.fellowship), 'i-link')}</div>
     ${_spendOne(n(char.skillPts), n(char.advPts))}
   </div>
   ${String(char.history || '').trim() ? `<div class="card"><h3 class="card-title">History</h3><p class="s-history">${escapeHtml(char.history)}</p></div>` : ''}`)}
@@ -7106,7 +7108,7 @@ function _playConditionBanner() {
   else if (down) acts.push('<button type="button" class="btn" data-bot="cond-act" onclick="heroComeRound()">Come round</button>');
   else if (char.wounded && !char.firstAidDone) {
     const d = parseInt(char.injuryDays) || 0;
-    acts.push(`<button type="button" class="btn btn-secondary" data-bot="cond-act" onclick="playFirstAid()">Tend the wound — a Healing roll${d ? ` (${d} day${d === 1 ? '' : 's'} to mend now)` : ''}</button>`);
+    acts.push(`<button type="button" class="btn btn-secondary" data-bot="cond-act" onclick="playFirstAid()">Tend the wound — a Healing roll${d ? ` (it heals in ${d} day${d === 1 ? '' : 's'})` : ''}</button>`);
   }
   return `<div class="card callout danger">
     <h3 class="card-title"${dying ? ' data-hint="Dying"' : down ? ' data-hint="Unconscious"' : ''}>${dying ? 'You are Dying' : down ? 'You are unconscious' : 'Take care'}</h3>
@@ -7368,7 +7370,7 @@ async function playBeginStory() {
 const TEACH = {
   start:   ['i-feather', 'How to play', 'Tap a card to act. The story comes in beats — tap it to read on. Your hero is in the circle at the top: the red ring is Endurance (your health), the gold ring is Hope (spirit you spend for an extra die).'],
   roll:    ['i-dice', 'A roll', 'One big die and a die for each rank of skill. Reach the Target Number to succeed. An Eye on the big die is bad luck; the Rune is the best there is.'],
-  road:    ['i-boot', 'The road', 'Travel a stretch at a time. Each stretch is a Travel roll; things happen on the way. Travel Fatigue lands on you when you arrive.'],
+  road:    ['i-boot', 'The road', 'Travel a stretch at a time (about a day\'s walk). Each stretch is a roll of your Travel skill — how well you journey. Things happen on the way. The tiredness of the road (Travel Fatigue) lands on you when you arrive.'],
   fight:   ['i-swords', 'A fight', 'Tap a foe to strike it. Then each foe strikes back. Your stance trades safety for force. At 0 Endurance you fall.'],
   council: ['i-users', 'A council', 'You are winning someone over. Tap a skill to speak. The candles are your time; the tally is how far you have come.'],
   shadow:  ['i-rain', 'Shadow', 'Shadow eats into your Hope (the dark part of the gold ring). When they meet you are Miserable. Rest between adventures washes some away.'],
@@ -7459,9 +7461,13 @@ function _renderPlayBody(host, s, pp) {
     return;
   }
   if (s.ended) {
+    // The last line, then the ways on: read it back, a new hero, or carry on (understand 2026-12-24).
     host.innerHTML = '<div class="card play-empty"><div class="eyebrow">The end</div><h3 class="card-title">The tale is told</h3>' +
-      `<p><em>${escapeHtml(s.endedHow)}</em></p>` +
-      '<button class="btn btn-secondary btn-block" onclick="sagaReopen().then(renderPlay)">Actually, continue it</button></div>';
+      `<p>The last line of ${escapeHtml(heroLabel(char))}'s story:</p><p><em>${escapeHtml(s.endedHow)}</em></p>` +
+      `<p class="hint" style="text-align:left">${parseInt(s.sessions) || 0} session${parseInt(s.sessions) === 1 ? '' : 's'} · ${parseInt(s.adventures) || 0} adventure${parseInt(s.adventures) === 1 ? '' : 's'}. Your journal keeps the whole story.</p>` +
+      '<button class="btn btn-block" data-bot="end-new-hero" onclick="openRoster()">Start a new hero</button>' +
+      '<button class="btn btn-secondary btn-block" onclick="openNavGroup(\'journal\')">Read the story in your journal</button>' +
+      '<button class="btn btn-quiet btn-block" onclick="sagaReopen().then(renderPlay)">Actually, continue it</button></div>';
     return;
   }
 
@@ -7608,9 +7614,13 @@ async function _rollPrompt(title, line, opts) {
   return { go: !!go, picks };
 }
 /** A dice result as one line of the story: the pill, a word, what it means, and the full dice one tap away. */
-function _playRollSaid(label, total, tn, ok, icons, meaning, extra) {
+function _playRollSaid(label, total, tn, ok, icons, meaning, extra, feat) {
   const word = !ok ? 'Failure' : icons >= 2 ? 'Extraordinary success' : icons === 1 ? 'Great success' : 'Success';
-  return `${rollPillHtml(label, total, tn, ok)} <strong>${word}</strong>${meaning ? ' — ' + escapeHtml(meaning) : ''}${extra ? ' ' + extra : ''} <button type="button" class="pt-details" onclick="openRollDrawer()">Details</button>`;
+  // The Eye, the Rune and the ✦ were never named on the line (understand 2026-12-24).
+  const die = feat === 'rune' ? ' <small>The Rune on the big die: it succeeds whatever the total.</small>'
+    : feat === 'eye' ? ` <small>The Eye on the big die counts as nothing${ok ? '' : ' — a bad omen'}.</small>` : '';
+  const great = ok && icons ? ` <small>Each ✦ (a 6) makes it better than an ordinary success: done faster, quieter, or more completely.</small>` : '';
+  return `${rollPillHtml(label, total, tn, ok)} <strong>${word}</strong>${meaning ? ' — ' + escapeHtml(meaning) : ''}${die}${great}${extra ? ' ' + extra : ''} <button type="button" class="pt-details" onclick="openRollDrawer()">Details</button>`;
 }
 function _playAfterRoll() {
   if (typeof renderPlay === 'function') renderPlay();
@@ -7637,8 +7647,10 @@ async function playTrayRoll(name) {
   if (!h || h === before) return;
   const ok = String(h.outcome).startsWith('SUCCESS');
   const meaning = typeof rollMeaning === 'function' ? rollMeaning(name, ok, !!r.item.isProf) : '';
-  playNote(_playRollSaid(name, h.total, h.tn, ok, ok ? (parseInt(h.icons) || 0) : 0, meaning));
-  playSay('<em>Say what this means in the story, then choose what you do next.</em>', 'aside');
+  playNote(_playRollSaid(name, h.total, h.tn, ok, ok ? (parseInt(h.icons) || 0) : 0, meaning, '', h.feat));
+  playSay(ok
+    ? '<em>Say what this means in the story — in your head, or with the feather beside the line to write it down. Then choose what you do next.</em>'
+    : '<em>Say what it costs you — in your head, or with the feather beside the line. For example: it takes far longer; someone notices; something is lost or broken; the way is shut. Then choose what you do next.</em>', 'aside');
   _playAfterRoll();
 }
 async function playBandRoll(key) {

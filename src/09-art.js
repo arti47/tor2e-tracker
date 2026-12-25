@@ -624,7 +624,9 @@ function dateSeal(date) {
 function renderCampSeals() {
   const el = document.getElementById('camp-seals'); if (!el || typeof char === 'undefined') return;
   const sg = char.saga || {}; const ses = parseInt(sg.sessions) || 0, adv = parseInt(sg.adventures) || 0;
-  el.innerHTML = sg.started ? waxSeal(ses, 'seal-ses', ses + (ses === 1 ? ' session' : ' sessions')) + waxSeal(adv, 'seal-adv', adv + (adv === 1 ? ' adventure' : ' adventures')) : '';
+  // The seals carry their words: two bare numbers said nothing (understand 2026-12-24).
+  el.innerHTML = sg.started ? waxSeal(ses, 'seal-ses', ses + (ses === 1 ? ' session' : ' sessions')) + `<small class="seal-word">${ses === 1 ? 'session' : 'sessions'}</small>` +
+    waxSeal(adv, 'seal-adv', adv + (adv === 1 ? ' adventure' : ' adventures')) + `<small class="seal-word">${adv === 1 ? 'adventure' : 'adventures'}</small>` : '';
 }
 /** A drawn horizon closing the Play tab: hills, a road running off, a lone tree — so the page
     ends on a picture instead of empty paper. */

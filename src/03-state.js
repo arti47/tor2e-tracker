@@ -1737,7 +1737,9 @@ function dateLabel(d) {
   if (!d) return '';
   // New Shire-calendar form {year,month,day}; falls back to legacy {year,season,day}.
   if (d.month) {
-    return `${monthSeason(d.month)}, ${ordinal(d.day)} ${d.month} ${d.year}${d.phase === 'Fellowship' ? ' · Fellowship' : ''}`;
+    // The Shire's month names mean nothing to a newcomer: give the month it falls in (understand 2026-12-24).
+    const i = SHIRE_MONTHS.indexOf(d.month), ours = ['January','February','March','April','May','June','July','August','September','October','November','December'][i];
+    return `${monthSeason(d.month)}, ${ordinal(d.day)} ${d.month}${ours ? ` (about ${ours})` : ''} ${d.year}${d.phase === 'Fellowship' ? ' · Fellowship' : ''}`;
   }
   return `${d.season || ''}, Day ${d.day}, Year ${d.year}${d.phase === 'Fellowship' ? ' · Fellowship' : ''}`;
 }

@@ -3631,3 +3631,9 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 /* Round of first-time-player fixes (understand 2026-12-24) */
 .bb-st .bb-gist { display: block; font-style: normal; font-size: 10px; line-height: 1.1; opacity: .75; }
 .storybook .header-row .hud-eye .eye-word { font-size: var(--fs-xs); font-weight: 600; margin-left: 2px; }
+
+.ms-fold { margin: 10px 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card-bg); }
+.ms-fold > summary { cursor: pointer; padding: 10px 12px; min-height: 44px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.ms-fold > summary small { font-weight: 400; color: var(--text-muted); }
+.ms-fold > .ms-banner { margin: 0 8px 8px; }
+#camp-seals .seal-word { font-size: var(--fs-xs); color: var(--text-muted); margin: 0 6px 0 2px; }

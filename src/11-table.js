@@ -533,7 +533,7 @@ async function tableApplyHandout(id, h) {
 
 /* ----- where am I playing? ----- */
 function whereLabel() { return char.moriaMode ? 'Moria, on my own' : char.striderMode ? 'On my own' : 'At a table'; }
-function refreshWhereLabel() { const b = document.getElementById('where-btn'); if (b) setMenuLabel(b, 'Where am I playing?', whereLabel()); }
+function refreshWhereLabel() { const b = document.getElementById('where-btn'); if (b) setMenuLabel(b, 'Alone or at a table?', whereLabel()); }
 /** One hero, two ways to play. Only the rules for the way of playing change; everything the
     hero has earned comes along (setStriderMode undoes exactly what it added). */
 async function openWhereAmI() {

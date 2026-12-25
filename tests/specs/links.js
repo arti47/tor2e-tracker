@@ -2591,7 +2591,7 @@ module.exports = {
         char.encounter.foes = [foe('sw1')]; char.weapons = [{ name: 'Sword', dmg: 4, inj: '16', load: 2, prof: 'Swords' }];
         char.profs = Object.assign(char.profs || {}, { Swords: 2 }); char.encounter.weaponIdx = 0; char.stance = 'open'; char.endCur = parseInt(char.endMax) || 20;
         saveCharacter(); openNavGroup('play'); renderPlay();
-        out.stanceSay = /balanced/.test((document.querySelector('#battle-board .bb-st-say') || {}).textContent || '');
+        out.stanceSay = /no bonus and no cost/.test((document.querySelector('#battle-board .bb-st-say') || {}).textContent || '');
         // a hit with one ✦; the foes always miss, so nothing waits on a dialog
         window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? { total: 0, outcome: 'FAIL', icons: 0, featValue: 1, featSpecial: null, featLabel: '1', dice: [] } : { total: 25, outcome: 'SUCCESS', icons: 1, featValue: 5, featSpecial: null, featLabel: '5', dice: [] };
         await boardAttack('sw1');

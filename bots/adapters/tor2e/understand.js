@@ -67,7 +67,7 @@ async function setOut(u, stopAt) {
   if (stopAt === "where") return;
   await typeBox(u, "Lake-town"); await press(u, "Continue", { exact: true });
   if (stopAt === "far") return;
-  await press(u, "Close by", { soft: true }) || await press(u, "By the map", { soft: true });
+  await press(u, "By the map", { soft: true }) || await press(u, "Close by", { soft: true });
   if (stopAt === "kind") return;
   await press(u, "Dangerous lands — the full journey");
   if (stopAt === "road") return;
@@ -123,7 +123,7 @@ void DAYS;
 // Every screen tells one story (the marker found the errand changing between screens, a roll asked
 // for one skill and shown with another, and the hero home again after the journey): the same
 // errand, the same road to Lake-town, and the rolls and fights made after arriving there.
-const ERRAND = "Word came that orcs have been seen on the road to Lake-town. Go and find out.";
+const ERRAND = "Word came that orcs have been seen near Lake-town. Go and find out.";
 async function begin(u) {
   await u.waitFor("first-hero", null, 4000); await u.tap("first-hero", { where: { i: "0" } }); await u.wait(500);
   await press(u, "On my own"); await u.wait(500);
@@ -249,10 +249,10 @@ module.exports = {
       truth: "This closes the hero's story for good (it can be reopened). Choose how the tale ends, then write a last line. Only do it when you want to finish this hero's story." },
     { name: "The end", async open(u) {
         await group(u, "play"); await readOn(u);
-        await u.eval(() => { const s = char.saga || (char.saga = {}); s.ended = true; s.endedHow = "retired"; s.lastLine = "And so the road went ever on."; if (typeof saveCharacter === "function") saveCharacter(); if (typeof render === "function") render(); });
+        await u.eval(() => { const s = char.saga || (char.saga = {}); s.ended = true; s.endedHow = "She went home to Dale, and did not travel again."; if (typeof saveCharacter === "function") saveCharacter(); if (typeof render === "function") render(); });
         await u.wait(400); await top(u);
       },
-      truth: "The hero's story is over. You can read the story back in the Journal, reopen this saga with 'Actually, continue it', or start a new hero from the Menu." },
+      truth: "The hero's story is over; the last line is shown. 'Start a new hero' begins again with another hero, 'Read the story in your journal' reads it back, and 'Actually, continue it' reopens this story." },
 
     // ---- the other places ----
     ...UI.screens.filter((s) => /^(Hero|Journal|Dice|Rules|Menu)/.test(s.name)).map((s) => ({ ...s, truth: ({
