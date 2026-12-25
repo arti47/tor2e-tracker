@@ -1520,7 +1520,7 @@ function updateEyePill(ea, threshold) {
   const mix = (a, b) => Math.round(a + (b - a) * open);
   const iris = `rgb(${mix(200, 214)},${mix(150, 52)},${mix(64, 24)})`;
   pill.innerHTML = `<svg class="eye-gauge" viewBox="0 0 32 20" width="22" height="14" aria-hidden="true"><path d="M1 10 Q16 ${10 - ry * 1.5} 31 10 Q16 ${10 + +ry * 1.5} 1 10 Z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.6"/><ellipse class="eye-iris" cx="16" cy="10" rx="${(1.6 + open * 3).toFixed(1)}" ry="${ry}" fill="${iris}"/><ellipse class="eye-pupil" cx="16" cy="10" rx=".8" ry="${Math.max(1, ry - 1).toFixed(1)}" fill="#140806"/></svg>` +
-    '<span class="eye-num"><span class="sr-only">Eye </span>' + ea + '/' + threshold + (hit ? ' <span class="sr-only">— </span>Revelation!' : '') + '</span>';
+    '<span class="eye-word">Eye</span> <span class="eye-num">' + ea + '/' + threshold + (hit ? ' <span class="sr-only">— </span>Revelation!' : '') + '</span>';
   pill.title = hit
     ? 'Eye Awareness ' + ea + ' has reached the Hunt threshold ' + threshold + ' — roll a Revelation Episode. Tap to open.'
     : 'Eye Awareness ' + ea + ' of ' + threshold + ' (Hunt threshold). Tap to open.';

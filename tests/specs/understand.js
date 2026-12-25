@@ -222,6 +222,61 @@ module.exports = {
     checks.push({ ok: !jw.err && jw.save && jw.inView && jw.fabHidden,
       msg: `opening the Journal, the writing box's "Save to the journal" is on the first screen and the floating Write is out of the way (${JSON.stringify(jw)})` });
 
+    // ---- Round 2: what the beginners still guessed at ----
+    const r2 = await safe(reset + `
+      const out = {};
+      const msgs = []; const realM = window.showModal;
+      window.showModal = async o => { msgs.push({ t: o.title, m: o.message || '', b: (o.buttons || []).map(x => ({ l: x.label, sec: !!(x.secondary || x.cancel) })) }); return null; };
+      const off = window._storyHopeOff; window._storyHopeOff = false;
+      try {
+        await _askRoadKind('Bree', 'Lake-town');
+        char.journey = { active: false, destination: 'Lake-town', totalHexes: 6 }; sagaState().step = 'home'; saveCharacter();
+        await playSetOutHome();
+        await playTrayRoll('Awareness');
+      } finally { window.showModal = realM; window._storyHopeOff = off; }
+      const kind = msgs[0], home = msgs[1], roll = msgs[2];
+      out.kindNamed = !!kind && /Bree/.test(kind.m) && /Lake-town/.test(kind.m);
+      out.kindOneLoud = !!kind && kind.b.filter(b => !b.sec).length === 1;
+      out.homeOther = !!home && home.b.some(b => /^Another road/.test(b.l)) && /without any rolls/.test(home.m);
+      out.rollLine = roll ? roll.m.replace(/<[^>]+>/g, '') : null;
+      toggleMenu(); out.rulesRow = [...document.querySelectorAll('#menu-overlay .menu > button')].some(b => /Rules reference/.test(b.textContent)); toggleMenu();
+      char.striderMode = true; refreshEyeOfMordor(); const ep = document.getElementById('eye-pill');
+      out.eyeWord = !!(ep && ep.querySelector('.eye-word') && ep.querySelector('.eye-word').checkVisibility());
+      adj('endCur', -2); await new Promise(r => setTimeout(r, 120));
+      out.delta = [...document.querySelectorAll('#hero-portrait .pt-delta')].map(x => x.textContent).join('|'); adj('endCur', 2);
+      out.seLabels = [...document.querySelectorAll('#se-setup-card label')].map(l => l.textContent).join('|');
+      out.yule = (document.querySelector('#fp-step-1 .hint') || {}).textContent || '';
+      out.journalTitle = (document.querySelector('#panel-chronicle [data-hint="Scene"]') || {}).textContent || '';
+      return out;`);
+    checks.push({ ok: !r2.err && r2.kindNamed && r2.kindOneLoud, msg: `"What kind of road?" names where the road goes, and only the suggested answer stands out (${JSON.stringify({ n: r2.kindNamed, o: r2.kindOneLoud })})` });
+    checks.push({ ok: !r2.err && r2.homeOther, msg: `the road home says the way you came needs no rolls, and other roads read "Another road — …" (${r2.homeOther})` });
+    checks.push({ ok: !r2.err && /no training in Awareness, so you roll only the big Feat die/.test(r2.rollLine || '') && /Reach \d+ or more to succeed/.test(r2.rollLine || ''),
+      msg: `a roll's question says what is rolled and what to reach, in words (${JSON.stringify(r2.rollLine)})` });
+    checks.push({ ok: !r2.err && !r2.rulesRow && r2.eyeWord && /−2 Endurance/.test(r2.delta),
+      msg: `the Menu lists Rules once (as a tool), the Eye in the header says "Eye", and a change floats as "−2 Endurance" (${JSON.stringify({ rules: r2.rulesRow, eye: r2.eyeWord, d: r2.delta })})` });
+    checks.push({ ok: !r2.err && /How hard is it\?/.test(r2.seLabels) && /How many tries/.test(r2.seLabels) && /What does failing cost\?/.test(r2.seLabels) && /undertakings — things your hero can do/.test(r2.yule) && /^Your journal/.test(r2.journalTitle.trim()),
+      msg: `the long task asks its set-up as questions, Yule explains undertakings, and the Journal is called "Your journal" (${JSON.stringify(r2.seLabels)})` });
+
+    const r3 = await safe(reset + `
+      const out = {};
+      sagaState().step = 'location'; saveCharacter();
+      const B = allBestiary(); addFoeFromBestiary(B.findIndex(x => /Orc Soldier/.test(x.name))); ${shut}
+      openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 50));
+      out.gist = [...document.querySelectorAll('#battle-board .bb-st .bb-gist')].map(x => x.textContent).join('|');
+      endEncounter({ fled: true });
+      const msgs = []; const realP = window.promptStyled, realC = window.confirmStyled;
+      window.promptStyled = async m => { msgs.push(m); return null; }; window.confirmStyled = async m => { msgs.push(m); return false; };
+      try { await sagaEnd(); await sagaEndSession(); } finally { window.promptStyled = realP; window.confirmStyled = realC; }
+      out.end = msgs[0] || ''; out.session = msgs[1] || '';
+      document.querySelectorAll('#toast-wrap .toast').forEach(t => t.remove());
+      openNavGroup('play'); loadPregen(1); ${shut}
+      out.toast = [...document.querySelectorAll('#toast-wrap .toast')].some(t => /ready to play/.test(t.textContent));
+      return out;`);
+    checks.push({ ok: !r3.err && /hit harder/.test(r3.gist) && /guard/.test(r3.gist), msg: `each stance on the battle board says in two words what it does (${JSON.stringify(r3.gist)})` });
+    checks.push({ ok: !r3.err && /reopen the story later/.test(r3.end) && /Your story is saved/.test(r3.session) && !/scheme|session XP/.test(r3.session),
+      msg: `ending the saga says it can be reopened, and ending a session says the story is saved, without "scheme" or "session XP" (${JSON.stringify(r3.session.slice(0, 90))})` });
+    checks.push({ ok: !r3.err && !r3.toast, msg: `choosing a ready-made hero on the Story screen puts no note over the cards (${r3.toast})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

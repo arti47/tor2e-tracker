@@ -375,7 +375,7 @@ const FP_UNDERTAKINGS = [
     descSolo: 'Meet your Patron, if they are here. Ask for help, accept a task, or learn what a magical item really is. With no Loremaster, roll a <strong>Patron Quest</strong> in the Oracle (Menu → Tools) for what they want.',
     freeCalling: 'Messenger', yuleOnly: false, narrative: true },
   { id: 'ponder-maps', name: 'Ponder Storied and Figured Maps',
-    desc: 'Until next Fellowship Phase, +1 modifier to all Feat die rolls during the Event Resolution step of any Journey.',
+    desc: 'Until your next Fellowship Phase, every journey event is rolled with +1 on the Feat die — you know the land, so the road treats you better.',
     freeCalling: 'Scholar', yuleOnly: false, narrative: false },
   { id: 'strengthen-fellowship', name: 'Strengthen Fellowship',
     desc: 'Raise the Company\'s Fellowship Rating by +1 until next Fellowship Phase.',
@@ -2057,8 +2057,8 @@ async function _askRoadAlong() {
   if ((typeof isMoria === 'function' && isMoria()) || window._storyHopeOff) return 'none';
   return await showModal({
     title: 'Is there a road?',
-    message: 'A journey event that happens on a road gives your roll 1 more die. The map shows no roads, so you decide.<br><br><strong>Not sure?</strong> Choose <em>No road</em>.',
-    buttons: ROAD_CHOICES.concat([{ label: 'Cancel', value: null, cancel: true }])
+    message: 'Does a road or a beaten track run along the way? When something happens to you on a road, your roll gets 1 more die. You decide, from the story.<br><br><strong>Not sure?</strong> Choose <em>No road</em>.',
+    buttons: ROAD_CHOICES.map((c, i) => Object.assign({}, c, i ? { secondary: true } : {})).concat([{ label: 'Cancel', value: null, cancel: true }])
   });
 }
 async function rollJourneyEvent() {
@@ -4937,10 +4937,10 @@ async function sagaEndSession() {
   const solo = typeof isSolo === 'function' && isSolo();
   const banksXp = char.experienceMode !== 'milestone' && !solo;
   if (!await confirmStyled(
-      'End this play session?<br><br>' +
+      'Stop playing for today? Your story is saved; next time you pick up where you left off.<br><br>' +
       (banksXp
-        ? 'You will be awarded the session\'s experience (+3 Skill Points, +3 Adventure Points), and told whether a '
-        : 'You are on the <strong>Milestone</strong> experience scheme, so no session XP is awarded — milestones are offered on the Story screen as you reach them. You will be told whether a ') +
+        ? 'You will get this session\'s experience (+3 Skill points, +3 Adventure points, to improve your hero), and be told whether a '
+        : 'Experience comes from the milestones you claim as you play, not from sessions. You will be told whether a ') +
       '<strong>Fellowship Phase</strong> is due — the rest between adventures where your hero heals and grows.',
       '🌙 End session', {yes:'End the session', no:'Keep playing'})) return;
   // Strider Mode advises AGAINST session-based XP for solo play: sessions "might last for a few
@@ -4992,7 +4992,7 @@ async function sagaEnd() {
     'There is no wrong answer. Common endings: they <em>retire</em> to the safe haven they fought for; ' +
     'they <em>fall</em>, and the Chronicle becomes their memorial; they <em>pass on</em> — sailing West, ' +
     'or going under the Mountain; or they simply <em>stop</em>, because the tale you wanted to tell is told.<br><br>' +
-    'Write the last line.',
+    'Write the last line. (You can reopen the story later if you change your mind.)',
     '', '🏁 End your saga', 'e.g. He went home to Bree, and did not travel again.');
   if (how === null) return;
   s.ended = true;
@@ -6050,7 +6050,7 @@ async function playSetOut() {
     const o = document.getElementById('j-origin'); if (o && !o.value && typeof homePlaceName === 'function') o.value = homePlaceName();
     return;
   }
-  const kind = await _askRoadKind();
+  const kind = await _askRoadKind(here, String(dest).trim());
   if (!kind) return;
   if (kind === 'roll' || kind === 'safe') {
     return playQuickRoad(here, String(dest).trim() || 'somewhere', far, kind, false);
@@ -6155,15 +6155,16 @@ async function playArriveHome() {
     safe territory, or when returning home along the same path, the fate of your journey can be
     resolved without any rolls." Moria keeps its own journey rules. */
 function _roadKindsOk() { return !(typeof isMoria === 'function' && isMoria()); }
-async function _askRoadKind() {
+async function _askRoadKind(from, to) {
   if (!_roadKindsOk()) return 'full';
+  const where = from && to ? `The road from <strong>${escapeHtml(from)}</strong> to <strong>${escapeHtml(to)}</strong>. ` : '';
   return await showModal({
     title: 'What kind of road?',
-    message: 'Only a road through dangerous lands needs the full journey rules.<br><br><strong>Not sure?</strong> Choose <em>Dangerous lands</em> — the full journey, with its events.',
+    message: `${where}Dangerous lands are played out stretch by stretch, with things happening on the way. Some risk is settled with one Travel roll; safe lands with none.<br><br><strong>Not sure?</strong> Choose <em>Dangerous lands</em> — the full journey, with its events.`,
     buttons: [
       { label: 'Dangerous lands — the full journey', value: 'full' },
-      { label: 'Some risk — one Travel roll', value: 'roll' },
-      { label: 'Safe lands — no rolls', value: 'safe' },
+      { label: 'Some risk — one Travel roll', value: 'roll', secondary: true },
+      { label: 'Safe lands — no rolls', value: 'safe', secondary: true },
       { label: 'Cancel', value: null, cancel: true }
     ]
   });
@@ -6236,15 +6237,15 @@ async function playSetOutHome() {
   const from = (char.journey && char.journey.destination) || 'where you were';
   const far = await showModal({
     title: 'The road home',
-    message: `From ${escapeHtml(from)} to ${escapeHtml(home)}. ${_quietHomeOk() ? 'Going back the way you came can pass without any rolls — or you can travel it again in full.' : 'How far is it?'}`,
+    message: `From ${escapeHtml(from)} to ${escapeHtml(home)}.<br><br>${_quietHomeOk() ? 'You know the way you came: you can go back <strong>without any rolls</strong> — the days pass and you are home. Or travel it again in full, with its events. If you go home <strong>by another road</strong>, say how far it is.' : 'The way you came, or another road — and how far is it?'}`,
     buttons: [
       // Strider Mode p.15: "For mundane travel within safe territory, or when returning home along
       // the same path, the fate of your journey can be resolved without any rolls."
       ...(_quietHomeOk() ? [{ label: 'The way we came — no rolls, just the days', value: 'quiet' }] : []),
-      { label: 'The way we came — travel it in full', value: 'same' },
-      { label: 'Close by — a stretch of road', value: 4 },
-      { label: 'A fair way — several days', value: 9 },
-      { label: 'Far — a long road', value: 18 },
+      { label: 'The way we came — travel it in full', value: 'same', secondary: _quietHomeOk() },
+      { label: 'Another road — close by', value: 4, secondary: true },
+      { label: 'Another road — several days', value: 9, secondary: true },
+      { label: 'Another road — a long way', value: 18, secondary: true },
       { label: 'Cancel', value: null, cancel: true }
     ]
   });
@@ -6254,7 +6255,7 @@ async function playSetOutHome() {
   // The way you came keeps its road; a new road asks.
   let road = (far === 'same') ? ((char.journey || {}).road || 'none') : 'none';
   if (far !== 'same') {
-    const kind = await _askRoadKind();
+    const kind = await _askRoadKind(from, home);
     if (!kind) return;
     if (kind === 'roll' || kind === 'safe') return playQuickRoad(from, home, hexes, kind, true);
     road = await _askRoadAlong();
@@ -7020,6 +7021,7 @@ function renderPortrait(v) {
 /** A change to Endurance, Hope or Shadow floats off the portrait for a moment. */
 function portraitDelta(txt, cls) {
   const el = document.getElementById('hero-portrait'); if (!el || el.hidden) return;
+  txt = String(txt).replace(/ End$/, ' Endurance');   // "−27 End" read as "the end" (understand 2026-12-24)
   const f = document.createElement('span'); f.className = 'pt-delta ' + (cls || ''); f.textContent = txt; f.setAttribute('aria-hidden', 'true');
   el.appendChild(f); setTimeout(() => f.remove(), 1700);
 }
@@ -7104,7 +7106,7 @@ function _playConditionBanner() {
   else if (down) acts.push('<button type="button" class="btn" data-bot="cond-act" onclick="heroComeRound()">Come round</button>');
   else if (char.wounded && !char.firstAidDone) {
     const d = parseInt(char.injuryDays) || 0;
-    acts.push(`<button type="button" class="btn btn-secondary" data-bot="cond-act" onclick="playFirstAid()">Tend the wound${d ? ` — ${d} day${d === 1 ? '' : 's'} to mend` : ''}</button>`);
+    acts.push(`<button type="button" class="btn btn-secondary" data-bot="cond-act" onclick="playFirstAid()">Tend the wound — a Healing roll${d ? ` (${d} day${d === 1 ? '' : 's'} to mend now)` : ''}</button>`);
   }
   return `<div class="card callout danger">
     <h3 class="card-title"${dying ? ' data-hint="Dying"' : down ? ' data-hint="Unconscious"' : ''}>${dying ? 'You are Dying' : down ? 'You are unconscious' : 'Take care'}</h3>
@@ -7621,7 +7623,11 @@ async function playTrayRoll(name) {
   const fav = r.s.favoured || r.blessingFav;
   const opts = [];
   if (hope > 0) opts.push({ id: 'hope', label: `Spend 1 Hope for +${diceState.inspired ? 2 : 1} ${diceState.inspired ? 'dice (Inspired)' : 'die'} <small>(${hope} Hope left)</small>` });
-  const p = await _rollPrompt(`Roll ${name}`, `${parseInt(r.s.rating) || 0} ${parseInt(r.s.rating) === 1 ? 'die' : 'dice'} against ${plainTerm('TN ' + tn, 'the number to reach')}${fav ? ' · Favoured' : ''}`, opts);
+  // "0 dice against TN 13" said nothing to a beginner (understand 2026-12-24).
+  const nr = parseInt(r.s.rating) || 0;
+  const line = (nr ? `You roll the big Feat die and ${nr} Success ${nr === 1 ? 'die' : 'dice'} (your ${escapeHtml(name)} rating).` : `You have no training in ${escapeHtml(name)}, so you roll only the big Feat die.`) +
+    ` Reach <strong>${tn}</strong> or more to succeed (the ${plainTerm('TN', 'target number')}).${fav ? ' You are Favoured: two Feat dice, keep the better.' : ''}`;
+  const p = await _rollPrompt(`Roll ${name}`, line, opts);
   if (!p.go) return;
   diceState.hopeSpend = !!p.picks.hope;
   const before = history.length ? history[0] : null;
@@ -7632,6 +7638,7 @@ async function playTrayRoll(name) {
   const ok = String(h.outcome).startsWith('SUCCESS');
   const meaning = typeof rollMeaning === 'function' ? rollMeaning(name, ok, !!r.item.isProf) : '';
   playNote(_playRollSaid(name, h.total, h.tn, ok, ok ? (parseInt(h.icons) || 0) : 0, meaning));
+  playSay('<em>Say what this means in the story, then choose what you do next.</em>', 'aside');
   _playAfterRoll();
 }
 async function playBandRoll(key) {

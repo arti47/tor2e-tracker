@@ -140,7 +140,7 @@
   <div class="card" id="ch-write-card">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
       <h3 class="card-title" style="margin:0;flex:1">Write</h3>
-      <button class="add-row-btn" onclick="newScene()" style="background:var(--gold);font-size:var(--fs-xs)">+ New Scene</button>
+      <button class="add-row-btn" onclick="newScene()" style="background:var(--gold);font-size:var(--fs-xs)" title="Start a new chapter: a new place or a new day">+ New chapter</button>
     </div>
     <div id="ch-active-scene" style="font-size:var(--fs-xs);color:var(--red-dark);font-weight:600;margin-bottom:6px"></div>
     <span class="ch-quill" id="ch-quill" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-quill"/></svg></span><textarea id="ch-compose" placeholder="What happened? What did your hero see, say or feel? One line is enough." rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);resize:vertical;font-size:var(--fs-md);line-height:1.5"></textarea>
@@ -148,7 +148,7 @@
       <button class="add-row-btn primary" onclick="addProseToScene()" style="flex:1;background:var(--gold)">Save to the journal</button>
       <button class="add-row-btn" onclick="rollWritingPrompt()" title="Scene seed — Where · Who/What · Happening · Mood, tuned to your situation. A journaling aid, not a Strider Mode rule" style="background:var(--btn-secondary-bg);font-size:var(--fs-xs)">🎬 Scene</button>
     </div>
-    <p class="hint" style="text-align:left;margin-top:2px;color:var(--text-faint)">🎬 Scene seeds a frame (Where · Who · What · Mood) — a journaling aid, not a Strider Mode rule.</p>
+    <p class="hint" style="text-align:left;margin-top:2px;color:var(--text-faint)">🎬 Scene suggests where you are, who is there, what is happening and the mood — an idea to write from.</p>
     <details style="margin-top:8px">
       <summary style="cursor:pointer;font-size:var(--fs-xs);color:var(--text-muted)">Auto-capture settings</summary>
       <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;font-size:var(--fs-sm)">
@@ -162,7 +162,7 @@
   </div>
 
   <div class="card">
-    <h3 class="card-title" data-hint="Scene">Chronicle <span id="ch-count" style="font-size:var(--fs-xs);color:var(--text-muted);font-weight:400"></span></h3>
+    <h3 class="card-title" data-hint="Scene">Your journal <span id="ch-count" style="font-size:var(--fs-xs);color:var(--text-muted);font-weight:400"></span></h3>
     <div id="ch-timeline" style="font-size:var(--fs-sm);line-height:1.5"></div>
     <details class="ch-tools">
       <summary>Search, save a copy, clear</summary>
@@ -1260,7 +1260,7 @@
     <p class="hint" style="text-align:left;margin:0 0 10px"><strong>Not sure?</strong> Leave these as they are and press <em>Begin Endeavour</em> at the bottom.</p>
     <div class="field"><label>Task</label><input id="se-task" placeholder="e.g. Search the ruins"></div>
     <div style="margin-top:10px">
-      <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Resistance</label>
+      <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">How hard is it? (successes needed)</label>
       <div class="seg-btns" id="se-resistance-pick" style="margin-top:4px">
         <button class="seg-btn active" data-val="3">Simple (3)</button>
         <button class="seg-btn" data-val="6">Laborious (6)</button>
@@ -1269,7 +1269,7 @@
       <p class="hint" id="se-resistance-hint" style="text-align:left;margin-top:6px"></p>
     </div>
     <div style="margin-top:10px">
-      <label data-hint="Time Limit" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Time Limit (attempts)</label>
+      <label data-hint="Time Limit" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">How many tries do you get?</label>
       <div class="seg-btns" id="se-time-pick" style="margin-top:4px">
         <button class="seg-btn" data-val="3">3 — Not enough</button>
         <button class="seg-btn active" data-val="4">4 — Short</button>
@@ -1278,7 +1278,7 @@
       </div>
     </div>
     <div style="margin-top:10px">
-      <label style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Risk Level</label>
+      <label style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">What does failing cost?</label>
       <div class="seg-btns" id="se-risk-pick" style="margin-top:4px">
         <button class="seg-btn active" data-val="standard">Standard</button>
         <button class="seg-btn" data-val="hazardous">Hazardous</button>
@@ -2178,8 +2178,7 @@
     <button onclick="openTutorial()"><span>Learn to play (tutorial)</span></button>
     <button onclick="openCampaign()" id="table-menu-btn" data-bot="menu-table"><span>Play at a table</span></button>
     <button onclick="openWhereAmI()" id="where-btn"><span>Where am I playing?</span></button>
-    <button onclick="openReferenceTab()"><span>Rules reference</span></button>
-
+    
     <div class="menu-tools-h">Tools</div>
     <div class="menu-tools" id="menu-tools"></div>
 
@@ -2491,7 +2490,7 @@
 
     <!-- Step 1: Phase Type -->
     <div class="fp-step" id="fp-step-1">
-      <p class="hint" style="text-align:left;line-height:1.6">A Fellowship Phase is the rest between adventures: <strong>an ordinary one</strong> lasts a week to a season. <strong>Yule</strong> is the year's end: your hero grows a year older, all Hope returns, you gain extra Skill points (as many as your Wits), and three more things you can do open up.</p>
+      <p class="hint" style="text-align:left;line-height:1.6">A Fellowship Phase is the rest between adventures: <strong>an ordinary one</strong> lasts a week to a season. <strong>Yule</strong> is the year's end: your hero grows a year older, all Hope returns, you gain extra Skill points (as many as your Wits rating), and three more undertakings — things your hero can do while resting — become possible.</p>
       <p class="hint" style="text-align:left;color:var(--text-muted)">Yule comes about once every three phases. Pick it when about a year has passed since the last one.</p>
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="opt-card" onclick="fpSetPhaseType('ordinary')" id="fp-type-ord" aria-pressed="false"><svg class="opt-art" viewBox="0 0 120 48" aria-hidden="true"><path d="M20 46V20l40-16 40 16v26"/><path d="M42 46V32a18 18 0 0 1 36 0v14"/><path d="M60 44c-6 0-9-4-7-9 2 2 4 2 5 0 1-4 3-6 6-8 0 5 5 7 4 11-1 4-4 6-8 6z" class="fl"/><path d="M8 46h104"/></svg><strong>Ordinary</strong><small>a week to a season</small></button>

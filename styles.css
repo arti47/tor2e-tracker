@@ -3627,3 +3627,7 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .main-menu .menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .main-menu .menu-head h3 { margin: 0; }
 .main-menu .menu-head .menu-close { width: auto; min-height: 40px; padding: 6px 14px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Round of first-time-player fixes (understand 2026-12-24) */
+.bb-st .bb-gist { display: block; font-style: normal; font-size: 10px; line-height: 1.1; opacity: .75; }
+.storybook .header-row .hud-eye .eye-word { font-size: var(--fs-xs); font-weight: 600; margin-left: 2px; }

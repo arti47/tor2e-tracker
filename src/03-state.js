@@ -575,7 +575,9 @@ function loadPregen(idx) {
   pruneEmptyHeroes(id);                    // the blank hero it replaces goes
   render(); renderHistory(); renderChronicle();
   const ov = document.getElementById('pregen-overlay'); if (ov) ov.classList.remove('show');
-  showToast(char.name + ' is ready to play.');
+  // On the Story screen the hero card itself shows who you are; the note only covered the choices (understand 2026-12-24).
+  const pp = document.getElementById('panel-play');
+  if (!(pp && pp.classList.contains('active'))) showToast(char.name + ' is ready to play.');
 }
 function openPregens() {
   const m = document.getElementById('menu-overlay'); if (m) m.classList.remove('show');

@@ -101,7 +101,7 @@ async function toArrival(u) {
 }
 // A skill roll from "Roll a skill", with the dice set (Feat first, then the Success dice).
 async function rollWith(u, dice) {
-  await group(u, "play"); await readOn(u);
+  await arrive(u);
   await u.tap("roll-a-skill"); await u.wait(500);
   await u.dice(dice);
   await u.eval(() => { const b = document.querySelector("#peek-overlay button[onclick=\"peekRoll('Athletics')\"]"); if (b) b.click(); });
@@ -111,7 +111,7 @@ async function rollWith(u, dice) {
 }
 // A fight on the story screen: something attacks, the suggested foe joins.
 async function fight(u) {
-  await group(u, "play"); await readOn(u);
+  await arrive(u);
   await u.eval(() => { if (typeof playFight === "function") playFight(); else openBestiary(); });
   await u.wait(500);
   if (!(await press(u, "Fight it", { soft: true }))) await press(u, "Orc Soldier", { soft: true });
@@ -120,6 +120,21 @@ async function fight(u) {
 
 const DAYS = "(() => { try { localStorage.setItem('tor2e-theme', 'night'); } catch (_) {} })();";
 void DAYS;
+// Every screen tells one story (the marker found the errand changing between screens, a roll asked
+// for one skill and shown with another, and the hero home again after the journey): the same
+// errand, the same road to Lake-town, and the rolls and fights made after arriving there.
+const ERRAND = "Word came that orcs have been seen on the road to Lake-town. Go and find out.";
+async function begin(u) {
+  await u.waitFor("first-hero", null, 4000); await u.tap("first-hero", { where: { i: "0" } }); await u.wait(500);
+  await press(u, "On my own"); await u.wait(500);
+  await typeBox(u, ERRAND); await press(u, "Begin the saga"); await readOn(u);
+}
+async function setup(u) {
+  await begin(u);
+  await u.eval(() => { const b = document.querySelector('.teach-card[data-teach="start"] button, .teach-card button'); if (b) b.click(); });
+  await u.wait(200);
+}
+async function arrive(u) { await setOut(u); await toArrival(u); await readOn(u); }
 
 module.exports = {
   // All a beginner is told, as a friend would put it.
@@ -128,7 +143,7 @@ module.exports = {
   talk: ["\\bRAW\\b", "Core Rules p\\.?\\s?\\d", "p\\.\\s?\\d{2,3}\\b"],
   // So every kind of result turns up in `play`: an ordinary success, a failure, a great success, the Eye, the Rune.
   dice: [[12, 7], [6, 4], [6, 3], [6, 2], [12, 2], [6, 1], [6, 2], [12, 9], [6, 6], [6, 6], [12, 11], [6, 3], [12, 12], [6, 5]],
-  setup: UI.setup,
+  setup,
 
   screens: [
     // ---- first launch ----
@@ -138,7 +153,7 @@ module.exports = {
       truth: "Choose 'On my own' to play alone, with the app telling the story. Choose 'At a table' only if a friend is running the game for a group. Either can be changed later." },
     { name: "Begin your saga", storage: false, async open(u) { await u.waitFor("first-hero", null, 4000); await u.tap("first-hero", { where: { i: "0" } }); await u.wait(500); await press(u, "On my own"); await u.wait(500); },
       truth: "The box holds the hero's reason to leave home, already filled in. Keep it or write your own, then press 'Begin the saga' to start the story." },
-    { name: "Story · first time", storage: false, async open(u) { await u.waitFor("first-hero", null, 4000); await u.tap("first-hero", { where: { i: "0" } }); await u.wait(500); await press(u, "On my own"); await u.wait(500); await press(u, "Begin the saga"); await readOn(u); await top(u); },
+    { name: "Story · first time", storage: false, async open(u) { await begin(u); await top(u); },
       truth: "The story has begun at home. Read the lines, then tap one of the picture cards to choose what the hero does; 'Hear the news' is the suggested first step. The two rings around the portrait are Endurance (outer) and Hope (inner)." },
 
     // ---- the story at home ----
@@ -163,10 +178,11 @@ module.exports = {
     { name: "Story · something on the road", async open(u) { await setOut(u); await toEvent(u); await toStory(u); },
       truth: "Something has happened on the road. The card says what it is and what happens if the roll fails or goes well. Press the 'Roll …' card to face it, or let it happen and take the cost." },
     { name: "Hope question", async open(u) {
-        await group(u, "play"); await readOn(u);
+        await arrive(u);
         await u.eval(() => { try { window._storyHopeOff = false; } catch (_) {} });
-        await u.tap("roll-a-skill"); await u.wait(500); await u.tap("peek-awareness"); await u.wait(500);
-        if (!(await modalOpen(u))) { await u.eval(() => { if (typeof playTrayRoll === "function") playTrayRoll("Awareness"); }); await u.wait(500); }
+        await u.tap("roll-a-skill"); await u.wait(500);
+        await u.eval(() => { const b = document.querySelector("#peek-overlay button[onclick=\"peekRoll('Athletics')\"]"); if (b) b.click(); }); await u.wait(500);
+        if (!(await modalOpen(u))) { await u.eval(() => { if (typeof playTrayRoll === "function") playTrayRoll("Athletics"); }); await u.wait(500); }
       },
       truth: "Before the roll the game asks whether to spend 1 Hope for one extra die (the switch). Spending makes success more likely but uses Hope, which is limited. Leave the switch off and press 'Roll' to roll normally; 'Not now' cancels the roll." },
 
@@ -181,12 +197,12 @@ module.exports = {
       truth: "The roll failed: the Eye on the big die counts as nothing and is a bad omen. If the game offers an Ill-Fortune roll it is optional ('Not this time' declines it). Carry on with a card." },
     { name: "Result · the Rune", async open(u) { await rollWith(u, [[12, 12], [6, 2], [6, 3], [6, 1], [6, 2], [6, 2]]); },
       truth: "The roll succeeded: the Rune on the big die is an automatic success and good luck. If the game offers a Fortune roll it is optional. Carry on with a card." },
-    { name: "Milestone", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { if (typeof offerMilestone === "function") offerMilestone("Complete a meaningful journey"); if (typeof render === "function") render(); }); await u.wait(300); await top(u); },
+    { name: "Milestone", async open(u) { await arrive(u); await u.eval(() => { if (typeof offerMilestone === "function") offerMilestone("Complete a meaningful journey"); if (typeof render === "function") render(); }); await u.wait(300); await top(u); },
       truth: "The banner says the hero earned a milestone and how many points it gives (for improving the hero later). 'Claim it' takes the points; 'Not this one' lets it go. Either way the story carries on." },
 
     // ---- arriving, and the place itself ----
     { name: "Story · arrived", async open(u) { await setOut(u); await toArrival(u); await readOn(u); await top(u); },
-      truth: "The hero has arrived at the place of the errand. Tap a card: look around, try something, win someone over, or take on a long task. 'Head home' when the business here is done." },
+      truth: "The hero has arrived at the place of the errand. Tap a card: look around, try something, win someone over, or take on a long task. 'Head home' when the business here is done. A milestone waiting under the cards can be claimed or let go." },
 
     // ---- a fight ----
     { name: "Fight · your turn", async open(u) { await fight(u); },
@@ -196,10 +212,10 @@ module.exports = {
         await u.eval(() => { const f = document.querySelector("#battle-board .bb-foe, #battle-board [data-foe]"); if (f) f.click(); }); await u.wait(400);
         await press(u, "Attack without it", { soft: true, exact: true }); await press(u, "Roll without it", { soft: true, exact: true }); await u.wait(2500); await readOn(u); await top(u);
       },
-      truth: "The hero struck; the words under each figure say what happened (a hit, a miss, how hurt). The foes then strike back by themselves, and when the round is over it is the hero's turn again." },
-    { name: "Hero knocked out", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { char.endCur = 0; if (typeof saveCharacter === "function") saveCharacter(); if (typeof render === "function") render(); }); await u.wait(400); await readOn(u); await top(u); },
-      truth: "The hero has 0 Endurance and is unconscious, not dead. The only thing to do is 'Come round', which brings them back to 1 Endurance after a while. Other actions wait until then." },
-    { name: "Wounded", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { char.wounded = true; char.injury = "Severe Injury — 4 days"; char.injuryDays = 4; char.injuryKind = "severe"; if (typeof saveCharacter === "function") saveCharacter(); if (typeof render === "function") render(); }); await u.wait(400); await readOn(u); await top(u); },
+      truth: "The hero struck: the line under the hero's portrait says what the last blow did (a hit and the Endurance it cost the foe, or a miss). The foes then strike back by themselves, and when the round is over it is the hero's turn again: tap a foe." },
+    { name: "Hero knocked out", async open(u) { await arrive(u); await u.eval(() => { char.endCur = 0; if (typeof saveCharacter === "function") saveCharacter(); if (typeof render === "function") render(); }); await u.wait(400); await readOn(u); await top(u); },
+      truth: "The hero has 0 Endurance and is unconscious, not dead. The only thing to do is 'Come round' (on the red card or the card below), which brings them back to 1 Endurance after a while. Other actions wait until then." },
+    { name: "Wounded", async open(u) { await arrive(u); await u.eval(() => { char.wounded = true; char.injury = "Severe Injury — 4 days"; char.injuryDays = 4; char.injuryKind = "severe"; if (typeof saveCharacter === "function") saveCharacter(); if (typeof render === "function") render(); }); await u.wait(400); await readOn(u); await top(u); },
       truth: "The hero is Wounded (the crack on the portrait). 'Tend the wound' tries a Healing roll to shorten the days it takes to mend. Resting also lets the days pass. The hero can still play while wounded." },
 
     // ---- councils and long tasks ----
@@ -212,13 +228,13 @@ module.exports = {
 
     // ---- the road home and the Fellowship Phase ----
     { name: "Story · the road home", async open(u) { await setOut(u); await toArrival(u); await readOn(u); await press(u, "More choices", { soft: true }); await press(u, "Head home"); await readOn(u); await top(u); },
-      truth: "The business here is done. Choose how to go home: the way you came without any rolls (the days pass and you are home), or travel the road home again with its events." },
+      truth: "The business here is done. Choose how to go home: the way you came without any rolls (the days pass and you are home), travel it again in full with its events, or another road (then say how far)." },
     { name: "Fellowship Phase · start", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { if (typeof openFPWizard === "function") openFPWizard(); }); await u.wait(500); await top(u); },
       truth: "A Fellowship Phase is the rest between adventures. First choose an ordinary phase or Yule (the winter feast, about once every three phases), then press Next." },
     { name: "Fellowship Phase · rest", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { if (typeof openFPWizard === "function") openFPWizard(); }); await u.wait(400); await press(u, "Ordinary", { soft: true }); await press(u, "Next", { soft: true }); await u.wait(400); await top(u); },
       truth: "The rest gives back Hope and can shed Shadow. Choose how well the adventure went (how much Shadow to shed), then press 'Rest and continue'." },
     { name: "Fellowship Phase · undertakings", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { if (typeof openFPWizard === "function") openFPWizard(); }); await u.wait(400); await press(u, "Ordinary", { soft: true }); await press(u, "Next", { soft: true }); await press(u, "Rest and continue", { soft: true }); await press(u, "Next", { soft: true }); await u.wait(400); await top(u); },
-      truth: "Choose one thing the hero does during the rest (an undertaking), or none, then press 'Complete Fellowship Phase' to end the phase and begin the next adventure." },
+      truth: "Choose one thing the hero does during the rest (an undertaking), or none, then press 'Complete Fellowship Phase' in the bottom bar to end the phase." },
 
     // ---- ending a session, coming back, the end ----
     { name: "End the session", async open(u) { await group(u, "play"); await readOn(u); await u.eval(() => { if (typeof sagaEndSession === "function") sagaEndSession(); }); await u.wait(600); },
@@ -244,7 +260,7 @@ module.exports = {
       "Hero · Skills": "All the hero's skills. Tapping one rolls it. The dots are how good the hero is at it.",
       "Hero · Arms": "The hero's weapons, armour and shield, with what they do. 'Change gear' swaps them.",
       "Hero · Traits": "The hero's traits, points to spend on getting better (Skill and Adventure points), and treasure. 'Spend' raises a skill when there are points.",
-      "Journal": "The story so far, written as a book: one page per scene. The arrows turn the pages. You can write your own lines in the box. Nothing here is needed to play.",
+      "Journal": "Your journal: write a line about what happened in the box and press 'Save to the journal' (only if you want to). Below, the story so far as a book, one page per chapter; 'Earlier' and 'Later' turn the pages. Nothing here is needed to play.",
       "Dice · before a roll": "A tool to roll any dice by hand. Pick a skill (or the number of dice) and press Roll. Not needed to play: the story rolls for you.",
       "Dice · after a roll": "The result of a hand roll: the total against the number to beat, and whether it succeeded.",
       "Rules": "A short guide to the game's words. Search for a word or open a group. Nothing to do here except read.",

@@ -4559,6 +4559,8 @@ let _bbBusy = false;
 function battleBoardOn() {
   return encTurnsOn() && !(char.battle && char.battle.active) && (enc().foes || []).some(f => !f.slain);
 }
+/* A stance's name told a beginner nothing (understand 2026-12-24): two words under each. */
+const STANCE_GIST = { forward: 'hit harder', open: 'balanced', defensive: 'guard', rearward: 'bows only', skirmish: 'shoot & slip' };
 function renderBattleBoard() {
   const slot = document.getElementById('play-fight'); if (!slot) return;
   let bb = document.getElementById('battle-board');
@@ -4597,7 +4599,7 @@ function renderBattleBoard() {
     <div class="bb-foes">${foes}</div>
     <div class="bb-cue">${mine ? `Tap a foe to strike with <button type="button" class="bb-weapon" onclick="boardWeapon()" aria-label="Weapon: ${escapeHtml(w ? w.name : 'none')} — tap to change">${escapeHtml(w ? w.name : 'bare hands')}</button>` : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : turn === 'foes' ? 'Their blows fall…' : ''}</div>
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong>${last ? `<span class="bb-word bb-mine ${last.good ? 'good' : ''}" data-bot="board-mine">${escapeHtml(last.text)}</span>` : ''}</div>
-    <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}: ${STANCE_SHORT[s] || ''}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small></button>`).join('')}</div>
+    <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}: ${STANCE_SHORT[s] || ''}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small><em class="bb-gist">${STANCE_GIST[s] || ''}</em></button>`).join('')}</div>
     <p class="bb-st-say" data-bot="board-stance-say"><strong>${stName[st] || ''}:</strong> ${STANCE_SHORT[st] || ''}</p>
     ${!_bbBusy ? Object.keys(_encPierceState).map(id => encSpecialButtons(id, true)).join('') : ''}
     ${turn === 'foes' && !_bbBusy ? `<button type="button" class="btn ${Object.keys(_encPierceState).length ? 'btn-secondary' : ''} btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">${Object.keys(_encPierceState).length ? 'Done — the foes strike' : 'The fight goes on'}</button>` : ''}
