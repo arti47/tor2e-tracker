@@ -7626,7 +7626,7 @@ async function playTrayRoll(name) {
   // "0 dice against TN 13" said nothing to a beginner (understand 2026-12-24).
   const nr = parseInt(r.s.rating) || 0;
   const line = (nr ? `You roll the big Feat die and ${nr} Success ${nr === 1 ? 'die' : 'dice'} (your ${escapeHtml(name)} rating).` : `You have no training in ${escapeHtml(name)}, so you roll only the big Feat die.`) +
-    ` Reach <strong>${tn}</strong> or more to succeed (the ${plainTerm('TN', 'target number')}).${fav ? ' You are Favoured: two Feat dice, keep the better.' : ''}`;
+    ` Reach <strong>${tn}</strong> or more to succeed — that number is the TN, the target number.${fav ? ' You are Favoured: two Feat dice, keep the better.' : ''}`;
   const p = await _rollPrompt(`Roll ${name}`, line, opts);
   if (!p.go) return;
   diceState.hopeSpend = !!p.picks.hope;
