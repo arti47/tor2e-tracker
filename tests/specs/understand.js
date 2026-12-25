@@ -237,7 +237,7 @@ module.exports = {
       const kind = msgs[0], home = msgs[1], roll = msgs[2];
       out.kindNamed = !!kind && /Bree/.test(kind.m) && /Lake-town/.test(kind.m);
       out.kindOneLoud = !!kind && kind.b.filter(b => !b.sec).length === 1;
-      out.homeOther = !!home && home.b.some(b => /^Another road/.test(b.l)) && /without any rolls/.test(home.m);
+      out.homeOther = !!home && home.b.filter(b => /^Another road/.test(b.l)).length === 3 && /without any rolls/.test(home.m);
       out.rollLine = roll ? roll.m.replace(/<[^>]+>/g, '') : null;
       toggleMenu(); out.rulesRow = [...document.querySelectorAll('#menu-overlay .menu > button')].some(b => /Rules reference/.test(b.textContent)); toggleMenu();
       char.striderMode = true; refreshEyeOfMordor(); const ep = document.getElementById('eye-pill');
