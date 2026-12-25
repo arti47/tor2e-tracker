@@ -4597,7 +4597,7 @@ function renderBattleBoard() {
   bb.innerHTML = `
     <div class="bb-round" data-bot="board-round" data-bot-round="${parseInt(e.round) || 1}" data-bot-turn="${turn}" data-bot-busy="${!!_bbBusy}"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
     <div class="bb-foes">${foes}</div>
-    <div class="bb-cue">${mine ? `Tap a foe to strike with <button type="button" class="bb-weapon" onclick="boardWeapon()" aria-label="Weapon: ${escapeHtml(w ? w.name : 'none')} — tap to change">${escapeHtml(w ? w.name : 'bare hands')}</button>` : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : turn === 'foes' ? 'Their blows fall…' : ''}</div>
+    <div class="bb-cue">${mine ? _bbCue(w) : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : turn === 'foes' ? 'Their blows fall…' : ''}</div>
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong>${last ? `<span class="bb-word bb-mine ${last.good ? 'good' : ''}" data-bot="board-mine">${escapeHtml(last.text)}</span>` : ''}</div>
     <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}: ${STANCE_SHORT[s] || ''}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small><em class="bb-gist">${STANCE_GIST[s] || ''}</em></button>`).join('')}</div>
     <p class="bb-st-say" data-bot="board-stance-say"><strong>${stName[st] || ''}:</strong> ${STANCE_SHORT[st] || ''}</p>
@@ -4667,6 +4667,16 @@ async function boardSkip() {
   window._bbLast = { round: parseInt(enc().round) || 1, good: false, text: 'You hold back this round' };
   await encHeroPass();
   await _boardFoesTurn();
+}
+// The weapon was a pill inside "Tap a foe to strike with [Sword]", and a hurried first-time
+// player took it for the attack button (understand 2026-12-25). The foe is the button; the
+// weapon is plain words, with its own Change only when there is another to change to.
+function _bbCue(w) {
+  const up = (enc().foes || []).filter(f => !f.slain && f.engaged !== false);
+  const who = up.length === 1 ? 'the ' + escapeHtml(up[0].name) : 'a foe';
+  const wn = w ? 'your ' + escapeHtml(w.name) : 'your bare hands';
+  return `Tap ${who} above to strike with ${wn}.` + (_equippedWeapons().length > 1
+    ? ` <button type="button" class="bb-weapon" onclick="boardWeapon()">Change weapon</button>` : '');
 }
 function boardWeapon() {
   const n = _equippedWeapons().length; if (n < 2) return;

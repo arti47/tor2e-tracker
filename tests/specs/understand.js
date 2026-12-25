@@ -263,6 +263,8 @@ module.exports = {
       const B = allBestiary(); addFoeFromBestiary(B.findIndex(x => /Orc Soldier/.test(x.name))); ${shut}
       openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 50));
       out.gist = [...document.querySelectorAll('#battle-board .bb-st .bb-gist')].map(x => x.textContent).join('|');
+      out.cue = (document.querySelector('#battle-board .bb-cue') || {}).textContent || '';
+      out.cueBtns = document.querySelectorAll('#battle-board .bb-cue button').length; out.weapons = _equippedWeapons().length;
       endEncounter({ fled: true });
       const msgs = []; const realP = window.promptStyled, realC = window.confirmStyled;
       window.promptStyled = async m => { msgs.push(m); return null; }; window.confirmStyled = async m => { msgs.push(m); return false; };
@@ -273,6 +275,8 @@ module.exports = {
       out.toast = [...document.querySelectorAll('#toast-wrap .toast')].some(t => /ready to play/.test(t.textContent));
       return out;`);
     checks.push({ ok: !r3.err && /hit harder/.test(r3.gist) && /guard/.test(r3.gist), msg: `each stance on the battle board says in two words what it does (${JSON.stringify(r3.gist)})` });
+    checks.push({ ok: !r3.err && /^Tap the Orc Soldier above to strike with your /.test(r3.cue.trim()) && r3.cueBtns === (r3.weapons > 1 ? 1 : 0),
+      msg: `the battle board names the foe to tap, and the weapon is words, not a button that looks like the attack (${JSON.stringify({ cue: r3.cue, btns: r3.cueBtns, w: r3.weapons })})` });
     checks.push({ ok: !r3.err && /reopen the story later/.test(r3.end) && /Your story is saved/.test(r3.session) && !/scheme|session XP/.test(r3.session),
       msg: `ending the saga says it can be reopened, and ending a session says the story is saved, without "scheme" or "session XP" (${JSON.stringify(r3.session.slice(0, 90))})` });
     checks.push({ ok: !r3.err && !r3.toast, msg: `choosing a ready-made hero on the Story screen puts no note over the cards (${r3.toast})` });
