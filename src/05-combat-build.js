@@ -49,9 +49,11 @@ function fortuneTableRoll(isIll) {
   else entry = table.find(e => e.roll === r.value) || table[0];
   // Special EA hooks: Fortune Eye → −1 EA; Ill-Fortune Eye → +2 EA (solo; Moria reuses the tables).
   if (typeof isSolo === 'function' && isSolo() && r.special === 'eye') {
-    if (isIll) raiseEye(2);
+    if (isIll) raiseEye(2, 'the Ill-Fortune table');
     else {
-      char.eyeAwareness = Math.max(0, (parseInt(char.eyeAwareness) || 0) - 1);
+      const b0 = parseInt(char.eyeAwareness) || 0;
+      char.eyeAwareness = Math.max(0, b0 - 1);
+      if (typeof eyeSay === 'function') eyeSay(b0, char.eyeAwareness, 'a turn of good Fortune');
       saveCharacter();
       if (typeof refreshEyeOfMordor === 'function') refreshEyeOfMordor();
     }
@@ -2644,7 +2646,7 @@ function adj(field, delta) {
   if (field === 'shadow' && isSolo() && delta > 0) {
     const actualDelta = v - prevValue;  // capped at hopeMax−scars
     if (actualDelta > 0) {
-      raiseEye(actualDelta);
+      raiseEye(actualDelta, `the Shadow you took (+${actualDelta})`);
     }
   }
 
@@ -4711,7 +4713,7 @@ async function _boardFoesTurn() {
     "Short Sword 16 /15 Hit The Wild Wolf…", panel 2026-12-26). */
 function _bbPlain(t, foeName) {
   t = String(t || '');
-  const m = t.match(/<span class="roll-pill[^"]*"[^>]*>[\s\S]*?<\/svg>\s*([\s\S]*?)\s+(\S+)<small>\/(\d+)<\/small><\/span>/);
+  const m = t.match(/<span class="roll-pill[^"]*"[^>]*>[\s\S]*?<\/svg>\s*([\s\S]*?)\s+(\S+)<small>(?:\/| vs )(\d+)<\/small><\/span>/);
   let body = t.replace(/<span class="roll-pill[\s\S]*?<\/span>/, '').replace(/<small class="foe-note">[\s\S]*?<\/small>/g, '');
   body = body.replace(/<b[^>]*>([^<]*)<\/b>/, '$1:').replace(/<\/div>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   body = body.replace(/:$/, '');

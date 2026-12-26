@@ -1080,6 +1080,10 @@ function _clearClosedCouncil(kind) {
 function pickCouncilKind(kind) { _clearClosedCouncil(kind === 'council' ? 'endeavour' : 'council'); _councilKind = kind; _councilLayout(); const el = document.getElementById(kind === 'council' ? 'council-setup-card' : 'se-setup-card'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'auto' }); }
 function _councilLayout() {
   const ch = document.getElementById('council-chooser'); if (!ch) return;
+  // The chosen kind lived only in memory, so a reload during set-up on the Story screen hid the
+  // set-up (panel 2026-12-26). The open scene remembers which one it was.
+  const sc = (typeof char !== 'undefined' && char.saga) ? char.saga.scene : null;
+  if (!_councilKind && (sc === 'council' || sc === 'endeavour')) _councilKind = sc;
   const vis = id => { const e = document.getElementById(id); return e && e.style.display !== 'none'; };
   const cRun = vis('council-active-card'), eRun = vis('se-active-card');
   const busy = cRun || eRun;
@@ -1136,9 +1140,11 @@ function renderSkillEndeavour() {
       ...SKILLS.wit.map(s => ({name: s, attr: 'wit'}))
     ];
     grid.innerHTML = allSkills.map(s => {
-      const sk = char.skills[s.name] || { rating: 0, favoured: false };
+      // The dice the roll will use, gear included (it read "1d" while rolling 2), and the same Hope
+      // question as the board's skill cards (panel 2026-12-26).
+      const sk = _heroSkill(s.name);
       const fav = sk.favoured ? ' style="background:var(--gold-soft);border-color:var(--gold)"' : '';
-      return `<button class="quick-skill" onclick="rollSkillEndeavourAttempt('${s.name}')"${fav} style="padding:6px 4px;text-align:center">
+      return `<button class="quick-skill" onclick="storyHope('${s.name}').then(() => rollSkillEndeavourAttempt('${s.name}'))"${fav} style="padding:6px 4px;text-align:center">
         <strong>${s.name}</strong><br><span style="font-size:var(--fs-xs);color:var(--text-muted)">${sk.rating}d · ${s.attr.toUpperCase()}</span>
       </button>`;
     }).join('');
@@ -1800,7 +1806,7 @@ function _soloEyeFromRoll(r) {
   if (typeof isSolo !== 'function' || !isSolo()) return;
   if (!r) return;
   if (r.featSpecial === 'eye') {
-    raiseEye(1);
+    raiseEye(1, 'an Eye on the big die');
   }
   _soloFortuneOffer(r);
 }
@@ -1815,7 +1821,12 @@ function _soloFortuneOffer(r) {
   // On ▶ Play the offer is a banner in the story, not a dialog that arrives a moment after the roll
   // and lands on the button the player was reaching for (UX bots, 2026-12-08: "blocked").
   const onPlay = (() => { const p = document.getElementById('panel-play'); return !!(p && p.classList.contains('active') && char.saga && char.saga.started && !(typeof tableActive === 'function' && tableActive())); })();
-  if (onPlay) { sagaState().fortuneOffer = isIll ? 'eye' : 'rune'; saveCharacter(); if (typeof renderPlay === 'function') setTimeout(renderPlay, 0); return; }
+  if (onPlay) {
+    // A second Rune or Eye waits behind the first: it used to replace it, so an unanswered
+    // Ill-Fortune offer vanished under a later Fortune banner (panel 2026-12-26).
+    const sg = sagaState(), k = isIll ? 'eye' : 'rune';
+    if (sg.fortuneOffer) { sg.fortuneMore = (sg.fortuneMore || []).concat(k).slice(-3); } else sg.fortuneOffer = k;
+    saveCharacter(); if (typeof renderPlay === 'function') setTimeout(renderPlay, 0); return; }
   // Gate on what is actually on screen, not on a flag: a flag survives a dialog that was hidden
   // without resolving (the Escape handler can do that), and then no roll is ever offered a table
   // again for the rest of the session — a silent, permanent loss of the feature.
@@ -2057,13 +2068,13 @@ const JOURNEY_EVENT_ROLL_EFFECT = {
   watchfulEyes:    { label: 'unseen — no Shadow, no Eye', apply: () => 'you pass unseen — no Shadow, and the Eye does not stir',
                      onFail: () => {
                        const sh = _jShadow(1);
-                       raiseEye(1);
+                       raiseEye(1, 'watchful eyes saw you');
                        return `${sh}, and the Eye stirs (👁 ${char.eyeAwareness})`;
                      } },
   deadlyDark:      { label: 'you are not Wounded',    apply: () => 'you come through it unwounded, and unnoticed',
                      onFail: () => {
                        const w = _jWound();
-                       raiseEye(1);
+                       raiseEye(1, 'the deadly dark');
                        return `${w}, and the Eye stirs (👁 ${char.eyeAwareness})`;
                      } }
 };
@@ -4073,7 +4084,7 @@ async function arriveAtDestination() {
   // ▶ Play follows an arrival made here: the road there ends at the place; the road home ends home.
   if (char.saga && char.saga.started && !char.saga.ended) {
     if (char.saga.step === 'journey') offerMilestone('Complete a meaningful journey', 'Reach or reveal a significant location');
-    else if (char.saga.step === 'home' && char.patron) offerMilestone('Complete a patron\'s mission', null);
+    else if (char.saga.step === 'home' && char.patron && char.saga.errandDone !== false) offerMilestone('Complete a patron\'s mission', null);
     if (char.saga.step === 'journey') char.saga.step = 'location';
     else if (char.saga.step === 'home') { char.saga.step = 'fellowship'; char.saga.fpTaken = false; }
   }
@@ -5014,7 +5025,7 @@ async function sagaEndSession() {
   // its number ("Session 1 closed" … "Session 1").
   if (!s.inSession) s.sessions = (parseInt(s.sessions) || 0) + 1;
   s.inSession = false; s.sessionClosedDay = new Date().toDateString();
-  saveCharacter(); render();
+  saveCharacter(); render(); if (typeof renderPlay === 'function') renderPlay();
   // Core Rules pacing: "an Adventuring Phase will last two or three sessions of play, followed by
   // a Fellowship Phase". Prompt on that rhythm rather than on an XP threshold.
   const sinceFp = (parseInt(s.sessions) || 0) - (parseInt(s.lastFpSession) || 0);
@@ -5027,7 +5038,7 @@ async function sagaEndSession() {
     (due
       ? `That is ${sinceFp} sessions of adventuring. An Adventuring Phase normally runs <strong>two or three sessions</strong>, then a <strong>Fellowship Phase</strong> — a week to a season of rest, where Hope returns and experience is spent. This is a good moment for one.`
       : 'Pick up where you left off next time. Your Chronicle holds the thread.') +
-    '<br><br>Next session, tap <strong>📖 Start session</strong> for a recap.',
+    '<br><br>Next time, open the app: the story picks up where you left off, with a reminder of where things stand.',
     '🌙 Until next time');
 }
 
@@ -5123,7 +5134,8 @@ function renderSaga() {
   const signals = sagaEndSignals();
   host.innerHTML =
     '<h3 class="card-title" data-hint="Your saga">Your saga</h3>' +
-    `<p class="hint" style="text-align:left;line-height:1.55;margin:0 0 4px"><em>${escapeHtml(s.premise || '—')}</em></p>` +
+    // Between adventures the errand is the one just finished, not a live one (panel 2026-12-26).
+    `<p class="hint" style="text-align:left;line-height:1.55;margin:0 0 4px">${s.step === 'fellowship' ? `<small>${s.errandDone === false ? 'Your last errand (left undone):' : 'Your last errand (finished):'}</small> ` : ''}<em>${escapeHtml(s.premise || '—')}</em></p>` +
     `<p class="hint" style="text-align:left;margin:0 0 8px;color:var(--text-faint)">Session ${s.sessions || 0}</p>` +
     // One of the two, not both: Start while no session is open, End while one is (panel 2026-12-26).
     (s.inSession ? B('sagaEndSession()', '🌙 End this session', 'background:var(--btn-secondary-bg);color:white')
@@ -5453,6 +5465,11 @@ function _playChoices() {
   const all = lead.concat(heroDown() ? [] : _playStepChoices());
   // The Oracle is always one tap away on Play: a yes/no question, with the odds you choose.
   if (!char.retired && !all.some(c => c.fn === 'playAsk()')) all.push(C('🔮 Ask the Oracle', 'playAsk()', 'A yes/no question for the world — you choose the odds.'));
+  // Ending the saga goes last, behind More: stopping for the night looked like ending the tale,
+  // which was the third of four cards at home (panel 2026-12-26). Stopping for tonight is on
+  // every Story screen, under the cards.
+  const endIdx = all.findIndex(c => c.fn === 'sagaEnd()');
+  if (endIdx >= 0) { const [e] = all.splice(endIdx, 1); all.push(Object.assign({}, e, { more: true })); }
   return all;
 }
 /** What the rules owe the hero right now — a Bout of Madness, a Revelation Episode, a Reward or
@@ -5485,13 +5502,14 @@ function playFortuneBanner() {
   const k = char.saga && char.saga.fortuneOffer; if (!k || char.retired) return '';
   const ill = k === 'eye';
   return `<div class="ms-banner fortune-banner" role="note"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#${ill ? 'i-eye' : 'i-star'}"/></svg>` +
-    `<span><strong>${ill ? 'An Eye on that roll.' : 'A Gandalf Rune on that roll.'}</strong> <small>${ill ? 'You may roll on the Ill-Fortune table — a twist of bad luck the Enemy sends.' : 'You may roll on the Fortune table — a turn of good luck.'} Optional: worth it for the rolls that matter to your story.</small></span></div>` +
+    `<span><strong>${ill ? 'An Eye on ' : 'A Gandalf Rune on '}${(char.saga.fortuneMore || []).length ? 'an earlier roll.' : 'that roll.'}</strong> <small>${ill ? 'You may roll on the Ill-Fortune table — a twist of bad luck the Enemy sends.' : 'You may roll on the Fortune table — a turn of good luck.'} Optional: worth it for the rolls that matter to your story.</small></span></div>` +
     `<div class="fb-acts"><button type="button" class="btn btn-secondary" onclick="playFortune(true)">${ill ? 'Roll Ill-Fortune' : 'Roll Fortune'}</button>` +
     `<button type="button" class="btn btn-quiet" onclick="playFortune(false)">Not this time</button></div></div>`;
 }
 function playFortune(roll) {
   const k = char.saga && char.saga.fortuneOffer; if (!k) return renderPlay();
-  char.saga.fortuneOffer = null;
+  const more = char.saga.fortuneMore || [];
+  char.saga.fortuneOffer = more.shift() || null; char.saga.fortuneMore = more;
   if (roll && typeof fortuneTableRoll === 'function') {
     const ill = k === 'eye', out = playTells(() => fortuneTableRoll(ill));
     const label = ill ? 'Ill-Fortune' : 'Fortune';
@@ -5507,7 +5525,7 @@ function playFortune(roll) {
 /** What earned each milestone, in the story's words (the list name stays under it). */
 const MILESTONE_WHY = {
   'Accept a mission from a patron': 'You took up your errand',
-  'Complete a patron\'s mission': 'You came home from your errand',
+  'Complete a patron\'s mission': 'You came home with your errand done',
   'Complete a meaningful journey': 'You reached the end of the road',
   'Face a Noteworthy Encounter (journey)': 'You met something on the road',
   'Face a Noteworthy Encounter during a journey': 'You met something on the road',
@@ -5781,6 +5799,8 @@ function _playStepChoices() {
       C('🗣 Win someone over', "playCouncil('council')", 'A Council — when the stakes are social.'),
       C('🛠 A long, hard task', "playCouncil('endeavour')", 'A Skill Endeavour — search, build, mend over several tries.'),
       C('⚔️ Something attacks!', 'playFight()', 'Pick the foe; the fight is fought right here.'),
+      // The Fatigue rule promises a sheltered night lifts 1, but a town offered no way to rest (panel 2026-12-26).
+      C('🛏 Rest the night here', 'playRest()', 'Endurance comes back. A night somewhere sheltered and safe also lifts 1 Fatigue.'),
       // An errand can lead on from here: Bree → Sarn Ford used to mean going home first (playtest 7, L20).
       C('🥾 Travel on elsewhere', 'playSetOut()', 'Set out for another place before you go home.'),
       ...(won ? [] : [homeCard])
@@ -5921,7 +5941,8 @@ async function playTravel() {
   // How far and how long, then the dice pill. Where you stand on the road is the map's caption,
   // and the Travel Fatigue running total sits in the scene line — not repeated after every march.
   const dayWord = `${days} day${days === 1 ? '' : 's'}`;
-  playSay(`${ok ? 'You make good time' : 'The going is hard and slow'}: ${gained} stretch${gained === 1 ? '' : 'es'} in ${dayWord}. ${_pillText('Travel', r.total, sk.tn, ok)}`);
+  // Name the outcome: "Travel 12/12" with an Eye never said it had succeeded (panel 2026-12-26).
+  playSay(`<strong>${ok ? 'Success' : 'Failure'}</strong> — ${ok ? 'you make good time' : 'the going is hard and slow'}: ${gained} stretch${gained === 1 ? '' : 'es'} in ${dayWord}. ${_pillText('Travel', r.total, sk.tn, ok)}${_featNotes(r.featSpecial, ok)}`);
   if (m.peril) {
     playSay(`<strong>You enter ${escapeHtml(m.peril.area)}, a perilous area.</strong> The road stops here: ${m.peril.v} event${m.peril.v === 1 ? '' : 's'} to face before you can go on.`);
   } else if (j.currentHex >= (j.totalHexes || 1)) {
@@ -5992,8 +6013,12 @@ function _playChamberAhead() {
 function playEventSkip() {
   if (_playDownGuard()) return;
   const pend = char.journey && char.journey.pendingEventRoll;
+  const eff = pend && JOURNEY_EVENT_ROLL_EFFECT[pend.eventKey];
   const applied = playTells(() => skipJourneyEventRoll());
-  playSay(pend ? `You let it pass without testing yourself against it — ${escapeHtml(/^the /i.test(pend.eventName || '') ? pend.eventName : 'the ' + (pend.eventName || 'event'))} takes its course${applied ? ': ' + _tidyApplied(applied) : ''}.`
+  // A good event let go says what was missed: "Let it happen" on a Short Cut never said whether the
+  // day was saved (panel 2026-12-26).
+  const missed = !applied && eff && eff.label ? ` Without the roll you do not get it (${escapeHtml(eff.label)}).` : '';
+  playSay(pend ? `You let it pass without testing yourself against it — ${escapeHtml(/^the /i.test(pend.eventName || '') ? pend.eventName : 'the ' + (pend.eventName || 'event'))} takes its course${applied ? ': ' + _tidyApplied(applied) : ''}.${missed}`
                : 'You let it pass.');
   renderHud();
   _playChamberAhead();
@@ -6279,7 +6304,7 @@ async function playQuickRoad(from, to, hexes, kind, homeward) {
     currentHex: hexes, season: calendarSeason(), region: _regionLabel(char.huntRegion || 'wild'),
     forcedMarch: false, mounted: false, roles: {}, travelFatigue: 0, daysElapsed: days, events: [], nextEventHex: null, quick: kind };
   sagaState().step = homeward ? 'fellowship' : 'location';
-  if (homeward && char.patron) offerMilestone('Complete a patron\'s mission', null);
+  if (homeward && char.patron && sagaState().errandDone !== false) offerMilestone('Complete a patron\'s mission', null);
   if (typeof logTimeline === 'function') logTimeline('journey', `Travelled from ${from} to ${to} (${days} day${days === 1 ? '' : 's'}, ${kind === 'roll' ? 'one Travel roll' : 'no rolls'})`);
   saveCharacter();
   playClearFeed();
@@ -6306,7 +6331,7 @@ function playQuietHome(home, from) {
   const mended = woundBefore && !char.wounded;
   sagaState().step = 'fellowship'; sagaState().fpTaken = false;
   // Home is home, however you got there: the patron's errand is done (the road with rolls offered it).
-  if (char.patron) offerMilestone('Complete a patron\'s mission', null);
+  if (char.patron && sagaState().errandDone !== false) offerMilestone('Complete a patron\'s mission', null);
   if (typeof logTimeline === 'function') logTimeline('journey', `Went home from ${from} to ${home} by the same road (${days} day${days === 1 ? '' : 's'})`);
   saveCharacter();
   playClearFeed();
@@ -6322,14 +6347,22 @@ async function playSetOutHome() {
   if (_playDownGuard()) return;
   const home = (typeof homePlaceName === 'function' && homePlaceName()) || 'home';
   const from = (char.journey && char.journey.destination) || 'where you were';
+  // "The way we came" is the last road only when it started at home. After travelling on
+  // (Dale → Iron Hills → Dol Guldur), it offered the Iron Hills leg as the road to Dale (panel 2026-12-26).
+  const norm = t => String(t || '').toLowerCase().replace(/^the\s+/, '').replace(/\s*\(.*\)\s*$/, '').trim();
+  const lastFrom = (char.journey || {}).origin;
+  const sameWay = !lastFrom || norm(lastFrom) === norm(home) || home === 'home';
+  const quiet = sameWay && _quietHomeOk();
   const far = await showModal({
     title: 'The road home',
-    message: `From ${escapeHtml(from)} to ${escapeHtml(home)}.<br><br>${_quietHomeOk() ? 'You know the way you came: you can go back <strong>without any rolls</strong> — the days pass and you are home. Or travel it again in full, with its events. If you go home <strong>by another road</strong>, say how far it is.' : 'The way you came, or another road — and how far is it?'}`,
+    message: `From ${escapeHtml(from)} to ${escapeHtml(home)}.<br><br>${quiet ? 'You know the way you came: you can go back <strong>without any rolls</strong> — the days pass and you are home. Or travel it again in full, with its events. If you go home <strong>by another road</strong>, say how far it is.'
+      : sameWay ? 'The way you came, or another road — and how far is it?'
+      : `You came here from ${escapeHtml(lastFrom)}, not straight from ${escapeHtml(home)} — how far is the road home?`}`,
     buttons: [
       // Strider Mode p.15: "For mundane travel within safe territory, or when returning home along
       // the same path, the fate of your journey can be resolved without any rolls."
-      ...(_quietHomeOk() ? [{ label: 'The way we came — no rolls, just the days', value: 'quiet' }] : []),
-      { label: 'The way we came — travel it in full', value: 'same', secondary: _quietHomeOk() },
+      ...(quiet ? [{ label: 'The way we came — no rolls, just the days', value: 'quiet' }] : []),
+      ...(sameWay ? [{ label: 'The way we came — travel it in full', value: 'same', secondary: quiet }] : []),
       { label: 'Another road — close by', value: 4, secondary: true },
       { label: 'Another road — several days', value: 9, secondary: true },
       { label: 'Another road — a long way', value: 18, secondary: true },
@@ -6633,7 +6666,7 @@ async function playFellowship() {
 async function playNextAdventure() {
   if (_playDownGuard()) return;
   const s = sagaState();
-  s.fpTaken = false; s.newsHeard = false; s.lookedAt = ''; s.wonAt = '';
+  s.fpTaken = false; s.newsHeard = false; s.lookedAt = ''; s.wonAt = ''; s.errandDone = null;
   // The button promises "Back to the haven, with a new reason to leave" — so ask for one.
   // Without this the Play tab went on restating the old, already-resolved premise as the
   // hero's motive for the next adventure.
@@ -6658,7 +6691,7 @@ async function playNextAdventure() {
   playClearFeed();
   playScene(`Adventure ${s.adventures}${newPremise ? ' — ' + newPremise : ''}`);
   playSay(`<strong>Adventure ${s.adventures} begins.</strong> You are back at ${escapeHtml(char.safeHaven || 'the haven')}.`);
-  if (newPremise) playSay(`Why you are leaving again: <em>${escapeHtml(newPremise)}</em>`);
+  // The errand is on the haven's own line ("Your errand: …"); saying it here too printed it twice (panel 2026-12-26).
   renderPlay();
 }
 
@@ -6666,6 +6699,19 @@ async function playNextAdventure() {
     road-home step, which then showed a second "Head home" card (understand 2026-12-24). */
 async function playHeadHome() {
   if (_playDownGuard()) return;
+  // The app cannot judge whether the errand was done: one good roll offered "done what you came
+  // for", and the patron's milestone came even home from a failed errand (panel 2026-12-26). Ask.
+  const s = sagaState();
+  const ans = await showModal({ title: '🏁 Going home',
+    message: `Did you do what you set out to do?<br><br><em>${escapeHtml(s.premise || 'Your errand')}</em>`,
+    buttons: [
+      { label: 'Yes — it is done', value: 'yes' },
+      { label: 'No — but we go home anyway', value: 'no', style: 'background:var(--btn-secondary-bg);color:white' },
+      { label: 'Not yet — stay here', value: null, cancel: true, style: 'background:none;color:var(--text-muted)' }
+    ] });
+  if (!ans) return;
+  s.errandDone = ans === 'yes';
+  saveCharacter();
   playGoStep('home');
   if (!(char.journey && char.journey.active)) await playSetOutHome();
 }
@@ -7114,7 +7160,11 @@ function portraitDelta(txt, cls) {
 }
 // Conditions + the in-play actions that used to live on the Character tab form.
 function _vitalsConditions() {
-  const c = (k, label, help) => `<button class="v-cond${char[k] ? ' on' : ''}" aria-pressed="${!!char[k]}" onclick="vitalsCondition('${k}')"><strong>${label}</strong><small>${help}</small></button>`;
+  // Weary and Miserable also come by rule (Endurance ≤ Load + Fatigue; Shadow + Scars ≥ Hope). The
+  // switch stayed dark while the rule applied (panel 2026-12-26): it now shows lit, saying why.
+  const auto = { weary: !char.weary && heroIsWeary(), miserable: !char.miserable && heroIsMiserable() };
+  const why = { weary: 'by rule: Endurance is at or below Load + Fatigue', miserable: 'by rule: Shadow + Scars reach your Hope' };
+  const c = (k, label, help) => `<button class="v-cond${char[k] || auto[k] ? ' on' : ''}${auto[k] ? ' auto' : ''}" aria-pressed="${!!(char[k] || auto[k])}" onclick="vitalsCondition('${k}')"><strong>${label}</strong><small>${auto[k] ? why[k] : help}</small></button>`;
   const wound = char.wounded ? `<div class="v-wound"><span>${escapeHtml(char.injury || 'Wounded')}</span>
       <button class="btn btn-secondary" onclick="closeVitals();rollFirstAid()">Tend the wound</button>
       ${heroDying() ? '' : '<button class="btn btn-quiet" onclick="closeVitals();clearWound()">The wound has passed</button>'}</div>` : '';
@@ -7233,7 +7283,7 @@ function _rollPills(html) {
 /** The dice pill every result line shares: label, total, /TN, coloured by how it went for YOU. */
 function rollPillHtml(label, total, tn, good, title) {
   const t = (total === null || total === undefined || total === 'ᚱ') ? 'Rune' : total;
-  return `<span class="roll-pill ${good ? 'ok' : 'fail'}" title="${escapeHtml(title || `${label} roll ${t} against ${tn}: ${good ? 'success' : 'failure'}`)}"><svg class="ic"><use href="#i-dice"/></svg>${escapeHtml(String(label))} ${t}<small>/${tn}</small></span>`;
+  return `<span class="roll-pill ${good ? 'ok' : 'fail'}" title="${escapeHtml(title || `${label} roll ${t} against ${tn}: ${good ? 'success' : 'failure'}`)}"><svg class="ic"><use href="#i-dice"/></svg>${escapeHtml(String(label))} ${t}<small> vs ${tn}</small></span>`;   // "20/12" read like a fraction (panel 2026-12-26)
 }
 /* The journey as a road: a stone per stretch, the hero's marker, the next event flagged. */
 function _roadStrip(cur, total, nextEvent) {
@@ -7319,7 +7369,7 @@ const NEXT_HINT = {
   playSetOut: ['Next', 'Head for the place your errand points to.'],
   playLookAround: ['Try this first', 'See what is here before you act.'],
   playAttempt: ['Next', 'Search, climb, sneak or persuade: anything that could fail is a roll.'],
-  playHeadHome: ['Done what you came for', 'It went your way. Head home — or stay and keep trying if there is more to do.']
+  playHeadHome: ['Our business here is done', 'It went your way. If your errand is done, head home — or stay and keep trying.']
 };
 function _playPlaceKey() { return String((char.journey || {}).destination || 'here'); }
 function playNextHint(s, choices) {
@@ -7343,7 +7393,7 @@ const CHOICE_SHORT = [
   [/^Go on to the next chamber/, 'Next chamber'], [/^Our business here is done/, 'Head home'], [/^They do not survive/, 'They fall'],
   [/^Face the Bout of Madness/, 'Face madness'], [/^Rest here a while/, 'Rest'], [/^Take a Fellowship Phase/, 'Fellowship'],
   [/^We have arrived/, 'Arrive'], [/^We are safe again/, 'Home safe'], [/^The Eye finds you/, 'The Eye'], [/^Ask around for news/, 'Hear the news'],
-  [/^Play someone else/, 'Switch hero'], [/^Read the ending/, 'The ending'], [/^Make camp/, 'Camp'], [/^Ask (?:a yes\/no question|the Oracle)/, 'Yes or no?'],
+  [/^Play someone else/, 'Switch hero'], [/^Read the ending/, 'The ending'], [/^Make camp/, 'Camp'], [/^Rest the night/, 'Rest'], [/^Ask (?:a yes\/no question|the Oracle)/, 'Yes or no?'],
   [/^Back to the council/, 'The council'], [/^Win someone over/, 'Persuade'], [/^A long, hard task/, 'Hard task'], [/^Back to the task/, 'The task'],
   [/^Try to slip past them/, 'Slip past'], [/^Back to the road/, 'The road'], [/^Set out for home/, 'Head home'], [/^Set out on the road/, 'Set out'],
   [/^Set out somewhere else/, 'Elsewhere'], [/^Travel onward/, 'Travel on'], [/^Save your life/, 'Save yourself'], [/^Tend the wound/, 'Tend wound'],
@@ -7374,8 +7424,10 @@ function playChoiceCards(choices) {
         <span class="c-txt sr-only"><strong>${escapeHtml(txt)}</strong>${c.hint ? `<small>${escapeHtml(c.hint)}</small>` : ''}</span>
       </button>`;
   };
-  const main = choices.length > 4 ? choices.slice(0, 3) : choices;
-  const rest = choices.length > 4 ? choices.slice(3) : [];
+  // A card marked `more` always waits behind More (ending the saga: panel 2026-12-26).
+  const front = choices.filter(c => !c.more), later = choices.filter(c => c.more);
+  const main = front.length > 4 ? front.slice(0, 3) : front;
+  const rest = (front.length > 4 ? front.slice(3) : []).concat(later);
   return `<div class="play-choices ccards" role="group" aria-label="What do you do?">
       ${main.map((c, i) => card(c, i)).join('')}
       ${rest.length ? `<button type="button" class="choice ccard ccard-more" data-bot="choice-more" onclick="this.parentNode.classList.toggle('show-more')" aria-label="More choices"><span class="c-ico" aria-hidden="true"><svg class="ic"><use href="#i-plus"/></svg></span><strong class="c-short">More</strong><small class="c-more-n">${rest.length} more thing${rest.length === 1 ? '' : 's'} to do</small></button>` : ''}
@@ -7534,7 +7586,15 @@ function playWelcomeBack() {
   const lines = pick.map(e => _recapLine(e.text)).filter(Boolean).map(t => escapeHtml(t));
   const sit = _playSituation();
   if (s.lastLine) lines.splice(0, lines.length, escapeHtml(s.lastLine));
-  playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.`, 'aside');
+  // What is waiting for you, so a returning player need not have written a good closing line
+  // (panel 2026-12-26): a finished adventure, choices owed, points to spend.
+  const waiting = [];
+  if (s.step === 'fellowship' && !s.fpTaken) waiting.push('your adventure is over, and a Fellowship Phase is due');
+  try { (owedChoices() || []).forEach(o => waiting.push(String(o.label || '').replace(/^\S+\s/u, '').replace(/<[^>]+>/g, '').toLowerCase())); } catch (e) {}
+  const sp = parseInt(char.skillPts) || 0, ap = parseInt(char.advPts) || 0;
+  if ((sp || ap) && s.step === 'fellowship') waiting.push(`${sp} Skill and ${ap} Adventure points wait to be spent`);
+  playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.` +
+    (waiting.length ? ` <small>Waiting for you: ${escapeHtml(waiting.slice(0, 3).join('; '))}.</small>` : ''), 'aside');
   if (typeof openNavGroup === 'function') openNavGroup('play');
   if (typeof renderPlay === 'function') renderPlay();
   return true;
@@ -7680,8 +7740,13 @@ function _trayHasBand() { return typeof isMoria === 'function' && isMoria() && (
     Dispositions on its own page. This is the one way in from a story screen. */
 function playStorySoFarHtml() {
   const n = (typeof journal !== 'undefined' && journal && journal.entries) ? journal.entries.length : 0;
-  if (!n) return '';
-  return `<div class="play-sofar"><button type="button" class="btn btn-quiet" onclick="openStorySheet()"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>The story so far</button></div>`;
+  const sg = char.saga || {};
+  // Stopping for the night was hidden in the portrait sheet and a folded box (panel 2026-12-26).
+  const closed = !sg.inSession && sg.sessionClosedDay === new Date().toDateString();
+  const stop = sg.started && !sg.ended && !closed && !char.retired && !(typeof tableActive === 'function' && tableActive())
+    ? `<button type="button" class="btn btn-quiet" data-bot="play-stop" onclick="sagaEndSession()"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg>Stop for tonight</button>` : '';
+  if (!n && !stop) return '';
+  return `<div class="play-sofar">${n ? `<button type="button" class="btn btn-quiet" onclick="openStorySheet()"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>The story so far</button>` : ''}${stop}</div>`;
 }
 function playRollAnyHtml() {
   if (!char.culture) return '';
@@ -7702,11 +7767,18 @@ async function _rollPrompt(title, line, opts) {
   return { go: !!go, picks };
 }
 /** A dice result as one line of the story: the pill, a word, what it means, and the full dice one tap away. */
+/** What the big die and the hero's state did to a roll, in small words after its line: the Eye,
+    the Rune, and Weary (a Weary failure never said why the total was low, panel 2026-12-26). */
+function _featNotes(feat, ok) {
+  const die = feat === 'rune' ? ' <small>The Rune on the big die: it succeeds whatever the total.</small>'
+    : feat === 'eye' ? ` <small>The Eye on the big die counts as nothing${ok ? ' — the other dice carried it' : ' — a bad omen'}.</small>` : '';
+  const weary = heroIsWeary() && feat !== 'rune' ? ' <small>You are Weary: Success dice showing 1, 2 or 3 counted as nothing.</small>' : '';
+  return die + weary;
+}
 function _playRollSaid(label, total, tn, ok, icons, meaning, extra, feat) {
   const word = !ok ? 'Failure' : icons >= 2 ? 'Extraordinary success' : icons === 1 ? 'Great success' : 'Success';
   // The Eye, the Rune and the ✦ were never named on the line (understand 2026-12-24).
-  const die = feat === 'rune' ? ' <small>The Rune on the big die: it succeeds whatever the total.</small>'
-    : feat === 'eye' ? ` <small>The Eye on the big die counts as nothing${ok ? '' : ' — a bad omen'}.</small>` : '';
+  const die = _featNotes(feat, ok);
   const great = ok && icons ? ` <small>Each ✦ (a 6) makes it better than an ordinary success: done faster, quieter, or more completely.</small>` : '';
   return `${rollPillHtml(label, total, tn, ok)} <strong>${word}</strong>${meaning ? ' — ' + escapeHtml(meaning) : ''}${die}${great}${extra ? ' ' + extra : ''} <button type="button" class="pt-details" onclick="openRollDrawer()">Details</button>`;
 }
@@ -7723,7 +7795,10 @@ async function playTrayRoll(name) {
   if (hope > 0) opts.push({ id: 'hope', label: `Spend 1 Hope for +${diceState.inspired ? 2 : 1} ${diceState.inspired ? 'dice (Inspired)' : 'die'} <small>(${hope} Hope left)</small>` });
   // "0 dice against TN 13" said nothing to a beginner (understand 2026-12-24).
   const nr = parseInt(r.s.rating) || 0;
-  const line = (nr ? `You roll the big Feat die and ${nr} Success ${nr === 1 ? 'die' : 'dice'} (your ${escapeHtml(name)} rating).` : `You have no training in ${escapeHtml(name)}, so you roll only the big Feat die.`) +
+  // Gear adds dice (a Useful Item +1, a blessing +2): the sentence said "1 Success die" while 2 were rolled (panel 2026-12-26).
+  const gear = r.item.isProf ? 0 : _skillBonusDice(name), all = nr + gear;
+  const gearW = gear ? ` — your ${escapeHtml(name)} rating ${nr} and ${gear} from your gear` : ` (your ${escapeHtml(name)} rating)`;
+  const line = (all ? `You roll the big Feat die and ${all} Success ${all === 1 ? 'die' : 'dice'}${gearW}.` : `You have no training in ${escapeHtml(name)}, so you roll only the big Feat die.`) +
     ` Reach <strong>${tn}</strong> or more to succeed — that number is the TN, the target number.${fav ? ' You are Favoured: two Feat dice, keep the better.' : ''}`;
   const p = await _rollPrompt(`Roll ${name}`, line, opts);
   if (!p.go) return;

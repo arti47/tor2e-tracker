@@ -156,7 +156,7 @@ module.exports = {
       sagaState().step = 'location'; char.journey = { active: false, destination: 'Bree' }; saveCharacter();
       const real = window._doInlineRoll; window._doInlineRoll = () => ({ featValue: 9, featSpecial: null, featLabel: '9', total: 30, icons: 0, outcome: 'SUCCESS' });
       const realM = window.showModal; let asked = null;
-      window.showModal = async o => { if (/What do you do/i.test(o.title || '')) return (o.buttons.find(b => b.value) || {}).value; asked = o.title; return null; };
+      window.showModal = async o => { if (/What do you do/i.test(o.title || '')) return (o.buttons.find(b => b.value) || {}).value; if (/Going home/.test(o.title || '')) return 'yes'; asked = o.title; return null; };
       try { await playAttempt(); } finally { window._doInlineRoll = real; }
       renderPlay();
       const first = document.querySelector('#play-body button.ccard');
@@ -166,7 +166,7 @@ module.exports = {
       window.showModal = realM; ${shut}
       out.asked = asked;
       return out;`);
-    checks.push({ ok: !home.err && /^Head home|business here is done/.test(home.first || '') && /Done what you came for/.test(home.hint) && home.asked === 'The road home',
+    checks.push({ ok: !home.err && /^Head home|business here is done/.test(home.first || '') && /business here is done/.test(home.hint) && home.asked === 'The road home',
       msg: `after a roll goes your way at the place, "Head home" leads with a hint, and one press asks the way home (${JSON.stringify(home)})` });
 
     // ---- 11. The Hope question: "without it" is the quiet answer, and +2 on the road is explained ----

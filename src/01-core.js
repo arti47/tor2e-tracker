@@ -1340,10 +1340,11 @@ function calcStartingEyeAwareness() {
     recap was a dead end (UX bots, 2026-12-08). */
 function resetEyeAwarenessToStarting(quiet) {
   const ea = calcStartingEyeAwareness();
+  const b0 = parseInt(char.eyeAwareness) || 0;
   char.eyeAwareness = ea;
   saveCharacter();
   render();
-  if (quiet) return ea;
+  if (quiet) { eyeSay(b0, ea, 'it rests at its starting value for the new adventure'); return ea; }
   (typeof tellPlayer === 'function' ? tellPlayer : alert)(`Eye Awareness is back to its starting value: ${ea}.\n\n` + (
     (char.culture && char.culture.startsWith('Dwarves')) ? '+1 culture (Dwarves), ' :
     (char.culture && (char.culture.startsWith('Rangers of the North') || char.culture.startsWith('Elves'))) ? '+2 culture, ' : '+0 culture, '
@@ -1452,7 +1453,7 @@ function huntBase(region, h) {
 /** Raise Eye Awareness. It has a CEILING: the tally runs to the Hunt threshold, a Revelation
     Episode happens, and the tally begins again. Without this it ran to 106/16 and the Revelation
     never came back — the solo game's pressure clock silently stopped meaning anything. */
-function raiseEye(n) {
+function raiseEye(n, why) {
   // Moria's "Eyes in the Dark" Revelation: "For the rest of this expedition into Moria, all Eye
   // Awareness gains are doubled." Ends with the mission or a Fellowship Phase.
   const add = (parseInt(n) || 0) * (char.eyesInDark && char.moriaMode ? 2 : 1);
@@ -1460,8 +1461,35 @@ function raiseEye(n) {
   const t = huntThreshold();
   const before = parseInt(char.eyeAwareness) || 0;
   char.eyeAwareness = Math.min(t, before + add);
+  eyeSay(before, char.eyeAwareness, why);
   if (char.eyeAwareness >= t && before < t) _eyeThresholdReached();
   try { saveCharacter(); if (typeof refreshEyeOfMordor === 'function') refreshEyeOfMordor(); } catch (e) {}
+}
+
+/** The Eye moved: say so in the story, with its reason. It went 0 → 1 → 2 → 0 without a word
+    (panel 2026-12-26, all eleven experts). Elsewhere the header pill shows it. */
+function eyeSay(before, after, why) {
+  before = parseInt(before) || 0; after = parseInt(after) || 0;
+  if (before === after || typeof isSolo !== 'function' || !isSolo()) return;
+  const p = document.getElementById('panel-play');
+  if (!(p && p.classList.contains('active') && char.saga && char.saga.started) || typeof playSay !== 'function') return;
+  const t = huntThreshold();
+  playSay(`<strong>${after > before ? 'The Eye stirs' : 'The Eye looks away'}:</strong> ${before} → ${after} of ${t}${why ? ` — ${why}` : ''}.` +
+    (after > before && after < t ? ` <small>At ${t} the Enemy finds you.</small>` : ''), 'aside');
+}
+/** Tapping the Eye: what it is, why it moves, what happens at the threshold. It opened the hero
+    sheet with nothing about the Eye (panel 2026-12-26). */
+async function openEyeInfo() {
+  const ea = parseInt(char.eyeAwareness) || 0, t = huntThreshold();
+  const region = char.huntRegion || 'wild';
+  const land = ({ free: 'Free Lands', border: 'Border Lands', wild: 'Wild Lands', shadow: 'Shadow Lands', dark: 'a Dark Land' })[region] || region;
+  const v = await showModal({ title: '👁 The Eye of the Enemy',
+    message: `<p>How close the Enemy is to noticing you: <strong>${ea} of ${t}</strong>.</p>` +
+      '<p><strong>It rises</strong> by 1 when an Eye shows on the big die on a roll outside a fight, by each point of Shadow you take, and when you use magic openly.</p>' +
+      `<p><strong>At ${t}</strong> (the Hunt threshold, set by where you are: ${escapeHtml(land)}) a <strong>Revelation Episode</strong> happens — the Enemy acts against you — and the count starts again.</p>` +
+      '<p><strong>It falls</strong> back to its starting value when a new adventure begins after a Fellowship Phase, and by 1 on a lucky Fortune roll.</p>',
+    buttons: [{ label: 'Close', value: null, cancel: true }, { label: 'Open the Eye card', value: 'card', secondary: true }] });
+  if (v === 'card') { const tab = document.querySelector('.tab[data-tab=character]'); if (tab) tab.click(); setTimeout(() => { const c = document.getElementById('eye-of-mordor-card'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); }
 }
 
 let _revelationPrompted = false;

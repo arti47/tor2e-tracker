@@ -232,6 +232,119 @@ module.exports = {
     checks.push({ ok: typeof reo === 'string' && /sharpen my sword/.test(reo) && !/did not travel again/.test(reo),
       msg: `after reopening an ended saga, Welcome back quotes the story, not the ending (${JSON.stringify(String(reo).slice(0, 200))})` });
 
+    // ---- C1. Head home asks whether the errand was done; a failed errand gives no patron milestone ----
+    const home = await safe(reset + `
+      char.patron = 'Bilbo Baggins'; char.experienceMode = 'milestone'; char.milestonesDue = [];
+      char.journey = { active: false, origin: 'Hobbiton', destination: 'Bree', totalHexes: 6, currentHex: 6 }; saveCharacter();
+      const rm = window.showModal; let asked = '';
+      window.showModal = async o => { if (/Going home/.test(o.title)) { asked = o.message; return 'no'; } const q = (o.buttons || []).find(b => b.value === 'quiet'); return q ? q.value : null; };
+      await playHeadHome(); window.showModal = rm; ${shut}
+      return { asked: /set out to do/.test(asked), step: char.saga.step, ms: (char.milestonesDue || []).map(m => m.name || m) };`);
+    checks.push({ ok: !home.err && home.asked && !home.ms.some(m => /patron/.test(JSON.stringify(m))),
+      msg: `heading home asks "Did you do what you set out to do?", and "no" gives no patron milestone (${JSON.stringify(home)})` });
+
+    // ---- C2. The Council set-up survives a reload ----
+    await safe(reset + `char.council = null; saveCharacter(); await playCouncil('council');`);
+    await page.reload(); await page.waitForTimeout(1200);
+    const creload = await safe(`${shut} openNavGroup('play'); renderPlay();
+      const e = document.getElementById('council-setup-card'); return { vis: !!(e && e.checkVisibility()), scene: char.saga.scene };`);
+    checks.push({ ok: !creload.err && creload.vis,
+      msg: `the Council set-up is still on screen after a reload (${JSON.stringify(creload)})` });
+    await safe(`char.saga.scene = null; saveCharacter();`);
+
+    // ---- C3. A second Rune/Eye waits behind the first offer instead of replacing it ----
+    const fq = await safe(reset + `
+      char.saga.fortuneOffer = null; char.saga.fortuneMore = []; saveCharacter();
+      _soloFortuneOffer({ featSpecial: 'eye' }); _soloFortuneOffer({ featSpecial: 'rune' });
+      const first = char.saga.fortuneOffer; playFortune(false); const second = char.saga.fortuneOffer; playFortune(false);
+      return { first, second, after: char.saga.fortuneOffer };`);
+    checks.push({ ok: !fq.err && fq.first === 'eye' && fq.second === 'rune' && !fq.after,
+      msg: `an Ill-Fortune offer is not replaced by a later Fortune offer (${JSON.stringify(fq)})` });
+
+    // ---- C4. "The way we came" is only offered when the last road started at home ----
+    const way = await safe(reset + `
+      char.safeHaven = 'Dale'; char.journey = { active: false, origin: 'Iron Hills', destination: 'Dol Guldur', totalHexes: 26, currentHex: 26 };
+      char.saga.step = 'home'; saveCharacter();
+      const rm = window.showModal; let labels = [];
+      window.showModal = async o => { if (o.title === 'The road home') labels = o.buttons.map(b => b.label); return null; };
+      await playSetOutHome(); window.showModal = rm; ${shut}
+      return labels;`);
+    checks.push({ ok: Array.isArray(way) && way.length && !way.some(l => /way we came/.test(l)),
+      msg: `after travelling on from somewhere else, the road home does not offer "the way we came" (${JSON.stringify(way)})` });
+
+    // ---- C5. A town offers a night's rest ----
+    const rest = await safe(reset + `renderPlay(); return [...document.querySelectorAll('#play-body .ccard')].some(b => /Rest the night/.test(b.getAttribute('aria-label') || ''));`);
+    checks.push({ ok: rest === true, msg: `at a place you reached, the Story screen offers to rest the night (${JSON.stringify(rest)})` });
+
+    // ---- C6. The Weary switch lights up when the rule (not the toggle) makes the hero Weary ----
+    const wv = await safe(reset + `
+      char.weary = false; char.fatigue = 40; saveCharacter(); openVitals();
+      const b = [...document.querySelectorAll('#vitals-body .v-cond')].find(x => /Weary/.test(x.textContent));
+      const on = !!(b && b.classList.contains('on')); closeVitals(); char.fatigue = 0; saveCharacter();
+      return on;`);
+    checks.push({ ok: wv === true, msg: `the Weary switch shows lit when Fatigue makes the hero Weary (${JSON.stringify(wv)})` });
+
+    // ---- C7. The pre-roll sentence counts gear dice ----
+    const gd = await safe(reset + `
+      char.skills.Athletics = { rating: 1, favoured: false }; char.usefulItems = ['Coil of rope w/ grappling hook']; saveCharacter();
+      const rm = window.showModal; let msg = '';
+      window.showModal = async o => { msg = o.message; return false; };
+      await playTrayRoll('Athletics'); window.showModal = rm; ${shut}
+      return msg.replace(/<[^>]+>/g, '');`);
+    checks.push({ ok: typeof gd === 'string' && /2 Success dice/.test(gd),
+      msg: `the roll question counts the Useful Item's die (${JSON.stringify(String(gd).slice(0, 140))})` });
+
+    // ---- C8. Stop for tonight is on the Story screen, and ending the tale is not one of the first cards ----
+    const stop = await safe(reset + `
+      char.saga.step = 'fellowship'; char.saga.inSession = true; char.saga.sessionClosedDay = null; saveCharacter(); renderPlay();
+      const stopB = [...document.querySelectorAll('#play-body button')].some(b => /Stop for tonight/.test(b.textContent));
+      const shown = [...document.querySelectorAll('#play-body .ccard:not(.ccard-extra):not(.ccard-more)')].map(b => b.getAttribute('aria-label') || '');
+      return { stopB, endUpFront: shown.some(l => /End the tale/.test(l)) };`);
+    checks.push({ ok: !stop.err && stop.stopB && !stop.endUpFront,
+      msg: `"Stop for tonight" is on the Story screen and "End the tale" sits behind More (${JSON.stringify(stop)})` });
+
+    // ---- C9. The Eye says when it moves, and a tap explains it ----
+    const eye = await safe(reset + `
+      char.eyeAwareness = 0; saveCharacter(); _playFeed.length = 0; renderPlay();
+      raiseEye(1, 'an Eye on the big die');
+      const said = _playFeed.map(x => x.text).join(' ');
+      const rm = window.showModal; let info = '';
+      window.showModal = async o => { info = o.title + ' ' + o.message; return null; };
+      document.getElementById('eye-pill').click(); await new Promise(r => setTimeout(r, 50)); window.showModal = rm;
+      return { said, info: info.replace(/<[^>]+>/g, '').slice(0, 700) };`);
+    checks.push({ ok: !eye.err && /Eye stirs/.test(eye.said) && /0 → 1/.test(eye.said) && /Eye on the big die/.test(eye.said),
+      msg: `when the Eye rises the story says so, with the reason (${JSON.stringify(eye.said)})` });
+    checks.push({ ok: !eye.err && /Hunt threshold/.test(eye.info) && /Revelation/.test(eye.info),
+      msg: `tapping the Eye explains what it is and what happens at the threshold (${JSON.stringify(eye.info)})` });
+
+    // ---- C10. Results: the pill reads "vs", a Weary roll says why, a let-go Short Cut says what was missed ----
+    const res = await safe(reset + `
+      const pill = rollPillHtml('Travel', 20, 12, true).replace(/<[^>]+>/g, '');
+      char.fatigue = 40; saveCharacter(); const weary = _featNotes(null, false).replace(/<[^>]+>/g, ''); char.fatigue = 0;
+      char.journey = { active: true, origin: 'Bree', destination: 'Rivendell', totalHexes: 9, currentHex: 3, daysElapsed: 3, events: [], region: 'wild', season: 'spring',
+        pendingEventRoll: { skill: 'Explore', eventName: 'Short Cut', eventKey: 'shortcut' } };
+      saveCharacter(); _playFeed.length = 0; playEventSkip();
+      const skip = _playFeed.map(x => x.text).join(' ').replace(/<[^>]+>/g, '');
+      char.journey = { active: false }; saveCharacter();
+      return { pill, weary, skip };`);
+    checks.push({ ok: !res.err && /20 vs 12/.test(res.pill), msg: `the dice pill reads "20 vs 12", not a fraction (${JSON.stringify(res.pill)})` });
+    checks.push({ ok: !res.err && /Weary/.test(res.weary), msg: `a roll made while Weary says the 1–3s counted as nothing (${JSON.stringify(res.weary)})` });
+    checks.push({ ok: !res.err && /do not get it/.test(res.skip) && /day/.test(res.skip), msg: `letting a Short Cut pass says the day is not saved (${JSON.stringify(res.skip)})` });
+
+    // ---- C11. Welcome back says what is waiting; the new errand is said once ----
+    const wb = await safe(reset + `
+      char.saga.step = 'fellowship'; char.saga.fpTaken = false; char.skillPts = 3; char.advPts = 2;
+      char.saga.inSession = false; char.saga.lastLine = 'Home at last.'; saveCharacter(); _playFeed.length = 0; playWelcomeBack();
+      const w = _playFeed.map(x => x.text).join(' ').replace(/<[^>]+>/g, '');
+      const rp = window.promptStyled; window.promptStyled = async () => 'A ring of black iron was found at Weathertop.';
+      const rc = window.confirmStyled; window.confirmStyled = async () => true;
+      _playFeed.length = 0; await playNextAdventure(); window.promptStyled = rp; window.confirmStyled = rc; ${shut} renderPlay();
+      const txt = document.getElementById('play-body').innerText;
+      return { w, errandTimes: (txt.match(/ring of black iron/g) || []).length };`);
+    checks.push({ ok: !wb.err && /Fellowship Phase is due/.test(wb.w) && /Skill and 2 Adventure points/.test(wb.w),
+      msg: `Welcome back says a Fellowship Phase is due and points wait to be spent (${JSON.stringify(wb.w)})` });
+    checks.push({ ok: !wb.err && wb.errandTimes === 1, msg: `the new errand is shown once on the Story screen (${JSON.stringify(wb)})` });
+
     checks.push({ ok: errors.length === 0, msg: `no page errors (${errors.slice(0, 3).join(' | ')})` });
     await context.close();
     return { checks };

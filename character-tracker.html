@@ -71,7 +71,7 @@
     <span id="retired-pill" style="display:none;background:var(--btn-alert-bg);color:white;padding:3px 10px;border-radius:10px;font-size:var(--fs-xs);font-weight:700;letter-spacing:1px;text-transform:uppercase" title=""></span>
     <button id="campaign-pill" onclick="openCampaign()" style="display:none;background:var(--gold-soft);color:var(--ink);border:1px solid var(--gold);padding:3px 10px;border-radius:10px;font-size:var(--fs-xs);font-weight:700" title="Fellowship campaign" aria-label="Fellowship campaign — open campaign panel"></button>
     <button class="menu-btn" id="undo-btn" onclick="undoLast()" aria-label="Undo" title="Undo last change" style="display:none"><svg class="ic"><use href="#i-undo"/></svg></button>
-    <button id="eye-pill" class="hud-eye" onclick="document.querySelector('.tab[data-tab=character]').click();setTimeout(()=>{const c=document.getElementById('eye-of-mordor-card');if(c)c.scrollIntoView({block:'center'});},60)" style="display:none" title="Eye Awareness vs Hunt threshold" aria-label="Eye of Mordor awareness — open the Eye card"></button>
+    <button id="eye-pill" class="hud-eye" onclick="openEyeInfo()" style="display:none" title="Eye Awareness vs Hunt threshold" aria-label="The Eye of the Enemy — what it means"></button>
     <button class="menu-btn" data-bot="menu-open" onclick="toggleMenu()" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></button>
   </div>
   <div class="tool-bar" id="tool-bar" hidden>

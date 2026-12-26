@@ -1233,7 +1233,7 @@ function rollDice(skillLabel) {
     if (chosenFeat.special === 'eye') eaDelta += 1;
     if (diceState.magical) eaDelta += 1;
     if (eaDelta > 0) {
-      raiseEye(eaDelta);
+      raiseEye(eaDelta, [chosenFeat.special === 'eye' && 'an Eye on the big die', diceState.magical && 'a magical success'].filter(Boolean).join(' and '));
       saveCharacter();   // persist — rollDice's earlier saveCharacter() runs before this hook
       refreshEyeOfMordor();
       // Tag in summary so the player sees the bump

@@ -1145,6 +1145,7 @@ body.dark .hud-eye { background: var(--card-bg); }
 .v-cond small { font-size: 11px; color: var(--text-muted); font-weight: 400; }
 .menu .v-cond.on { background: var(--red); color: var(--accent-ink); border-color: var(--red); }
 .v-cond.on small { color: inherit; opacity: .85; }
+.menu .v-cond.auto { border-style: dashed; }
 .v-wound { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--fs-sm); }
 .v-wound > span { flex-basis: 100%; color: var(--error-text); }
 .menu .v-wound .btn { width: auto; flex: 1; margin: 0; }
@@ -3495,7 +3496,7 @@ body.storybook [data-hint] { -webkit-touch-callout: none; }
 .quill-box { margin: 4px 0 10px; font-family: var(--font-body); font-size: var(--fs-sm); cursor: auto; }
 .quill-box textarea { width: 100%; box-sizing: border-box; min-height: 64px; font-family: var(--font-display); font-size: 17px; line-height: 1.4; }
 .quill-box .qb-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
-.play-sofar { display: flex; justify-content: center; margin-top: var(--sp-2, 8px); }
+.play-sofar { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); justify-content: center; margin-top: var(--sp-2, 8px); }
 .story-sheet { max-width: 640px; width: 96%; max-height: 90vh; overflow-y: auto; }
 .story-sheet #ch-timeline { font-size: var(--fs-sm); line-height: 1.5; margin-bottom: 10px; }
 .tbl-frow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

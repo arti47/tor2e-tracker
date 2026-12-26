@@ -996,6 +996,7 @@ module.exports = {
       // The quiet road home: any hero (Core Rules p.109), not in Moria; it passes the days and brings you home.
       char.moriaMode = false; char.striderMode = true;
       char.saga = Object.assign(sagaState(), { started: true, premise: 'p', step: 'home' });
+      char.safeHaven = 'Bree';   // the way you came is the road from home (panel 2026-12-26)
       char.journey = { active: false, origin: 'Bree', destination: 'Weathertop', totalHexes: 6, hardTerrainHexes: 0, currentHex: 6, events: [] };
       let offered = null;
       window.showModal = async (o) => { offered = (o.buttons || []).map(b => b.value); return 'quiet'; };
