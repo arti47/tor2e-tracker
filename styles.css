@@ -3655,3 +3655,5 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .ccard.primary .c-hint { color: inherit; opacity: .85; }
 .fr-sound { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 0 0 var(--sp-3); color: var(--text-muted); }
 .fr-sound .btn { min-height: 40px; padding: 6px 16px; }
+/* "Change weapon" is a quiet text link: as a bright pill it was taken for the attack (beginners, 2026-12-26). */
+.bb-weapon { background: none !important; border: none !important; color: rgba(243, 212, 138, .8) !important; font-weight: 500 !important; text-decoration: underline; text-underline-offset: 3px; }
