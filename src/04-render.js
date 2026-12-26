@@ -5804,7 +5804,7 @@ function _playStepChoices() {
     }
     case 'location': {
       // Look around first at a new place; once you have, the hint and the gold card move to Try something.
-      const look = C('👀 Look around', 'playLookAround()', 'What is here? The Oracle answers.'),
+      const look = C('👀 Look around', 'playLookAround()', 'What is here? The dice suggest an answer.'),
         tryIt = C('🎯 Try something', 'playAttempt()', 'Search, climb, persuade, sneak — anything that could fail.');
       const homeCard = C('✅ Our business here is done', 'playHeadHome()', '');
       const won = s.wonAt && s.wonAt === _playPlaceKey();
@@ -5817,7 +5817,7 @@ function _playStepChoices() {
       C('🛠 A long, hard task', "playCouncil('endeavour')", 'A Skill Endeavour — search, build, mend over several tries.'),
       C('⚔️ Something attacks!', 'playFight()', 'Pick the foe; the fight is fought right here.'),
       // The Fatigue rule promises a sheltered night lifts 1, but a town offered no way to rest (panel 2026-12-26).
-      C('🛏 Rest the night here', 'playRest()', 'Endurance comes back. A night somewhere sheltered and safe also lifts 1 Fatigue.'),
+      C('🛏 Rest the night here', 'playRest()', 'Your Endurance comes back. A night somewhere sheltered and safe also lifts 1 Fatigue.'),
       // An errand can lead on from here: Bree → Sarn Ford used to mean going home first (playtest 7, L20).
       C('🥾 Travel on elsewhere', 'playSetOut()', 'Set out for another place before you go home.'),
       ...(won ? [] : [homeCard])
@@ -7649,7 +7649,7 @@ function playWelcomeBack() {
   // (panel 2026-12-26): a finished adventure, choices owed, points to spend.
   const waiting = [];
   if (s.step === 'fellowship' && !s.fpTaken) waiting.push('your adventure is over, and a Fellowship Phase is due');
-  try { (owedChoices() || []).forEach(o => waiting.push(String(o.label || '').replace(/^\S+\s/u, '').replace(/<[^>]+>/g, '').toLowerCase())); } catch (e) {}
+  try { (owedChoices() || []).filter(o => !/claimMilestone/.test(o.fn)).forEach(o => waiting.push(String(o.label || '').replace(/^\S+\s/u, '').replace(/<[^>]+>/g, '').toLowerCase())); } catch (e) {}
   const sp = parseInt(char.skillPts) || 0, ap = parseInt(char.advPts) || 0;
   if ((sp || ap) && s.step === 'fellowship') waiting.push(`${sp} Skill and ${ap} Adventure points wait to be spent`);
   playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.` +
