@@ -998,6 +998,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
     - Choice cards show their one-line description.
     - Day/HC labels use `--label`. Help cards are solid. Locked choices stay readable.
     - The roll card stays 4 s and closes when you leave the Story screen. Placeholders clear the quill.
+  - **Two fresh beginners re-read all 48 screens:** 0 stuck · 13 guessed · 17 rough · 18 clear (mechanical marks; the comprehension-marker was not run). The careful reader caught the skill-fit picker showing dice with gear as "your rating"; it now shows the rating. The end-saga example no longer assumes "He". Their other points are older wording or artefacts of how the test screens are built.
   - **Bots:** play bots 3/3 clean. The adapter picks the long task's *Show my best skills instead* and a Shadow choice in the Fellowship Phase. The UX long-task budget is 40. Two understanding screens were added: *Going home · was it done?* and *Long task · which skills fit*.
   - **Left for the owner:**
     - The 9 disagreements.
