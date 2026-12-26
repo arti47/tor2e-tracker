@@ -171,7 +171,8 @@ module.exports = {
     // ---- B3. Two chapters in a row with the same title become one ----
     const chap = await safe(reset + `
       journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
-      playScene('At Bree — afterwards'); playScene('At Bree — afterwards');
+      playScene('At Bree — afterwards'); pushBlock('prose', 'note', 'We rest at the inn.', 'manual');
+      playScene('A long, hard task'); playScene('At Bree — afterwards');
       return journal.scenes.map(sc => sc.title);`);
     checks.push({ ok: !chap.err && Array.isArray(chap) && chap.filter(t => /afterwards/.test(t)).length === 1,
       msg: `an empty chapter does not leave two chapters with the same title (${JSON.stringify(chap)})` });
