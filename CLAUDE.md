@@ -11,7 +11,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 - Merge to `main` when work is done, and keep this file up to date.
 - The play bots come from `arti47/play-bots`, **pinned to the release tag `#v1.8.0`** (engine changes go there, never here); only `bots/adapters/tor2e/` lives in this repo. `play-bots latest` in the pre-hooks is a no-op on a tag pin. `npm run bots:update` runs `init --update && npm install`, which moves the pin to the newest release. The **UX bots** (`npm run bots:ux` quick / `npm run bots:ux:all`) use the adapter's `ux` block (`bots/adapters/tor2e/ux.js`). Since 1.7.0 also: `npm run bots:explore` · `bots:health` · `bots:rules` (`rulebook.js`) · `bots:ui` (`ui.js`, approved pictures in `bots/approved/ui/`) · `bots:trends`; since 1.8.0 `npm run bots:understand` (does a first-time player know what to do on each screen; uses the adapter's `ui` screens); commit `bots/saves/`, `bots/regressions.json`, `bots/history/`, `bots/approved/`.
 
-## ⭐ STATUS DASHBOARD — read this first (updated 2026-12-26, expert-panel stage-1 fixes, harness 903/903)
+## ⭐ STATUS DASHBOARD — read this first (updated 2026-12-26, expert-panel stage-1 fixes + the nine decisions, harness 913/913)
 
 > **This section is the single source of truth for "where are we and what's next."**
 > Everything below it is reference detail and per-phase history. Keep this dashboard
@@ -1006,6 +1006,29 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
     - The Rivendell map colour.
     - Four broad visual items: red meaning many things; several primary buttons on some screens; the storybook turning into forms inside a council or Fellowship Phase; the tablet being the phone stretched.
 
+- **THE NINE DISAGREEMENTS, DECIDED (2026-12-26, SW v224, harness 913/913):** the owner chose the recommended option for each, one question at a time. +10 panel checks (49 → 59).
+  - **The Hope question:** it now shows what is rolled, the TN, and the chance **with and without** Hope (`rollChance(dice, tn, fav, weary, miserable)`: exact, every outcome counted). **Roll without it** comes first. It is not asked when the extra die changes the chance by less than 3 points. The Marching Test passes its own dice (`storyHope('Travel', marchingTravelDice(j))`).
+  - **Milestones:** a milestone whose fact is plain is **claimed at once**, with a story line and **Undo** (`milestoneIsPlain`, `unclaimMilestone`). Only *Complete a patron's mission* waits for the player's word. It is plain once they answered yes to *"Did you do what you set out to do?"*; otherwise it is the banner.
+  - **Fell abilities, played in a local fight** (never at a table). Each is taken from the ability's own text in the bestiary, with a line in the fight saying what happened. A foe keeps 1 Hate where the text spends one, except for Horrible Strength, Thick Armour/Hide and Great Leap.
+    - **Snake-like Speed** makes your attack Ill-favoured for 1 Hate. **Wind-like Speed** always does.
+    - **Hatred (people)** makes its attacks Favoured against Dwarves, Hobbits, Elves and Dúnedain.
+    - **Fierce** gives +1d and Favoured for 1 Resolve.
+    - **Horrible Strength** makes your Protection roll against its Piercing Blow Ill-favoured (`_protectionRoll(tn, dice, ill)`).
+    - **Thick Armour/Hide** gives +2d to its Protection.
+    - **Great Leap / Ghastly Wings** let it strike you in Rearward.
+    - Helpers: `_fellOn`, `_foeAbility`, `_foeSpendHate`, `_foeHates`.
+    - The bots' referee counts Fierce's die. The others stay text: Hideous Toughness, Deathless, Denizen of the Dark, Hate Sunlight, the Shadow ones.
+  - **Knock-back** is asked only when the blow would knock you out or knocking back saves 3 or more. The rule is unchanged.
+  - **Fights from the story:**
+    - *Something attacks!* waits behind More at a place and on the road (`more: true`).
+    - A road event that names an enemy (Stalking enemy, Rival predator, a dire confrontation…) leads with **The enemy attacks!** (`_eventNamesFoe`), until you fight it or travel on (`journey.foeMet`).
+    - A friendly Noteworthy Encounter puts the fight last.
+  - **Fortune and Ill-Fortune** stay optional, and the banner says why you might take them.
+  - **A failed attempt waits:** the same attempt at the same place is refused with a note until something else happens in the story (`saga.failedAt`; Core Rules: a roll is repeated only when circumstances change).
+  - **Sound** stays on, but the first screen asks once: *Play with sound? Yes / No* (`_soundAskHtml`, `soundAnswer`, `tor2e-sound-asked`).
+  - **Zoom** was settled in the stage-1 fixes: Extra large text, pinch-zoom off.
+  - Nine older checks were updated because they encoded what the owner changed: milestone banners, knock-back at 5 damage, the Hope buttons' order, two Stealth tries in a row.
+
 - **MAKE A PROBLEM REPORT + RECORD MY TAPS (2026-12-23, SW v218, harness 822/822):** the owner's "play it together" prompt asked for one button that writes down everything about the game, to hand over when something is wrong. **Menu → Danger zone**, beside *Reset this hero to blank* (the app's only erase button). New module **`src/12-report.js`**.
   - **Make a problem report** asks *"What is the problem? (optional)"*, then offers **Save as a file** (plain text, `tor2e-report-<hero>-<date>.txt`) or **Copy it all**. A failed copy says so, keeps the typed words and offers the file. Nothing is sent anywhere, and the screen says so.
   - **The report, in order:** 1 the player's words · 2 app version (the installed `tor2e-v*` cache), date, device, screen, settings, mode, other heroes **by name only** · 3 the Story screen now (heading, situation, story on screen, buttons with the gold one marked `[highlighted]`, the last lines told this visit) · 4 the last screen before the Menu · 5 errors · 6 every character now (hero, Band, foes, and at a table **everything the table shows** — owner's choice) · 7 the game now (errand, date, journey, council, task, battle, mission, owed choices, table phase and roll calls) · 8 the whole story oldest first (journal scenes, `[YOU WROTE]` / `[THE GAME]`, then the timeline) · 9 every roll and Oracle result kept, oldest first · 10 screens and taps · 11 the **raw save** (`export-v2` with `rolls` and `oracle`), which loads in a spare copy through *Import a hero (file)*. Account keys (`uid`, `campaignId`, join codes, tokens) are stripped everywhere (`_rpClean`).
@@ -1045,7 +1068,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 | ~~11~~ | ~~Playtest run 4~~ ✅ **ran 2026-11-29, findings fixed the same day** | — | Report `docs/playtest-4-2026-11-29.md`; fixes in the dashboard entry *Playtest run 4 + its fixes*. Still open from it: the small L items listed there, and a look-and-feel pass **on a real phone/iPad** (the harness cannot do that). |
 | ~~13~~ | ~~Playtest run 5~~ ✅ **ran and fixed 2026-11-30** | — | Report `docs/playtest-5-2026-11-30.md`; fixes in *Playtest run 5 + its fixes*. Rule questions: five answered 2026-11-30 (*Rulebook answers, round 3*); Four more settled 2026-12-07 (*round 4*: Grievous length after a save, the milestone list, the Telling Table, Brief phase passes time). **Still waiting** on road-home Endurance, roads, and whether Strider's Fellowship is also 3 + bonuses. |
 | ~~15~~ | ~~Playtest run 6~~ ✅ **ran and fixed 2026-12-07** | — | Report `docs/playtest-6-2026-12-07.md`; fixes in *Playtest run 6 + its fixes*. Rule questions: "held by foes" and perilous areas passed through settled 2026-12-08 (*round 5*); the Grievous-on-wounded question ruled by the owner (the Grievous wound replaces the earlier one, as the app did). All three closed. |
-| 17 | Expert panel stage 1 (solo) | S | ✅ everything without a ruling fixed 2026-12-26 (see *Expert panel stage 1 — fixed*). Left: the 9 disagreements (owner decides), rule questions 51–55, the Rivendell map colour, four broad visual items. Stages 2 (Moria) and 3 (table) still to run. |
+| 17 | Expert panel stage 1 (solo) | S | ✅ fixed and the 9 disagreements decided 2026-12-26 (see *Expert panel stage 1 — fixed* and *The nine disagreements, decided*). Left: rule questions 51–55, nights on the road and Endurance, the Rivendell map colour, four broad visual items. Stages 2 (Moria) and 3 (table) still to run. |
 | 16 | Playtest run 7 leftovers | S | ✅ run and fixed 2026-12-09 (*Playtest run 7 + its fixes*, *Playtest-7 leftovers fixed*). Both left items decided 2026-12-09 (*Five decisions made for the owner*). Rule questions still open: see *Open rule questions* below. |
 | ~~14~~ | ~~UX-bot findings~~ ✅ **fixed 2026-12-05, ease 97; deep flows added and fixed 2026-12-08, ease 95 over 15 tasks** | — | See *UX-bot findings fixed*, *UX bots to 97* and *UX bots go deep*. Left: play-bots limits (no compression → bad-network can't load; its update check can't bump `sw.js`; gradient toast read as faint), and no table task (needs fakefire in UX mode). |
 
@@ -1185,6 +1208,9 @@ Read it from the top: **section 1** (the owner's words), then **5** (errors), th
 80. **A foe's hit can be knocked back, so a damage check must read `knock`.** `foeAttackHero` may halve the loss on the player's answer; anything that predicts the hero's Endurance after a blow (a spec, the bots' referee) must allow for it, and a spec that drives foe attacks keeps `window._knockOff` set (GOTCHA 47). *(→ Five decisions made for the owner)*
 81. **Nothing about a report leaves the device, and it never holds account keys or typed words.** New state worth a report goes into `buildProblemReport` (`src/12-report.js`); a new key holding an account id joins `_RP_SECRET`. A new roll path stamps `at: Date.now()` on its history record. Record my taps stays opt-in: never record while `taplogOn()` is false. *(→ Make a problem report)*
 
+82. **A foe's Fell ability the app plays comes from its own bestiary text, and says so in the fight.** Use `_foeAbility(f, name)` and `_foeSpendHate(f, keep)`, only when `_fellOn()` (never at a table), and push a line to the fight's words. If it changes the foe's dice, tell the bots' referee in `botRollMerge`, as Fierce does. *(→ The nine disagreements, decided)*
+83. **`offerMilestone` claims plain milestones itself.** A spec or flow that wants a banner must use the patron's mission with `saga.errandDone` unset. A new milestone that needs the player's judgement joins `milestoneIsPlain`'s exceptions. *(→ The nine disagreements, decided)*
+
 ---
 
 ## Project Overview
@@ -1212,7 +1238,7 @@ npm install && npm test                     # harness must be green (npm install
 As of last verification:
 - **Layout (since P2, 2026-06-29)**: thin `character-tracker.html` shell (mirrored to `index.html`) loading `styles.css` + `src/vendor-qrcode.js` + `src/01-core.js`…`src/08-gm.js` in order — **classic scripts, no build step, still works over `file://`**. `firebase-config.js` (real keys, `FIREBASE_ENABLED=true`) + Firebase compat CDN scripts power the optional-but-live cloud layer (`src/07-sync.js`); the app degrades gracefully to fully-local when offline.
 - **`sw.js` `CACHE_VERSION`**: `tor2e-v224` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
-- **Test harness**: `npm test` → 18 specs / **903 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 50, polish 32, art 30, atmos 22, folio 27, links 221, story 27, report 12, understand 32, panel 49). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
+- **Test harness**: `npm test` → 18 specs / **913 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 50, polish 32, art 30, atmos 22, folio 27, links 221, story 27, report 12, understand 32, panel 59). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
 - **Cloud (P3–P7)**: heroes mirror to `characters/{id}` (owner-only, rules-enforced); campaigns at `campaigns/{cid}` (join codes, live vitals party, presence, shared encounter, loremaster broadcast). `database.rules.json` **deployed + live-verified 2026-07-02**.
 - **Solo modes**: Strider + Moria complete (see their sections below).
 - **localStorage keys**: a **multi-character roster** (added 2026-05-31):
