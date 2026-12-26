@@ -4831,7 +4831,7 @@ function _bbRemember(id, before) {
   if (!word) return;
   const lost = Math.max(0, (parseInt(before) || 0) - (parseInt(f.endCur) || 0));
   window._bbLast = { round: parseInt(enc().round) || 1, foe: id, good: word !== 'Miss',
-    text: word === 'Miss' ? `You miss the ${f.name}` : word === 'Slain!' ? `You slay the ${f.name}` : `You hit the ${f.name}${lost ? ` — −${lost} Endurance` : ''}` };
+    text: word === 'Miss' ? `You miss the ${f.name}` : word === 'Slain!' ? `You slay the ${f.name}` : `You hit the ${f.name}${lost ? `: it loses ${lost} Endurance` : ''}` };   // "−4 Endurance" under your name read as yours (beginners, 2026-12-26)
 }
 /** Spend one ✦ of the blow just struck, on the board. When the last ✦ is spent the foes strike —
     the board used to wait on "The fight goes on" with nothing left to choose (sweep 2026-12-10). */

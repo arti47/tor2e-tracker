@@ -33,7 +33,7 @@ module.exports = {
       const out = { round: enc().round, r0, mine: mine ? mine.textContent : null, vis: !!(mine && mine.checkVisibility()) };
       window._doInlineRoll = real; endEncounter({ fled: true }); renderPlay();
       return out;`);
-    checks.push({ ok: !blow.err && blow.round === blow.r0 + 1 && blow.vis && /^Last round: You hit the .+ — −\d+ Endurance$/.test(blow.mine || ''),
+    checks.push({ ok: !blow.err && blow.round === blow.r0 + 1 && blow.vis && /^Last round: You hit the .+: it loses \d+ Endurance$/.test(blow.mine || ''),
       msg: `after the foes strike back and the round turns, your own last blow stays under your portrait, with what it cost the foe (${JSON.stringify(blow)})` });
 
     // ---- 2. Milestones wait under the choices, not over them ----

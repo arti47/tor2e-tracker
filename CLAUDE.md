@@ -1028,6 +1028,8 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
   - **Sound** stays on, but the first screen asks once: *Play with sound? Yes / No* (`_soundAskHtml`, `soundAnswer`, `tor2e-sound-asked`).
   - **Zoom** was settled in the stage-1 fixes: Extra large text, pinch-zoom off.
   - Nine older checks were updated because they encoded what the owner changed: milestone banners, knock-back at 5 damage, the Hope buttons' order, two Stealth tries in a row.
+  - 13 revert probes, 12 red. The location's "Something attacks!" `more` flag adds nothing there, because a place has more than four choices anyway. Play bots 3/3 clean.
+  - Two fresh beginners re-read the 8 changed screens: 0 stuck · 5 guessed · 3 rough. From them: *Change weapon* on the battle board is a quiet link, no longer a bright pill taken for the attack. Your own last blow reads *"You hit the Orc Soldier: it loses 4 Endurance"*, because *"−4 Endurance"* under your name looked like your own loss.
 
 - **MAKE A PROBLEM REPORT + RECORD MY TAPS (2026-12-23, SW v218, harness 822/822):** the owner's "play it together" prompt asked for one button that writes down everything about the game, to hand over when something is wrong. **Menu → Danger zone**, beside *Reset this hero to blank* (the app's only erase button). New module **`src/12-report.js`**.
   - **Make a problem report** asks *"What is the problem? (optional)"*, then offers **Save as a file** (plain text, `tor2e-report-<hero>-<date>.txt`) or **Copy it all**. A failed copy says so, keeps the typed words and offers the file. Nothing is sent anywhere, and the screen says so.
