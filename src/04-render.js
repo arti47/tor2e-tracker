@@ -704,6 +704,7 @@ function fpApplyRecovery() {
   if (Array.isArray(char.songs)) char.songs.forEach(s => { s.used = false; });
 
   fpState.recoveryApplied = true;
+  fpState.recoverySaid = String(summary).replace(/<[^>]+>/g, '');
   fpPersist();
   saveCharacter();
   render();
@@ -987,7 +988,18 @@ async function fpComplete() {
   }
   saveCharacter();
   render();
-  if (typeof journalAuto === 'function') journalAuto('advancement', 'milestone', `${fpState.phaseType === 'yule' ? 'A Yule ' : 'A '}Fellowship Phase ends.`);
+  // What the phase did, in the journal: it used to say only "A Fellowship Phase ends." (panel 2026-12-26).
+  if (typeof journalAuto === 'function') {
+    const sp = char.fpSpend || {}, grew = [];
+    Object.keys(sp.skills || {}).forEach(k => { if (sp.skills[k]) grew.push(`${k} ${(_heroSkill(k) || {}).rating || ''}`.trim()); });
+    Object.keys(sp.profs || {}).forEach(k => { if (sp.profs[k]) grew.push(`${k} ${(char.profs || {})[k] || ''}`.trim()); });
+    if (sp.valour) grew.push(`Valour ${char.valour}`); if (sp.wisdom) grew.push(`Wisdom ${char.wisdom}`);
+    const parts = [];
+    if (fpState.recoverySaid) parts.push('Rest: ' + fpState.recoverySaid.replace(/^✅\s*/, '') + '.');
+    if (grew.length) parts.push('You grew: ' + grew.join(', ') + '.');
+    log.forEach(l => { const t = l.replace(/✅|⚠️|📝/g, '').trim(); if (t && !/^Rested/.test(t)) parts.push(t.replace(/\.?$/, '.')); });
+    journalAuto('advancement', 'milestone', `${fpState.phaseType === 'yule' ? 'A Yule ' : 'A '}Fellowship Phase ends.${parts.length ? ' ' + parts.join(' ') : ''}`);
+  }
   // The phase is OVER. Drop the in-flight state before closing, and drop `fpState` too so the
   // `fpClose()` below cannot resurrect it — the next opening must start from a clean step 1.
   fpState = null;
@@ -1000,7 +1012,7 @@ async function fpComplete() {
     const lines = log.map(l => escapeHtml(l.replace(/✅|⚠️|📝/g, '').trim()));
     // In a saga the recap is told in the story (GOTCHA 79); a "Got it"-only dialog was a dead end.
     if (char.saga && char.saga.started && typeof playSay === 'function' && !(typeof tableActive === 'function' && tableActive())) {
-      playSay('<strong>The Fellowship Phase is over.</strong> ' + lines.join(' · '));
+      playSay('<strong>The Fellowship Phase is over.</strong> ' + lines.join(' · '), 'aside');   // the journal has it already
       showToast('The Fellowship Phase is over — the story says what came of it.');
     } else alertStyled(lines.join('<br>'), 'The Fellowship Phase is over');
   }
@@ -1206,6 +1218,23 @@ function _skillLogRow(r, num) {
   if (/DISASTER/.test(d)) said += ' <span class="slog-woe">Disaster — the task fails for good.</span>';
   return `<div class="slog-row"><span class="slog-n">${num}</span>${rollPillHtml(r.skill, total, tn, !!r.success)}<span class="slog-said">${said}${extra.length ? ` <small>(${extra.join(', ')})</small>` : ''}</span></div>`;
 }
+/** A council or long-task roll, written into the journal in plain words (they left no line at all:
+    a five-roll task and a council's rolls were missing from the Journal, panel 2026-12-26). */
+function _journalSkillRow(r) {
+  if (!r || typeof journalAuto !== 'function') return;
+  const d = String(r.detail || '');
+  let said;
+  if (r.intro) {
+    const tl = (d.match(/Time Limit set to (\d+)/) || [])[1];
+    said = r.success ? `The council opens well — ${tl || '?'} attempts to win them over.` : `The council opens poorly — only ${tl || 3} attempts.`;
+  } else if (r.contributed > 0) said = `${r.skill}: +${r.contributed} toward the goal.`;
+  else said = `${r.skill}: it fails — no progress toward the goal.`;
+  const woe = d.match(/Failure-with-Woe auto-applied: ([^<]*?)\.?<\/strong>/);
+  if (woe) said += ` It costs you: ${woe[1].replace(/\s*\(now \d+\)/, '')}.`;
+  const m = d.match(/total (\S+) vs \w+ TN (\d+)/);
+  const tail = m ? ` (${r.skill} roll ${m[1] === '★' ? 'Rune' : m[1]} vs ${m[2]} — ${r.success ? 'success' : 'failure'}.)` : '';
+  journalAuto('ojc', 'roll', said + tail);
+}
 function renderSkillEndeavourLog() {
   const log = document.getElementById('se-roll-log');
   if (!log || !char.skillEndeavour) return;
@@ -1274,6 +1303,7 @@ function rollSkillEndeavourAttempt(skillName) {
     woeApplied,
     detail
   });
+  _journalSkillRow(e.rolls[e.rolls.length - 1]);
   saveCharacter();
   if (disaster) {
     finalizeSkillEndeavour('disaster');  // keeps the active+log cards visible with the outcome
@@ -1302,6 +1332,7 @@ function finalizeSkillEndeavour(outcome) {
   char.skillEndeavour.active = false;
   const _seSaid = SE_OUTCOME_WORDS[outcome] || String(outcome);
   if (typeof logTimeline === 'function') logTimeline('endeavour', `Skill Endeavour — ${_namedOr(char.skillEndeavour.task, 'a prolonged task')}: ${_seSaid}.`);
+  if (typeof journalAuto === 'function') journalAuto('ojc', 'result', `${outcome === 'success' || outcome === 'woe' ? 'The task is done' : 'The task is over'}${_namedOr(char.skillEndeavour.task, '') ? ' — ' + char.skillEndeavour.task : ''}: ${_seSaid}.`);
   if (typeof playNote === 'function') playNote(`<strong>${outcome === 'success' || outcome === 'woe' ? 'The task is done' : 'The task is over'}</strong>${_namedOr(char.skillEndeavour.task, '') ? ' — ' + escapeHtml(char.skillEndeavour.task) : ''}: ${_seSaid}.`);
   saveCharacter();
   renderSkillEndeavour();       // shows the closed endeavour + its outcome (see `showing` there)
@@ -1526,6 +1557,7 @@ function rollCouncilIntro(skillName) {
     intro: true,
     detail: `Feat ${r.featLabel}, total ${r.total ?? '★'} vs ${tnAttr.toUpperCase()} TN ${actualTn}, ${r.icons} ✦. Attitude ${c.attitude} (${attMod >= 0 ? '+' : ''}${attMod}d). Time Limit set to ${c.timeLimit}.`
   });
+  _journalSkillRow(c.rolls[c.rolls.length - 1]);
   saveCharacter();
   renderCouncil();
   // The opening decides the time you have: say so in the story, not only in the log behind
@@ -1566,6 +1598,7 @@ function rollCouncilAttempt(skillName) {
     detail: `Feat ${r.featLabel}, total ${r.total ?? '★'} vs ${tnAttr.toUpperCase()} TN ${actualTn}, ${r.icons} ✦. Attitude ${c.attitude} (${attMod >= 0 ? '+' : ''}${attMod}d).${supportBonus ? ' 🤝 Support +1d.' : ''}` + (success ? ` Contributed +${contributed}.` : ` No contribution.`)
   });
   c.supportNext = false;  // support is one-shot
+  _journalSkillRow(c.rolls[c.rolls.length - 1]);
   saveCharacter();
   renderCouncil();
   // Reset roleplay bonus to 0 after each attempt (one-shot)
@@ -4931,7 +4964,7 @@ async function sagaStartSession() {
   const today = new Date().toDateString();
   // A session already counted today (the saga began, or the app was opened) is this one.
   if (!(s.inSession && s.sessionDay === today)) s.sessions = (parseInt(s.sessions) || 0) + 1;
-  s.inSession = true; s.sessionDay = today;
+  s.inSession = true; s.sessionDay = today; s.sessionClosedDay = null;
   saveCharacter(); render();
   // char.timeline is stored NEWEST-FIRST, so the three most recent events are the first
   // three. The old slice(-3).reverse() recapped the three OLDEST events in the campaign.
@@ -4947,6 +4980,12 @@ async function sagaStartSession() {
 
 async function sagaEndSession() {
   const s = sagaState();
+  // Ending twice counted a session that never happened and wrote the closing line twice
+  // (expert panel 2026-12-26). A session already closed today stays closed.
+  if (!s.inSession && s.sessionClosedDay === new Date().toDateString()) {
+    if (typeof showToast === 'function') showToast('This session is already ended. Your story is saved — pick up whenever you like.');
+    return;
+  }
   const solo = typeof isSolo === 'function' && isSolo();
   const banksXp = char.experienceMode !== 'milestone' && !solo;
   if (!await confirmStyled(
@@ -4974,7 +5013,7 @@ async function sagaEndSession() {
   // A session ended without "Start session" still happened: count it, or the next start repeats
   // its number ("Session 1 closed" … "Session 1").
   if (!s.inSession) s.sessions = (parseInt(s.sessions) || 0) + 1;
-  s.inSession = false;
+  s.inSession = false; s.sessionClosedDay = new Date().toDateString();
   saveCharacter(); render();
   // Core Rules pacing: "an Adventuring Phase will last two or three sessions of play, followed by
   // a Fellowship Phase". Prompt on that rhythm rather than on an XP threshold.
@@ -5031,7 +5070,11 @@ async function sagaEnd() {
 
 async function sagaReopen() {
   if (!await confirmStyled('Continue this saga after all? The ending you wrote stays in your journal.', '↩ Reopen', {yes:'Continue the saga', no:'Leave it ended'})) return;
-  const s = sagaState(); s.ended = false; saveCharacter(); render();
+  const s = sagaState(); s.ended = false;
+  // "Last time…" quoted the ending after a reopen (panel 2026-12-26): the ending is not where
+  // the story now stands.
+  if (s.lastLine && s.lastLine === s.endedHow) s.lastLine = null;
+  saveCharacter(); render();
 }
 
 /** A Bout of Madness you were owed but never answered. The prompt is a timed dialog; losing it
@@ -5082,8 +5125,9 @@ function renderSaga() {
     '<h3 class="card-title" data-hint="Your saga">Your saga</h3>' +
     `<p class="hint" style="text-align:left;line-height:1.55;margin:0 0 4px"><em>${escapeHtml(s.premise || '—')}</em></p>` +
     `<p class="hint" style="text-align:left;margin:0 0 8px;color:var(--text-faint)">Session ${s.sessions || 0}</p>` +
-    B('sagaStartSession()', '📖 Start a session') +
-    B('sagaEndSession()', '🌙 End this session', 'background:var(--btn-secondary-bg);color:white') +
+    // One of the two, not both: Start while no session is open, End while one is (panel 2026-12-26).
+    (s.inSession ? B('sagaEndSession()', '🌙 End this session', 'background:var(--btn-secondary-bg);color:white')
+                 : B('sagaStartSession()', '📖 Start a session')) +
     '<div style="border-top:1px dashed var(--border);margin:10px 0 6px"></div>' +
     (signals.length
       ? '<p class="hint" style="text-align:left;line-height:1.5;margin:0 0 6px">' +
@@ -5214,7 +5258,7 @@ function _beatHtml(f, cls) {
   const old = /beat-old/.test(cls || '');
   const notes = f.notes || [];
   const q = (f.kind === 'aside' || !f.n) ? '' :
-    `<button type="button" class="beat-quill${notes.length ? ' has' : ''}" onclick="event.stopPropagation();playQuill(${f.n})" aria-label="Write about this in your journal" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg></button>`;
+    `<button type="button" class="beat-quill${notes.length ? ' has' : ''}" onclick="event.stopPropagation();playQuill(${f.n})" aria-label="Write in your journal about: ${escapeHtml(_playPlainText(f.text).slice(0, 40))}" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg></button>`;
   const line = block ? `<div class="${cls || ''}">${body}${q}</div>` : `<p class="${cls || ''}">${body}${q}</p>`;
   const nhtml = notes.map(t => `<div class="beat-note${old ? ' nb-old' : ''}">${escapeHtml(t)}</div>`).join('');
   const box = (!old && window._playQuillN === f.n) ?
@@ -5280,6 +5324,14 @@ function playScene(title) {
     // A chapter nothing was written in gives way to the next: one adventure left four empty
     // chapters (two "— afterwards", an empty council) in the Journal (playtest 6, L4).
     if (cur && title && !(journal.entries || []).some(b => b.sceneId === cur.id)) {
+      // …and when the chapter before it already has this title, carry on in that one: an empty
+      // long-task chapter between two "At Bree — afterwards" left the title twice (panel 2026-12-26).
+      const idx = journal.scenes.indexOf(cur), prev = idx > 0 ? journal.scenes[idx - 1] : null;
+      if (prev && prev.title === String(title).trim()) {
+        journal.scenes.splice(idx, 1); journal.activeSceneId = prev.id; saveJournal();
+        if (typeof renderChronicle === 'function') renderChronicle();
+        return;
+      }
       cur.title = String(title).trim(); cur.date = { ...journal.clock }; cur.ts = nowStamp(); cur.state = captureState();
       saveJournal();
       if (typeof renderChronicle === 'function') renderChronicle();
@@ -5597,6 +5649,7 @@ function _placeFight() {
     of its own, and the story after it opens another. Remembered on the saga so a reload does not repeat it. */
 function _journalChapterFor(kind) {
   const s = sagaState(); if (!s.started || s.ended) return;
+  if (window._bbHold) return;     // the battle board is still telling the last blow of the fight
   const prev = s.jKind || null; kind = kind || null;
   if (kind === prev) return;
   s.jKind = kind;
@@ -7467,12 +7520,15 @@ function playWelcomeBack() {
   // Opening the app to play again is a new session: count it, so the campaign line does not read
   // "Session 0" after days of play (understand 2026-12-24). A reload in the same session is not.
   const today = new Date().toDateString();
-  if (!s.inSession || s.sessionDay !== today) { s.sessions = (parseInt(s.sessions) || 0) + 1; s.inSession = true; s.sessionDay = today; saveCharacter(); }
+  if (!s.inSession || s.sessionDay !== today) { s.sessions = (parseInt(s.sessions) || 0) + 1; s.inSession = true; s.sessionDay = today; s.sessionClosedDay = null; saveCharacter(); }
+  // The session seal was drawn before this count, so it showed the old number (panel 2026-12-26).
+  if (typeof renderCampSeals === 'function') renderCampSeals();
   // "Last time" quotes the player's own words when there are any; otherwise the last story line,
   // with the roll in brackets and the rule bits ("Roll Hunting. +2 Travel Fatigue.") taken out —
   // the raw lines put a dice pill and rules text into the first thing a returning player reads.
   const ents = ((typeof journal !== 'undefined' && journal && journal.entries) || [])
-    .filter(e => e && e.text && String(e.text).trim() !== String(s.premise || '').trim());
+    .filter(e => e && e.text && String(e.text).trim() !== String(s.premise || '').trim()
+      && !(s.endedHow && String(e.text).trim() === String(s.endedHow).trim()));   // a reopened saga's ending is not 'last time'
   const own = ents.filter(e => e.kind === 'prose');
   const pick = own.length ? own.slice(-1) : ents.filter(e => e.source === 'play').slice(-1);
   const lines = pick.map(e => _recapLine(e.text)).filter(Boolean).map(t => escapeHtml(t));

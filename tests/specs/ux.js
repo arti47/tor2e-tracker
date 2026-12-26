@@ -1034,6 +1034,7 @@ module.exports = {
       // Out of solo, on the session scheme, it still banks as the Core Rules intend.
       char.striderMode = false; char.experienceMode = 'session'; saveCharacter(); refreshStriderUI();
       const spGroup = parseInt(char.skillPts) || 0;
+      await sagaStartSession();      // a new session: ending the closed one again does nothing (panel 2026-12-26)
       await sagaEndSession();
       out.groupBanksXp = (parseInt(char.skillPts) || 0) > spGroup;
       char.striderMode = true; saveCharacter(); refreshStriderUI();

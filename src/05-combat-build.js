@@ -1335,6 +1335,7 @@ async function endEncounter(opts) {
   opts = opts || {};
   const e = enc();
   if (e.foes.length && !opts.fled && !opts.fell && !opts.won && !opts.ended && !await confirmStyled('End the encounter and clear all adversaries?', 'End Encounter', {yes:'End encounter', no:'Keep fighting'})) return;
+  if (typeof _bbSayHeld === 'function') _bbSayHeld();   // a blow still waiting on its ✦ is told before the fight closes
   char.knockBack = null; window._bbLast = null;   // a knock-back's lost action belongs to this fight only
   // A whole fight used to leave no mark on the Campaign Timeline; record it before it is cleared.
   if (typeof logTimeline === 'function' && e.foes.length) {
@@ -2000,7 +2001,7 @@ function encSpecial(foeId, kind) {
     const n = heavyBlowFor(st.twoH);
     f.endCur = Math.max(0, (parseInt(f.endCur) || 0) - n);
     line = ` · 💥 Heavy Blow: −${n} End → ${f.endCur}/${f.endMax}`;
-    said = `Heavy Blow: the ${escapeHtml(f.name)} loses ${n} more Endurance.`;
+    said = `Heavy Blow: the ${escapeHtml(f.name)} loses ${n} more Endurance — ${f.endCur} left.`;
     if (f.endCur === 0) { f.slain = true; f.engaged = false; line += ` · ⚔ <strong>${escapeHtml(f.name)} slain!</strong>`; said += ` <strong>It falls.</strong>`; }
   } else if (kind === 'fend') {
     const fb = ({ Swords: 2, Spears: 3 })[st.prof] || 1;
@@ -4692,6 +4693,7 @@ function renderBattleBoard() {
 }
 async function _boardFoesTurn() {
   if (encTurn() !== 'foes') { renderBattleBoard(); return; }
+  _bbSayHeld();           // a blow whose ✦ were left unspent is told now, once
   _encPierceState = {};   // the moment to Pierce passes when the foes strike back
   _bbBusy = true; renderBattleBoard();
   try {
@@ -4705,19 +4707,47 @@ async function _boardFoesTurn() {
   } finally { _bbBusy = false; renderBattleBoard(); }
 }
 /** What a blow did, told in the story as a beat (the board shows the picture; the story the words). */
+/** A blow as a journal sentence: the words first, the dice in brackets (it was flattened pill text,
+    "Short Sword 16 /15 Hit The Wild Wolf…", panel 2026-12-26). */
+function _bbPlain(t, foeName) {
+  t = String(t || '');
+  const m = t.match(/<span class="roll-pill[^"]*"[^>]*>[\s\S]*?<\/svg>\s*([\s\S]*?)\s+(\S+)<small>\/(\d+)<\/small><\/span>/);
+  let body = t.replace(/<span class="roll-pill[\s\S]*?<\/span>/, '').replace(/<small class="foe-note">[\s\S]*?<\/small>/g, '');
+  body = body.replace(/<b[^>]*>([^<]*)<\/b>/, '$1:').replace(/<\/div>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  body = body.replace(/:$/, '');
+  if (body === 'Miss' && foeName) body = `You miss the ${foeName}`;   // "Miss:" alone said nothing
+  if (body === 'Slain!' && foeName) body = `You slay the ${foeName}`;
+  return body.replace(/\.$/, '') + (m ? ` (${m[1].trim()} roll ${m[2]} vs ${m[3]})` : '') + '.';
+}
 function _bbSay(id) {
   const t = _encShows[id] || _encResults[id];
   if (!t || typeof playSay !== 'function') return;
-  playSay(t, 'story', String(t).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+  const f = getFoe(id);
+  playSay(t, 'story', _bbPlain(t, f && f.name));
   // The board has just shown this blow on the foe itself: it goes into the story and the journal,
   // but not as a beat to tap through again afterwards (a fight left 7–8 of them waiting).
   if (typeof _playFeedN !== 'undefined') window._beatSeen = _playFeedN;
 }
+/* A blow with ✦ to spend is told once, when its ✦ are spent or the foes strike back — it used to be
+   told at once and again after each ✦, the first time with a number the Heavy Blow then changed
+   (panel 2026-12-26). While the board tells it, the Journal stays in the fight's chapter. */
+window._bbHeld = window._bbHeld || {};
+function _bbSayHeld() {
+  // Only blows struck in this fight: a held blow from a fight cleared some other way is dropped.
+  Object.keys(window._bbHeld).forEach(id => { if (getFoe(id)) { _bbSay(id); _bbRemember(id, window._bbHeld[id]); } });
+  window._bbHeld = {};
+}
 async function boardAttack(id) {
   if (_bbBusy || encTurn() !== 'hero') return;
-  _bbBusy = true;
+  _bbBusy = true; window._bbHold = true;
   const f0 = getFoe(id), before = f0 ? parseInt(f0.endCur) || 0 : 0;
-  try { await playTells(() => heroAttackFoe(id, { bare: true })); _bbSay(id); _bbRemember(id, before); } finally { _bbBusy = false; }
+  try {
+    await playTells(() => heroAttackFoe(id, { bare: true }));
+    // Under your portrait at once; told in the story once the ✦ are spent.
+    _bbRemember(id, before);
+    if (_encPierceState[id]) window._bbHeld[id] = before;
+    else _bbSay(id);
+  } finally { _bbBusy = false; window._bbHold = false; }
   if (typeof renderPlay === 'function') renderPlay();
   // A hit with ✦ to spare can Pierce (Core Rules p.99): the board waits for that choice instead of
   // letting the foes strike at once. Every ✦ on the board used to go to waste (playtest 7, M4).
@@ -4738,7 +4768,11 @@ function _bbRemember(id, before) {
     the board used to wait on "The fight goes on" with nothing left to choose (sweep 2026-12-10). */
 async function boardSpecial(id, kind) {
   if (_bbBusy || !_encPierceState[id]) return;
-  playTells(() => encSpecial(id, kind)); _bbSay(id);
+  window._bbHold = true;
+  try {
+    playTells(() => encSpecial(id, kind));
+    if (!_encPierceState[id]) { const b = window._bbHeld[id]; delete window._bbHeld[id]; _bbSay(id); if (b != null) _bbRemember(id, b); }
+  } finally { window._bbHold = false; }
   if (typeof renderPlay === 'function') renderPlay();
   if (!Object.keys(_encPierceState).length && battleBoardOn()) { await _boardFoesTurn(); return; }
   renderBattleBoard();

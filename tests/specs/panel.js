@@ -143,6 +143,94 @@ module.exports = {
     checks.push({ ok: !lost.err && lost.shown,
       msg: `a hero's own Useful Items show in Build step 6, so they can be changed (${JSON.stringify(lost)})` });
 
+    // ---- B1. Council and long-task rolls reach the journal ----
+    const jskill = await safe(reset + `
+      journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
+      const ra = window.alert; window.alert = () => {};
+      document.getElementById('se-task').value = 'Mend the bridge';
+      startSkillEndeavour(); rollSkillEndeavourAttempt('Craft'); rollSkillEndeavourAttempt('Athletics');
+      window.alert = ra; ${shut}
+      const lines = journal.entries.map(e => e.text);
+      char.skillEndeavour = null; saveCharacter();
+      return { n: lines.filter(t => /^(Craft|Athletics): /.test(t)).length, sample: lines.slice(-2) };`);
+    checks.push({ ok: !jskill.err && jskill.n === 2,
+      msg: `each roll of a long task is written into the journal (${JSON.stringify(jskill)})` });
+
+    // ---- B2. The Fellowship Phase journal line says what the rest did ----
+    const fpj = await safe(reset + `
+      journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
+      char.fpWizardState = null; char.hopeCur = 1; saveCharacter();
+      const rc = window.confirmStyled; window.confirmStyled = async () => true;
+      const ra = window.alert; window.alert = () => {};
+      openFPWizard(true); fpState.phaseType = 'ordinary'; fpApplyRecovery(); fpState.selectedUndertakings = [];
+      await fpComplete(); window.confirmStyled = rc; window.alert = ra; ${shut}
+      return journal.entries.map(e => e.text).filter(t => /Fellowship Phase/.test(t));`);
+    checks.push({ ok: !fpj.err && Array.isArray(fpj) && fpj.some(t => /Rest: /.test(t) && /Hope/.test(t)),
+      msg: `the Fellowship Phase journal line says what the rest gave back (${JSON.stringify(fpj)})` });
+
+    // ---- B3. Two chapters in a row with the same title become one ----
+    const chap = await safe(reset + `
+      journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
+      playScene('At Bree — afterwards'); playScene('At Bree — afterwards');
+      return journal.scenes.map(sc => sc.title);`);
+    checks.push({ ok: !chap.err && Array.isArray(chap) && chap.filter(t => /afterwards/.test(t)).length === 1,
+      msg: `an empty chapter does not leave two chapters with the same title (${JSON.stringify(chap)})` });
+
+    // ---- B4. The story export reads as a tale: no rules ledger ----
+    const exp = await safe(reset + `
+      journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
+      ensureActiveScene(); pushBlock('prose', 'note', 'We walked all night.', 'manual');
+      journalAuto('dice', 'roll', 'Awareness 14 vs TN 13 → Success');
+      let md = ''; const RB = window.Blob; window.Blob = function (parts) { md = parts.join(''); return new RB(parts); };
+      const rc = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {};
+      exportChronicleMarkdown('split'); window.Blob = RB; HTMLAnchorElement.prototype.click = rc;
+      return md;`);
+    checks.push({ ok: typeof exp === 'string' && /We walked all night/.test(exp) && !/vs TN 13/.test(exp) && !/Rules Bits/i.test(exp),
+      msg: `the story export keeps the prose and drops the dice ledger (${JSON.stringify(String(exp).slice(0, 200))})` });
+
+    // ---- B5. Journal controls name their line or chapter (screen readers heard 12 identical buttons) ----
+    const labels = await safe(reset + `
+      journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
+      playScene('First chapter'); pushBlock('prose', 'note', 'Line one about the ford.', 'manual');
+      playScene('Second chapter'); pushBlock('prose', 'note', 'Line two about the hill.', 'manual');
+      openNavGroup('journal'); renderChronicle();
+      const L = [...document.querySelectorAll('#ch-timeline [aria-label]')].map(b => b.getAttribute('aria-label'));
+      openNavGroup('play');
+      const dup = L.filter((x, i) => L.indexOf(x) !== i);
+      return { n: L.length, dup: [...new Set(dup)].slice(0, 5) };`);
+    checks.push({ ok: !labels.err && labels.n > 4 && labels.dup.filter(x => !/^(Earlier|Later|‹|›)/i.test(x)).length === 0,
+      msg: `every journal control has its own spoken name (${JSON.stringify(labels)})` });
+
+    // ---- B6. Ending a session twice counts one session; the seal shows the new count on return ----
+    const ses = await safe(reset + `
+      const s = sagaState(); s.sessions = 3; s.inSession = true; s.sessionDay = new Date().toDateString(); s.sessionClosedDay = null; saveCharacter();
+      journal.entries = []; saveJournal();
+      const rc = window.confirmStyled, rp = window.promptStyled, ra = window.alertStyled;
+      window.confirmStyled = async () => true; window.promptStyled = async () => 'At the ford.'; window.alertStyled = async () => {};
+      await sagaEndSession(); await sagaEndSession();
+      window.confirmStyled = rc; window.promptStyled = rp; window.alertStyled = ra; ${shut}
+      const afterEnd = s.sessions, lines = journal.entries.filter(e => e.text === 'At the ford.').length;
+      // next day: opening the app counts a session, and the seal shows it
+      s.sessionDay = 'Mon Jan 01 2001'; s.sessionClosedDay = null; s.inSession = false; saveCharacter(); render();
+      _playFeed.length = 0; playWelcomeBack();
+      const seal = (document.getElementById('camp-seals') || {}).textContent || '';
+      return { afterEnd, lines, now: s.sessions, seal };`);
+    checks.push({ ok: !ses.err && ses.afterEnd === 3 && ses.lines === 1,
+      msg: `ending a session twice counts it once and writes the closing line once (${JSON.stringify(ses)})` });
+    checks.push({ ok: !ses.err && ses.now === 4 && /4/.test(ses.seal),
+      msg: `opening the app on a new day shows the new session number on the seal (${JSON.stringify(ses)})` });
+
+    // ---- B7. After reopening an ended saga, "Welcome back" does not quote the ending ----
+    const reo = await safe(reset + `
+      const s = sagaState(); journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
+      ensureActiveScene(); pushBlock('prose', 'note', 'I sharpen my sword by the fire.', 'manual');
+      s.ended = true; s.endedHow = 'He went home and did not travel again.'; pushBlock('prose', 'note', s.endedHow, 'manual');
+      const rc = window.confirmStyled; window.confirmStyled = async () => true; await sagaReopen(); window.confirmStyled = rc;
+      s.lastLine = null; s.inSession = false; saveCharacter(); _playFeed.length = 0; playWelcomeBack();
+      return _playFeed.map(x => x.html || x.text || String(x)).join(' ');`);
+    checks.push({ ok: typeof reo === 'string' && /sharpen my sword/.test(reo) && !/did not travel again/.test(reo),
+      msg: `after reopening an ended saga, Welcome back quotes the story, not the ending (${JSON.stringify(String(reo).slice(0, 200))})` });
+
     checks.push({ ok: errors.length === 0, msg: `no page errors (${errors.slice(0, 3).join(' | ')})` });
     await context.close();
     return { checks };

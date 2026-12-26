@@ -447,7 +447,7 @@ function _tblFeedHtml(n) {
   if (!rows.length) return '';
   const mine = f => f.uid === Sync.uid && !tableIsGm();
   return `<div class="card tbl-feed"><h3 class="card-title">At the table</h3>${rows.map(f =>
-    `<div class="tbl-frow${f.uid === Sync.uid ? ' me' : ''}"><strong>${escapeHtml(f.name || 'Hero')}</strong> <span>${escapeHtml(f.text || '')}</span>${mine(f) ? `<button type="button" class="beat-quill${_tblNotes[f.id] ? ' has' : ''}" onclick="tableQuill('${f.id}')" aria-label="Write about this in your journal" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg></button>` : ''}</div>` +
+    `<div class="tbl-frow${f.uid === Sync.uid ? ' me' : ''}"><strong>${escapeHtml(f.name || 'Hero')}</strong> <span>${escapeHtml(f.text || '')}</span>${mine(f) ? `<button type="button" class="beat-quill${_tblNotes[f.id] ? ' has' : ''}" onclick="tableQuill('${f.id}')" aria-label="Write in your journal about: ${escapeHtml(String(f.text || '').slice(0, 40))}" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg></button>` : ''}</div>` +
     (_tblNotes[f.id] || []).map(t => `<div class="beat-note">${escapeHtml(t)}</div>`).join('') +
     (mine(f) && _tblQuillId === f.id ? `<div class="quill-box"><textarea id="tbl-quill-ta" rows="2" placeholder="What happened, in your own words?" aria-label="Write about this moment" oninput="window._tblQuillDraft=this.value"></textarea>
       <div class="qb-row"><button type="button" class="btn btn-quiet" onclick="tableQuill(null)">Cancel</button><button type="button" class="btn btn-secondary" onclick="tableQuillSave('${f.id}')">Save to journal</button></div></div>` : '')).join('')}</div>`;
