@@ -5073,7 +5073,7 @@ async function sagaEnd() {
     'they <em>fall</em>, and your journal becomes their memorial; they <em>pass on</em> — sailing West, ' +
     'or going under the Mountain; or they simply <em>stop</em>, because the tale you wanted to tell is told.<br><br>' +
     'Write the last line. (You can reopen the story later if you change your mind.)',
-    '', '🏁 End your saga', 'e.g. He went home to Bree, and did not travel again.');
+    '', '🏁 End your saga', 'e.g. They went home, and did not travel again.');
   if (how === null) return;
   s.ended = true;
   s.endedHow = String(how).trim() || (fell ? `${char.name || 'The hero'} fell, and did not rise again.` : 'The tale is told.');
@@ -8017,7 +8017,7 @@ function renderSceneBoard() {
         html = `<div class="sb-top"><span class="sb-face task"><svg class="ic" aria-hidden="true"><use href="#i-hammer"/></svg></span>
           <div><div class="sb-kicker">A long task · ${risk}</div><strong class="sb-title">${escapeHtml(_namedOr(e.task, 'A long, hard task'))}</strong></div></div>
           <div class="sb-ask">Which skills fit this task? Pick up to four. <small>(The number is your rating in it.)</small></div>
-          <div class="sb-fit" role="group" aria-label="Skills that fit the task">${all.map(n => `<button type="button" class="chip sb-fit-chip${pick.includes(n) ? ' on' : ''}" aria-pressed="${pick.includes(n)}" onclick="sbFitToggle('${n}')">${n} <small>${_heroSkill(n).rating}</small></button>`).join('')}</div>
+          <div class="sb-fit" role="group" aria-label="Skills that fit the task">${all.map(n => `<button type="button" class="chip sb-fit-chip${pick.includes(n) ? ' on' : ''}" aria-pressed="${pick.includes(n)}" onclick="sbFitToggle('${n}')">${n} <small>${parseInt(((char.skills || {})[n] || {}).rating) || 0}</small></button>`).join('')}</div>
           <div class="sb-fit-acts"><button type="button" class="btn" data-bot="sb-fit-done" onclick="sbFitDone(false)"${pick.length ? '' : ' aria-disabled="true"'}>These fit</button>
             <button type="button" class="btn btn-quiet" data-bot="scene-act" data-bot-act="sbFitDone" onclick="sbFitDone(true)">Show my best skills instead</button></div>`;
       } else {
