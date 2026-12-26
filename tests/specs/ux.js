@@ -594,7 +594,7 @@ module.exports = {
       out.hasJumpLinks = /Combat tab|Character tab/.test(txt());
       // fully built hero: everything ticked + the done message
       Object.assign(char, { culture: 'Bardings', calling: 'Warden', strRating: 5, hrtRating: 4, witRating: 3,
-        name: 'Beran', age: 32, safeHaven: 'Lake-town', features: 'Bold', standard: 'Common',
+        name: 'Beran', age: 32, safeHaven: 'Lake-town', features: 'Bold, Fair', featuresPicked: ['Bold', 'Fair'], cultureFavoured: 'Awe', callingFavoured: ['Healing', 'Hunting'], favSeen: true, standard: 'Common',
         weapons: [{ name: 'Sword', dmg: 4 }], armourProt: 2, usefulItems: ['Rope'], skills: { Athletics: 2 } });
       saveCharacter(); render();
       const t = txt();

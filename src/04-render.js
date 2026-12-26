@@ -694,7 +694,12 @@ function fpApplyRecovery() {
 
   // Clear any active-FP bonuses from previous phase (they expire at start of new FP).
   // We do this here so the player can still see them while reviewing, but they're reset before this phase's undertakings.
-  char.activeFPBonuses = { strengthenFellowship: false, ponderMaps: false };
+  // Strengthen Fellowship and a patron's Meet Patron bonus each add +1 Fellowship rating "until the
+  // next Fellowship Phase": take back what the last phase gave before this phase's undertakings.
+  const _prevB = char.activeFPBonuses || {};
+  const _undo = (_prevB.strengthenFellowship ? 1 : 0) + (_prevB.patronFellowship ? 1 : 0);
+  if (_undo) char.fellowshipRating = Math.max(0, (parseInt(char.fellowshipRating) || 0) - _undo);
+  char.activeFPBonuses = { strengthenFellowship: false, ponderMaps: false, patronFellowship: false };
   // Reset song usage flags for the upcoming Adventuring Phase
   if (Array.isArray(char.songs)) char.songs.forEach(s => { s.used = false; });
 
@@ -958,6 +963,14 @@ async function fpComplete() {
             log.push(`📝 Visiting the Treasury: no unlock selected (narrative)`);
           }
         }
+        break;
+      case 'meet-patron':
+        // Bilbo's printed ability: "Raise Fellowship by +1 when choosing Meet Patron undertaking to visit Bilbo".
+        if (patronKey(char.patron) === 'Bilbo Baggins') {
+          char.activeFPBonuses.patronFellowship = true;
+          char.fellowshipRating = (parseInt(char.fellowshipRating) || 0) + 1;
+          log.push(`✅ Meet Patron: you visit Bilbo — +1 Fellowship rating until the next Fellowship Phase`);
+        } else log.push(`📝 ${u.name}: ${UNDERTAKING_TELL[u.name] || 'play it out in your story'}`);
         break;
       default:
         // Narrative-only undertakings — just record in log
@@ -5397,6 +5410,9 @@ function owedChoices(C, opts) {
   if (char.retired) return [];
   const out = [];
   if (char.boutDue) out.push(C('🌑 Face the Bout of Madness', 'triggerBoutNow()', 'Your Shadow has filled your Hope — take a Flaw, and the Shadow clears.'));
+  // Choosing "On my own" after a hand build raises the budget from 10 to 15: say so, and lead there.
+  { const left = typeof peLeft === 'function' ? peLeft() : 0;
+    if (left > 0) out.push(C(`📜 Spend ${left} creation point${left === 1 ? '' : 's'}`, 'openPeStep()', isSolo() ? 'Heroes who play alone get 15 creation points, not 10. These are still yours to spend on skills.' : 'You have creation points you never spent. Spend them on skills.')); }
   if (typeof isSolo === 'function' && isSolo() && typeof huntThreshold === 'function') {
     const hunt = huntThreshold(char), ea = parseInt(char.eyeAwareness) || 0;
     if (hunt > 0 && ea >= hunt) out.push(C('👁 The Eye finds you', 'rollRevelationEpisode()', `Eye Awareness ${ea} has reached the Hunt (${hunt}) — a Revelation Episode.`));
@@ -5429,6 +5445,10 @@ function playFortune(roll) {
     const label = ill ? 'Ill-Fortune' : 'Fortune';
     playSay(`<strong>${label}:</strong> ${escapeHtml(out.entry.text)}`);
     render();
+    if (ill && out.entry.roll === 6 && typeof chooseLostItem === 'function') {
+      saveCharacter(); renderPlay();
+      return chooseLostItem().then(n => { if (n) playSay(`You lose your <strong>${escapeHtml(n)}</strong>.`, 'aside'); saveCharacter(); renderPlay(); });
+    }
   }
   saveCharacter(); renderPlay();
 }
@@ -6075,6 +6095,18 @@ async function playSetOut() {
   char.journey = { active: true, origin: fromHere, destination: String(dest).trim() || 'somewhere',
     totalHexes: far, hardTerrainHexes: 0, road, currentHex: 0, season: calendarSeason(), region: _regionLabel(char.huntRegion || 'wild'),
     forcedMarch: false, mounted: false, deeps, roles: {}, travelFatigue: 0, daysElapsed: 0, events: [], nextEventHex: null };
+  // "By the map" is the map's own road: keep it, so each event uses the land of its hex and the
+  // perilous areas it crosses stop the march, as a road picked on the map does (panel 2026-12-26).
+  if (byMap && far === byMap && typeof mapRouteFor === 'function') {
+    const R = mapRouteFor(here, dest);
+    if (R && R.hexes === far) {
+      Object.assign(char.journey, { route: R.path, routeLands: R.lands, hardTerrainHexes: R.hard, perilRating: R.destPeril || 0 });
+      const counts = {}; R.lands.slice(1).split('').forEach(k => { if (typeof MAP_LAND !== 'undefined' && MAP_LAND[k]) counts[k] = (counts[k] || 0) + 1; });
+      const most = Object.keys(counts).sort((x, y) => counts[y] - counts[x])[0];
+      if (most) char.journey.region = MAP_LAND[most];
+      _armRoutePerils(char.journey);
+    }
+  }
   sagaState().step = 'journey';
   saveCharacter();
   playClearFeed();

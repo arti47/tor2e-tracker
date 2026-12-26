@@ -81,8 +81,18 @@ function openNavGroup(gid) {
 /** Build is for making a hero. It sits in the Hero group until the hero is built, then leaves the
     bar; it is still reached from Menu → Creation steps, from Edit on the sheet, and from any link
     that clicks its tab (it stays while open). */
+/** Creation points a hand-built hero has not spent (a ready-made hero, who spent none, has none). */
+function peLeft() {
+  if (!char || !char.culture || char.retired) return 0;
+  const spent = parseInt(char.peSpent) || 0;
+  if (spent <= 0 || typeof getPEBudget !== 'function' || !Object.keys(char.skillsBaseline || {}).length) return 0;
+  return Math.max(0, getPEBudget() - spent);
+}
+/** Open Build at Previous Experience (step 3). */
+function openPeStep() { openBuild(); if (typeof buildGoStep === 'function') buildGoStep(2); }
 function heroBuilt() {
   if (!char || !char.culture) return false;
+  if (peLeft() > 0) return false;
   if (char.saga && char.saga.started) return true;
   return typeof _buildSteps === 'function' && _buildSteps().every(s => s.done);
 }
@@ -1186,10 +1196,10 @@ function rollDice(skillLabel) {
 
   // Pierce special damage (Core Rules p.99): on a successful attack with Swords/Bows/Spears and
   // success icons remaining, spend 1 ✦ to push Feat +1/+2/+3 (max 10) — can trigger Piercing Blow.
-  const pierceTable = { Swords: 1, Bows: 2, Spears: 3 };
-  const pierceBonus = pierceTable[diceState.lastAttackProf];
+  const pierceBonus = pierceBonusFor(diceState.lastAttackProf);
+  const pbAt = keenActive ? 9 : 10;
   const pierceEligible = diceState.isAttack && pierceBonus && icons > 0
-    && chosenFeat.value < 10 && !chosenFeat.special && !isAutoFail
+    && chosenFeat.value < pbAt && !chosenFeat.special && !isAutoFail
     && outcome.startsWith('SUCCESS');
   const pierceDiv = document.getElementById('pierce-action');
   if (pierceDiv) {
@@ -1200,12 +1210,12 @@ function rollDice(skillLabel) {
         oldIcons: icons,
         bonus: pierceBonus,
         profName: diceState.lastAttackProf,
-        tn,
+        tn, pbAt,
         isAutoFail,
         successDiceVisualTotal: successRolls.reduce((sum, s) => sum + (s.wearied ? 0 : s.value), 0)
       };
       const newFeat = Math.min(10, chosenFeat.value + pierceBonus);
-      const piercedNow = newFeat === 10 ? ' = <strong>Piercing Blow!</strong>' : '';
+      const piercedNow = newFeat >= pbAt ? ' = <strong>Piercing Blow!</strong>' : '';
       pierceDiv.innerHTML = `<button onclick="applyPierce()" style="background:var(--warn-orange);color:white;border:none;border-radius:var(--r-sm);padding:8px 14px;font-size:var(--fs-sm);font-weight:600;cursor:pointer">🗡️ Pierce: spend 1 ✦ (${diceState.lastAttackProf} +${pierceBonus}) → Feat ${chosenFeat.value}→${newFeat}${piercedNow}</button>`;
     } else {
       pierceDiv.innerHTML = '';
@@ -2579,6 +2589,7 @@ function openPicker(sel) {
   };
   [...sel.children].forEach(ch => {
     if (ch.tagName === 'OPTGROUP') {
+      if (ch.style.display === 'none' || ch.hidden) return;   // e.g. the Moria callings outside Moria
       const h = document.createElement('div'); h.className = 'pick-group'; h.textContent = ch.label; list.appendChild(h);
       [...ch.children].forEach(addOpt);
     } else addOpt(ch);

@@ -60,6 +60,38 @@ function fortuneTableRoll(isIll) {
   return { r, entry };
 }
 
+/** Ill-Fortune 6, "A favoured weapon or item is lost, broken, or sacrificed": the app used to print it
+    and change nothing, so the lost item went on giving its bonus. Ask which, take it away, offer Undo. */
+function _losableItems() {
+  const out = [];
+  (char.weapons || []).forEach((w, i) => { if (w && w.name) out.push({ label: w.name, kind: 'weapon', i }); });
+  if ((parseInt(char.armourProt) || 0) > 0) out.push({ label: char.armourNotes || 'Your armour', kind: 'armour' });
+  if ((parseInt(char.helmProt) || 0) > 0) out.push({ label: 'Your helm', kind: 'helm' });
+  if ((parseInt(char.shieldBase) || parseInt(char.shieldTotal) || 0) > 0) out.push({ label: char.shieldNotes || 'Your shield', kind: 'shield' });
+  (char.usefulItems || []).forEach((n, i) => out.push({ label: n, kind: 'useful', i }));
+  (char.magicalItems || []).forEach((m, i) => { if (m && m.name) out.push({ label: m.name, kind: 'magic', i }); });
+  return out;
+}
+async function chooseLostItem() {
+  const items = _losableItems();
+  if (!items.length) return null;
+  const pick = await showModal({ title: 'Which is lost?',
+    message: 'Ill-Fortune: a favoured weapon or item is lost, broken or sacrificed. Choose which. It is taken off your sheet (you can undo it).',
+    buttons: [...items.map((it, k) => ({ label: it.label, value: String(k) })), { label: 'None of these — tell it another way', value: 'none', cancel: true }] });
+  if (pick == null || pick === 'none') return null;
+  const it = items[parseInt(pick)]; if (!it) return null;
+  if (typeof snapshot === 'function') snapshot();
+  if (it.kind === 'weapon') char.weapons.splice(it.i, 1);
+  else if (it.kind === 'armour') { char.armourProt = 0; char.armourLoad = 0; char.armourNotes = ''; }
+  else if (it.kind === 'helm') { char.helmProt = 0; char.helmLoad = 0; }
+  else if (it.kind === 'shield') { char.shieldBase = 0; char.shieldTotal = 0; char.shieldLoad = 0; char.shieldNotes = ''; }
+  else if (it.kind === 'useful') char.usefulItems.splice(it.i, 1);
+  else if (it.kind === 'magic') { char.magicalItems.splice(it.i, 1); char.otherLoad = Math.max(0, (parseInt(char.otherLoad) || 0) - 1); }
+  if (typeof recomputeLoad === 'function') recomputeLoad();
+  saveCharacter(); render();
+  showToast(`${it.label} is lost.`, typeof undoLast === 'function' ? { label: 'Undo', fn: undoLast } : undefined);
+  return it.label;
+}
 function rollAutoFortune(type) {
   // Roll on the Fortune or Ill-Fortune table inline. Same logic as the Oracle tab roller,
   // but result is appended to the dice tab's result summary for in-context narrative.
@@ -70,6 +102,7 @@ function rollAutoFortune(type) {
     const colour = isIll ? 'var(--btn-alert-bg)' : 'var(--gold)';
     summaryEl.innerHTML += `<br><span class="result-tag" style="background:${colour};color:white">${isIll?'🎲 Ill-Fortune':'🎲 Fortune'} (Feat ${r.label}): ${entry.text}</span>`;
   }
+  if (isIll && entry.roll === 6) setTimeout(() => chooseLostItem(), 50);
   // Disable the button once used
   const btn = document.getElementById('strider-fortune-action');
   if (btn) btn.remove();
@@ -131,7 +164,8 @@ function applyPierce() {
     if (newIcons === 1) level = 'Great';
     else if (newIcons >= 2) level = 'Extraordinary';
   }
-  const piercedNow = newFeat === 10;
+  const at = p.pbAt || 10;
+  const piercedNow = newFeat >= at;
 
   let summary = `<strong>vs TN ${p.tn}</strong> — ` +
     (outcome.startsWith('SUCCESS')
@@ -146,10 +180,10 @@ function applyPierce() {
 
   // Chain Pierce if there are still icons + room below 10
   const pierceDiv = document.getElementById('pierce-action');
-  if (newFeat < 10 && newIcons > 0) {
+  if (newFeat < at && newIcons > 0) {
     diceState.pendingPierce = { ...p, oldFeat: newFeat, oldTotal: newTotal, oldIcons: newIcons };
     const next = Math.min(10, newFeat + p.bonus);
-    const piercedNext = next === 10 ? ' = <strong>Piercing Blow!</strong>' : '';
+    const piercedNext = next >= at ? ' = <strong>Piercing Blow!</strong>' : '';
     pierceDiv.innerHTML = `<button onclick="applyPierce()" style="background:var(--warn-orange);color:white;border:none;border-radius:var(--r-sm);padding:8px 14px;font-size:var(--fs-sm);font-weight:600;cursor:pointer">🗡️ Pierce again: spend 1 ✦ → Feat ${newFeat}→${next}${piercedNext}</button>`;
   } else {
     diceState.pendingPierce = null;
@@ -1825,7 +1859,9 @@ async function heroAttackFoe(foeId, opts) {
   const roll = _doInlineRoll(dice, a.fav, tn);
   _suspendInlineEye(false);
   const hit = roll.outcome.startsWith('SUCCESS');
-  const piercing = hit && (roll.featSpecial === 'rune' || roll.featValue === 10 || (a.keen && roll.featValue >= 9));
+  // A Keen weapon strikes a Piercing Blow on 9 or more (the Keen reward); the Advanced tick still works.
+  const pbAt = weaponPbAt(w, a.keen);
+  const piercing = hit && (roll.featSpecial === 'rune' || (!roll.featSpecial && roll.featValue >= pbAt));
   const _botBefore = parseInt(f.endCur) || 0;
   if (hopeSpent) char.hopeCur = Math.max(0, (parseInt(char.hopeCur) || 0) - 1);
   const score = roll.featSpecial === 'rune' ? '★' : (roll.featSpecial === 'eye' ? '✗' : roll.total);
@@ -1851,10 +1887,10 @@ async function heroAttackFoe(foeId, opts) {
   // Heavy Blow, Fend Off, Pierce or Shield Thrust, the same one more than once if you like. They are
   // offered on the blow just struck, until the foes act (_encPierceState keeps its old name).
   delete _encPierceState[foeId];
-  const pierceBonus = { Swords: 1, Bows: 2, Spears: 3 }[prof] || 0;
+  const pierceBonus = pierceBonusFor(prof);
   if (hit && !f.slain && roll.icons > 0) {
-    _encPierceState[foeId] = { feat: roll.featValue, icons: roll.icons, bonus: pierceBonus, prof, weaponIdx: e.weaponIdx || 0,
-      canPierce: !!pierceBonus && !piercing && !roll.featSpecial && roll.featValue < 10 && !!w.inj && w.inj !== '—',
+    _encPierceState[foeId] = { feat: roll.featValue, icons: roll.icons, bonus: pierceBonus, prof, weaponIdx: e.weaponIdx || 0, pbAt,
+      canPierce: !!pierceBonus && !piercing && !roll.featSpecial && roll.featValue < pbAt && !!w.inj && w.inj !== '—',
       ranged: isRanged, twoH: w.grip === '2h', inj: w.inj };
   }
   a.hope = false;
@@ -1900,6 +1936,20 @@ function _encPiercingBlow(f, w) {
 
 /** Spend one ✦ to push the Feat die up (Swords +1 / Bows +2 / Spears +3, capped at 10).
     Reaching 10 opens the Piercing window and resolves it immediately. */
+/** The Feat die a weapon needs for a Piercing Blow: 10, or 9 with the Keen reward (or the Advanced tick). */
+function weaponPbAt(w, tick) {
+  const keen = !!tick || (w && Array.isArray(w.rewards) && w.rewards.includes('Keen'));
+  return keen ? 9 : 10;
+}
+/** What one Pierce adds to the Feat die: Swords +1, Bows +2, Spears +3; the Dour-handed virtue adds 1. */
+function pierceBonusFor(prof) {
+  const b = ({ Swords: 1, Bows: 2, Spears: 3 })[prof] || 0;
+  return b ? b + (typeof hasVirtue === 'function' && hasVirtue('Dour-handed') ? 1 : 0) : 0;
+}
+/** A Heavy Blow's extra Endurance loss: Strength, +1 two-handed, +1 with the Dour-handed virtue. */
+function heavyBlowFor(twoH) {
+  return (parseInt(char.strRating) || 0) + (twoH ? 1 : 0) + (typeof hasVirtue === 'function' && hasVirtue('Dour-handed') ? 1 : 0);
+}
 /** The Attribute Level of a foe: kept from the bestiary when it has one, else read back from its
     attack TN, which the app builds as 10 + Attribute Level (loremasterFoeToEncounter). */
 function foeAttrLevel(f) {
@@ -1912,15 +1962,16 @@ function encSpecialOptions(foeId) {
   if (!st || !f || f.slain || st.icons <= 0) return [];
   const round = parseInt(enc().round) || 1, str = parseInt(char.strRating) || 0;
   const opts = [];
-  const heavy = str + (st.twoH ? 1 : 0);
+  const heavy = heavyBlowFor(st.twoH);
   opts.push({ kind: 'heavy', label: `Heavy Blow: it loses ${heavy} more Endurance`, title: 'Any weapon: extra Endurance loss equal to your Strength rating (+1 with a two-handed weapon).' });
   if (!st.ranged) {
     const fb = ({ Swords: 2, Spears: 3 })[st.prof] || 1;
     opts.push({ kind: 'fend', label: `Fend Off: your Parry +${fb} this round`, title: 'Any close-combat weapon: Axes and Brawling +1, Swords +2, Spears +3, until the round ends.' });
   }
   if (st.canPierce) {
-    const nx = Math.min(10, st.feat + st.bonus);
-    opts.push({ kind: 'pierce', label: `Pierce: the Feat die ${st.feat} → ${nx}${nx === 10 ? ', a Piercing Blow' : ''}`, title: 'Swords +1, Bows +2, Spears +3 to the Feat die, up to 10.' });
+    const nx = Math.min(10, st.feat + st.bonus), at = st.pbAt || 10;
+    const left = st.icons > 1 && nx < at ? Math.ceil((at - st.feat) / st.bonus) : 0;
+    opts.push({ kind: 'pierce', label: `Pierce: the Feat die ${st.feat} → ${nx}${nx >= at ? ', a Piercing Blow' + (at === 9 ? ' (Keen)' : '') : (left && left <= st.icons ? ` (${left} Pierces reach a Piercing Blow)` : '')}`, title: `Swords +1, Bows +2, Spears +3 to the Feat die, up to 10. A Piercing Blow comes on ${at}${at === 9 ? ' (Keen)' : ''}.` });
   }
   const shield = (parseInt(char.shieldBase) || parseInt(char.shieldTotal) || 0) > 0 && !st.twoH;
   if (shield && str > foeAttrLevel(f) && parseInt(f.thrustRound) !== round)
@@ -1946,7 +1997,7 @@ function encSpecial(foeId, kind) {
   const round = parseInt(enc().round) || 1;
   let line = '', said = '';
   if (kind === 'heavy') {
-    const n = (parseInt(char.strRating) || 0) + (st.twoH ? 1 : 0);
+    const n = heavyBlowFor(st.twoH);
     f.endCur = Math.max(0, (parseInt(f.endCur) || 0) - n);
     line = ` · 💥 Heavy Blow: −${n} End → ${f.endCur}/${f.endMax}`;
     said = `Heavy Blow: the ${escapeHtml(f.name)} loses ${n} more Endurance.`;
@@ -1984,7 +2035,7 @@ function encPierce(foeId) {
   let line = (_encResults[foeId] || '').replace(/ <span style="color:var\(--text-faint\)">\[.*?\]<\/span>$/, '');
   line += ` · 🗡️ Pierce (${st.prof} +${st.bonus}): Feat ${before}→${st.feat}`;
   let said = `Pierce: the Feat die goes ${before} → ${st.feat}.`;
-  if (st.feat >= 10) {
+  if (st.feat >= (st.pbAt || 10)) {
     const pb = _encPiercingBlow(f, w);
     line += pb; said += ' ' + _encPierceSaid(pb, f);
     st.canPierce = false;            // the Piercing Blow is struck; any ✦ left buy something else
@@ -2760,20 +2811,27 @@ function renderUsefulItemsPicker() {
   budgetEl.innerHTML = `Standard of Living: <strong>${char.standard || '— set on Character tab —'}</strong> · Allowed: <strong>${allowed}</strong> · Picked: <strong>${picked.length}/${allowed}</strong>`;
 
   list.innerHTML = '';
-  USEFUL_ITEMS.forEach(item => {
+  // A ready-made hero's items are named on its sheet, not from the catalogue: show them too, so they
+  // can be taken off (they were invisible, and the full count disabled every catalogue row).
+  const known = new Set(USEFUL_ITEMS.map(x => x.name));
+  const own = picked.filter(n => !known.has(n)).map(n => ({ name: n, skill: '', desc: 'From your hero\'s sheet.' }));
+  [...own, ...USEFUL_ITEMS].forEach(item => {
     const isOn = picked.includes(item.name);
     const disabled = !isOn && picked.length >= allowed;
     const skillTag = item.skillAlt ? `${item.skill} or ${item.skillAlt}` : item.skill;
-    const row = document.createElement('div');
-    row.style.cssText = `display:flex;align-items:flex-start;gap:10px;padding:10px;cursor:${disabled?'not-allowed':'pointer'};border:1px solid ${isOn?'var(--red)':'var(--border)'};border-radius:var(--r-sm);margin-bottom:6px;background:${isOn?'var(--gold-soft)':disabled?'var(--bg-deep)':'var(--pure-white)'};opacity:${disabled?0.5:1}`;
+    const tagHtml = skillTag ? `<span style="color:var(--red);font-size:var(--fs-xs);font-weight:600">+1d ${skillTag}</span>` : '';
+    const row = document.createElement('button');
+    row.type = 'button'; row.className = 'pick-row';
+    row.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    row.style.cssText = `display:flex;align-items:flex-start;gap:10px;padding:10px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;border:1px solid ${isOn?'var(--red)':'var(--border)'};border-radius:var(--r-sm);margin-bottom:6px;background:${isOn?'var(--gold-soft)':disabled?'var(--bg-deep)':'var(--pure-white)'};opacity:${disabled?0.7:1}`;
     row.innerHTML = `
-      <div class="fav-check ${isOn ? 'checked' : ''}" style="flex-shrink:0;margin-top:2px"></div>
-      <div style="flex:1">
-        <strong>${item.name}</strong> <span style="color:var(--red);font-size:var(--fs-xs);font-weight:600">+1d ${skillTag}</span><br>
+      <span class="fav-check ${isOn ? 'checked' : ''}" aria-hidden="true" style="flex-shrink:0;margin-top:2px"></span>
+      <span style="flex:1">
+        <strong>${escapeHtml(item.name)}</strong> ${tagHtml}<br>
         <small style="color:var(--text-muted);font-size:var(--fs-xs)">${item.desc}</small>
-      </div>
+      </span>
     `;
-    if (!disabled) row.onclick = () => toggleUsefulItem(item.name);
+    row.onclick = () => toggleUsefulItem(item.name);
     list.appendChild(row);
   });
 }
@@ -3735,13 +3793,17 @@ function renderFeaturesPicker() {
   cultureFeats.forEach(f => {
     const isPicked = picked.includes(f);
     const disabled = !isPicked && picked.length >= 2;
-    const row = document.createElement('div');
-    row.style.cssText = `display:flex;align-items:center;gap:10px;padding:8px;cursor:${disabled?'not-allowed':'pointer'};opacity:${disabled?0.4:1}`;
+    // A real button (keyboard, switch and screen-reader users could not pick a plain text row).
+    // One not allowed yet stays pressable so it can say why (GOTCHA 21).
+    const row = document.createElement('button');
+    row.type = 'button'; row.className = 'pick-row';
+    row.setAttribute('aria-pressed', isPicked ? 'true' : 'false');
+    row.style.cssText = `display:flex;align-items:center;gap:10px;padding:8px;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;opacity:${disabled?0.6:1}`;
     row.innerHTML = `
-      <div class="fav-check ${isPicked ? 'checked' : ''}" style="cursor:${disabled?'not-allowed':'pointer'}"></div>
+      <span class="fav-check ${isPicked ? 'checked' : ''}" aria-hidden="true"></span>
       <span style="font-size:var(--fs-md)">${f}</span>
     `;
-    if (!disabled) row.onclick = () => toggleFeature(f);
+    row.onclick = () => toggleFeature(f);
     list.appendChild(row);
   });
 
@@ -3778,6 +3840,7 @@ function toggleFeature(f) {
   const idx = char.featuresPicked.indexOf(f);
   if (idx >= 0) char.featuresPicked.splice(idx, 1);
   else if (char.featuresPicked.length < 2) char.featuresPicked.push(f);
+  else { alertStyled('Your culture gives you <strong>2</strong> Distinctive Features and you have chosen both.<br><br>Tap one of your picks to un-choose it first, then pick this one.', 'Already picked 2'); return; }
   rebuildFeaturesText();
   saveCharacter();
   renderFeaturesPicker();
@@ -4017,6 +4080,7 @@ function bindBuilder() {
     `;
     info.style.display = 'block';
     btn.style.display = 'block';
+    if (!char.patron) applyPatron();
   };
 
   culturePick.onchange = () => {
@@ -4070,7 +4134,12 @@ function bindBuilder() {
     `;
     info.style.display = 'block';
     btn.style.display = 'block';
+    // Picking is the choice: with no calling yet, it takes effect now (no hidden second press).
+    if (!char.calling) applyCalling();
   };
+  document.getElementById('attr-set').addEventListener('change', e => {
+    if (!char.culture && culturePick.value && e.target.value !== '-1') applyCulture();
+  });
 }
 
 async function applyCulture() {
@@ -4091,12 +4160,14 @@ async function applyCulture() {
     attrs = c.attrSets[parseInt(setIdx)];
   }
 
+  if (char.culture === name && String(char.cultureSet) === String(setIdx)) { showToast(`${name} is already your culture.`); return; }
   // Ask only when there is something to lose: a hero with no culture yet has nothing to overwrite
   // (the UX bots flagged the "Are you sure?" on a brand-new hero as a pointless stop).
   if (char.culture && !await confirmStyled(`Apply ${name} defaults?\n\nThis will overwrite:\n• Culture, Cultural Blessing, Standard, Age\n• Attributes (Str ${attrs[0]} / Hrt ${attrs[1]} / Wit ${attrs[2]})\n• Endurance & Hope max\n• Skills & Combat Proficiencies\n• Distinctive Features list`, undefined, {yes:'Apply', no:'Keep my choices'})) return;
 
   // Apply
   char.culture = name;
+  char.cultureSet = String(setIdx);
   char.blessing = c.blessing;
   char.standard = c.standard;
   // `c.age` is a RANGE ("18-40") — a suggestion, not this hero's age. Take its midpoint as a
@@ -4176,21 +4247,27 @@ async function applyPatron() {
   const p = (typeof patronFor === 'function' ? patronFor(name) : null) || PATRONS[name];
   if (!p) return;
 
-  if (!await confirmStyled(`Apply ${name} as your Patron?\n\nThis will set your Patron field and add +${p.fpBonus} to your Fellowship.`, undefined, {yes:'Choose this Patron', no:'Pick another'})) return;
-
+  const same = typeof patronKey === 'function' ? patronKey(char.patron) === patronKey(name) : char.patron === name;
+  if (same) { showToast(`${name} is already your patron.`); return; }
+  // Ask only when it replaces a patron (picking the first one is the choice itself: panel 2026-12-26).
+  if (char.patron && !await confirmStyled(`Make ${name} your patron instead of ${char.patron}?`, undefined, {yes:'Choose this patron', no:'Keep ' + char.patron})) return;
+  // A new patron's Fellowship bonus replaces the old one's (it used to add both).
+  const old = char.patron ? ((typeof patronFor === 'function' ? patronFor(char.patron) : null) || PATRONS[char.patron]) : null;
+  const delta = p.fpBonus - (old ? (parseInt(old.fpBonus) || 0) : 0);
   char.patron = name;
-  char.fellowshipRating = (parseInt(char.fellowshipRating) || 0) + p.fpBonus;
-  char.fellowship = (parseInt(char.fellowship) || 0) + p.fpBonus;
+  char.fellowshipRating = Math.max(0, (parseInt(char.fellowshipRating) || 0) + delta);
+  char.fellowship = Math.max(0, (parseInt(char.fellowship) || 0) + delta);
 
   saveCharacter();
   render();
-  alert(`Patron set: ${name}\n\nAbility: ${p.ability}\nAgenda: ${p.agenda}\n\nFellowship bonus +${p.fpBonus} added.`);
+  showToast(`${name} is your patron: Fellowship +${p.fpBonus}. ${p.ability}.`);
 }
 
 async function applyCalling() {
   const name = document.getElementById('calling-pick').value;
   if (!name) return;
   const c = CALLINGS[name];
+  if (char.calling === name) { showToast(`${name} is already your calling.`); return; }
 
   if (char.calling && !await confirmStyled(`Apply ${name} defaults?\n\nThis will overwrite:\n• Calling, Shadow Path\n• First 2 of 3 Favoured skills will be pre-selected (use Favoured Skills picker to adjust)`, undefined, {yes:'Apply', no:'Keep my choices'})) return;
 
@@ -4387,8 +4464,10 @@ function _buildSteps() {
     { done: !!c.culture,                       label: 'Pick a <strong>Heroic Culture</strong>', where: 'step 1 below' },
     { done: !!c.culture && !!(c.strRating && c.hrtRating && c.witRating), label: 'Choose an <strong>Attribute set</strong>', where: 'step 1 below' },   // a blank hero already carries placeholder ratings — only counts once a culture is applied
     { done: !!c.calling,                       label: 'Pick a <strong>Calling</strong>', where: 'step 1 below' },
-    { done: (c.favouredSkills || []).length > 0 || Object.values(c.skills || {}).length > 0, label: 'Mark your <strong>Favoured skills</strong>', where: 'step 4 below' },
-    { done: String(c.features || '').trim().length > 0, label: 'Choose <strong>Distinctive Features</strong>', where: 'step 5 below' },
+    // Ticked only once the player has chosen: the old tests (any skill object; any features text)
+    // were true as soon as a Culture or Calling was applied (panel 2026-12-26).
+    { done: !!c.culture && !!c.cultureFavoured && (!c.calling || (c.callingFavoured || []).length >= 2) && (!!c.favSeen || (typeof _buildShowAll === 'function' && _buildShowAll())), label: 'Mark your <strong>Favoured skills</strong>', where: 'step 4 below' },
+    { done: (c.featuresPicked || []).length >= 2, label: 'Choose <strong>Distinctive Features</strong>', where: 'step 5 below' },
     { done: weapons.length > 0,                label: 'Equip <strong>War Gear</strong> — at least one weapon', where: 'Gear tab', tab: 'gear' },
     { done: !!c.armourProt || !!c.shieldTotal, label: 'Pick <strong>armour or a shield</strong>', where: 'Gear tab', tab: 'gear' },
     { done: String(c.name || '').trim().length > 0, label: 'Give your hero a <strong>Name</strong>', where: 'Character tab', tab: 'character' },
@@ -4419,6 +4498,8 @@ let buildStep = 0;
 function _buildShowAll() { try { return localStorage.getItem('tor2e-buildall') === '1'; } catch (e) { return false; } }
 function buildGoStep(n) {
   buildStep = Math.max(0, Math.min(BUILD_WIZ_STEPS.length - 1, n));
+  // The culture and calling pre-pick Favoured skills; the step counts as done once you have seen it.
+  if (buildStep === 3 && char && char.culture && !char.favSeen) { char.favSeen = true; saveCharacter(); }
   renderBuildWizard();
   const top = document.getElementById('build-stepper');
   if (top && !_buildShowAll()) top.scrollIntoView({ block: 'start' });

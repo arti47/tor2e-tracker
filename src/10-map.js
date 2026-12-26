@@ -138,6 +138,13 @@ function mapStretches(fromName, toName) {
   if (!a || !b || a === b) return null;
   try { const r = HexMap.route([[a[1], a[2]], [b[1], b[2]]]); return r && r.hexes > 0 ? r.hexes : null; } catch (e) { return null; }
 }
+/** The whole road between two named places, as the map picker would give it (null when either
+    is not on the map). Setting out "By the map" keeps this, so its lands and perilous areas count. */
+function mapRouteFor(fromName, toName) {
+  const a = mapPlaceByName(fromName), b = mapPlaceByName(toName);
+  if (!a || !b || a === b) return null;
+  try { const r = HexMap.route([[a[1], a[2]], [b[1], b[2]]]); return r && r.hexes > 0 ? r : null; } catch (e) { return null; }
+}
 /** The printed towns nearest a named place — somewhere a newcomer could set out for. */
 function nearbyPlaces(fromName, n) {
   const a = mapPlaceByName(fromName); if (!a || a.length < 5) return [];
