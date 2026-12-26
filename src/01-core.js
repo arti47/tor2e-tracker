@@ -1486,7 +1486,7 @@ async function openEyeInfo() {
   const v = await showModal({ title: '👁 The Eye of the Enemy',
     message: `<p>How close the Enemy is to noticing you: <strong>${ea} of ${t}</strong>.</p>` +
       '<p><strong>It rises</strong> by 1 when an Eye shows on the big die on a roll outside a fight, by each point of Shadow you take, and when you use magic openly.</p>' +
-      `<p><strong>At ${t}</strong> (the Hunt threshold, set by where you are: ${escapeHtml(land)}) a <strong>Revelation Episode</strong> happens — the Enemy acts against you — and the count starts again.</p>` +
+      `<p><strong>At ${t}</strong> (the Hunt threshold for ${escapeHtml(land)}) a <strong>Revelation Episode</strong> happens — the Enemy acts against you — and the count starts again.</p>` +
       '<p><strong>It falls</strong> back to its starting value when a new adventure begins after a Fellowship Phase, and by 1 on a lucky Fortune roll.</p>',
     buttons: [{ label: 'Close', value: null, cancel: true }, { label: 'Open the Eye card', value: 'card', secondary: true }] });
   if (v === 'card') { const tab = document.querySelector('.tab[data-tab=character]'); if (tab) tab.click(); setTimeout(() => { const c = document.getElementById('eye-of-mordor-card'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); }

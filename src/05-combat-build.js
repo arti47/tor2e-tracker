@@ -4527,7 +4527,7 @@ function renderBuildWizard() {
     top = document.createElement('div'); top.id = 'build-stepper'; top.className = 'build-stepper';
     first.parentNode.insertBefore(top, first);
     foot = document.createElement('div'); foot.id = 'build-step-nav'; foot.className = 'build-step-nav';
-    const last = document.getElementById('virtues-card');
+    const last = document.getElementById(BUILD_WIZ_STEPS[BUILD_WIZ_STEPS.length - 1].cards.slice(-1)[0]) || document.getElementById('virtues-card');
     (last || first).parentNode.insertBefore(foot, last ? last.nextSibling : null);
   }
   if (!top) return;

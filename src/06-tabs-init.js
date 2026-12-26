@@ -72,6 +72,8 @@ function openNavGroup(gid) {
   // A roll's result belongs to the page it was made on: leaving it closes the drawer, which used to
   // stay up over ▶ Play and cover the battle board's stances (playtest 7, M6).
   if (typeof closeRollDrawer === 'function') closeRollDrawer();
+  // …and the dice picture on the Story screen goes with it (it lingered over the Hero page).
+  if (gid !== 'play' && typeof closeRollMoment === 'function') closeRollMoment();
   const g = NAV_GROUPS.find(x => x.id === gid); if (!g) return;
   const shown = g.tabs.filter(_tabShown);
   const pick = (_navLast[gid] && shown.includes(_navLast[gid])) ? _navLast[gid] : shown[0];

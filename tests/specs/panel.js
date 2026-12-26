@@ -441,7 +441,8 @@ module.exports = {
     const ui = await safe(reset + `
       renderPlay(); const hint = [...document.querySelectorAll('#play-body .ccard .c-hint')].filter(h => h.checkVisibility()).length;
       char.name = ''; char.safeHaven = ''; saveCharacter(); openBuild(); buildGoStep(BUILD_WIZ_STEPS.length - 1);
-      const nameBox = !!document.querySelector('#name-home-card input[data-field="name"]') && document.getElementById('name-home-card').checkVisibility();
+      const nameBox = !!document.querySelector('#name-home-card input[data-field="name"]') && document.getElementById('name-home-card').checkVisibility()
+        && /Name and home/.test((document.querySelector('#build-stepper .bs-label') || {}).textContent || '');
       const fin = [...document.querySelectorAll('#build-step-nav button')].map(b => b.textContent).join(' | ');
       openNavGroup('play'); return { hint, nameBox, fin };`);
     checks.push({ ok: !ui.err && ui.hint > 0, msg: `choice cards show their one-line description on screen (${JSON.stringify(ui)})` });
