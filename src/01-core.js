@@ -986,12 +986,27 @@ function offerMilestone(name, moriaName) {
   if (due.some(x => x.name === m.name)) return;
   due.push({ name: m.name, sp: m.sp, ap: m.ap });
   saveCharacter();
+  // A milestone whose fact is plain (a journey finished, a council held, a fight won…) is claimed
+  // at once, with Undo; only the patron's mission needs the player's word, and is asked when you
+  // head home (owner's choice 2026-12-26: beginners could not judge nine banners).
+  if (milestoneIsPlain(m.name)) { claimMilestone(due.length - 1, true); return; }
   // On ▶ Play the milestone banner already says it; the note is for a player who is elsewhere.
   const onPlay = (() => { const p = document.getElementById('panel-play'); return !!(p && p.classList.contains('active')); })();
   if (onPlay) { if (typeof renderPlay === 'function') renderPlay(); }
   else if (typeof showToast === 'function') showToast(`Milestone reached: ${m.name}. Claim it on the Story screen.`);
 }
-function claimMilestone(i) {
+function milestoneIsPlain(name) {
+  if (name !== 'Complete a patron\'s mission') return true;
+  return !!(char.saga && char.saga.errandDone === true);   // the player said yes when heading home
+}
+/** Undo an automatic claim: the points go back, and the milestone is let go. */
+function unclaimMilestone(name, sp, ap) {
+  char.skillPts = Math.max(0, (parseInt(char.skillPts) || 0) - (sp || 0));
+  char.advPts = Math.max(0, (parseInt(char.advPts) || 0) - (ap || 0));
+  if (typeof logTimeline === 'function') logTimeline('xp', `Milestone undone: ${name}`);
+  saveCharacter(); render(); if (typeof renderPlay === 'function') renderPlay();
+}
+function claimMilestone(i, auto) {
   const due = Array.isArray(char.milestonesDue) ? char.milestonesDue : [];
   const m = due[i]; if (!m) return;
   due.splice(i, 1);
@@ -1002,9 +1017,14 @@ function claimMilestone(i) {
   const award = [m.sp ? `+${m.sp} Skill point${m.sp > 1 ? 's' : ''}` : '', m.ap ? `+${m.ap} Adventure point${m.ap > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
   // Told beside the beat it belongs to, not as a new beat: a new one hid what you had just been
   // told (the three rumour words vanished the moment you claimed; sweep 2026-12-10).
+  const why = (typeof MILESTONE_WHY !== 'undefined' && MILESTONE_WHY[m.name]) || '';
   if (typeof playSay === 'function' && char.saga && char.saga.started) {
-    playSay(`Milestone claimed: ${escapeHtml(m.name)} — ${award}.`, 'aside');
+    playSay(`<strong>Milestone:</strong> ${why ? escapeHtml(why) + ' — ' : ''}${award}, to improve your hero later. <small>(${escapeHtml(m.name)})</small>`, 'aside');
     try { if (typeof pushBlock === 'function') pushBlock('auto', 'note', `Milestone: ${m.name}. ${award}.`, 'milestone'); } catch (e) {}
+  }
+  if (auto && typeof showToast === 'function') {
+    const nm = m.name, sp = m.sp, ap = m.ap;
+    showToast(`Milestone: ${award}.`, { label: 'Undo', fn: () => unclaimMilestone(nm, sp, ap) });
   }
   render(); if (typeof renderPlay === 'function') renderPlay();
 }

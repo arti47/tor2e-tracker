@@ -1743,7 +1743,28 @@ function _doInlineRoll(successDice, fav, tn, label, opts) {
     The rules have Hope spent BEFORE the dice are cast; only "Roll a skill" used to ask, so every
     Travel, event, attempt, healing or council roll went by without the choice. Asked only when
     there is Hope to spend; the die is added to the next hero roll (_doInlineRoll). */
-async function storyHope(what) {
+/** The chance a roll succeeds: the Feat die (1–10, the Eye counts 0 and fails a Miserable hero,
+    the Rune always succeeds; Favoured keeps the better of two, Ill-favoured the worse) plus `dice`
+    Success dice (Weary: 1–3 count 0). Exact, by counting every outcome. */
+function rollChance(dice, tn, fav, weary, miserable) {
+  dice = Math.max(0, parseInt(dice) || 0); tn = parseInt(tn) || 0;
+  let dist = [1];                                   // dist[s] = P(Success dice total = s)
+  const face = [1, 2, 3, 4, 5, 6].map(v => weary && v <= 3 ? 0 : v);
+  for (let i = 0; i < dice; i++) {
+    const nd = []; dist.forEach((p, s) => face.forEach(v => { nd[s + v] = (nd[s + v] || 0) + p / 6; })); dist = nd.map(x => x || 0);
+  }
+  const atLeast = need => dist.reduce((a, p, s) => a + (s >= need ? p : 0), 0);
+  const rank = f => f === 12 ? 13 : f === 11 ? 0 : f;     // Rune best, Eye worst
+  const outcome = f => f === 12 ? 1 : f === 11 ? (miserable ? 0 : atLeast(tn)) : atLeast(tn - f);
+  let p = 0;
+  if (fav === 'fav' || fav === 'ill') {
+    for (let a = 1; a <= 12; a++) for (let b = 1; b <= 12; b++) {
+      const keep = (fav === 'fav') === (rank(a) >= rank(b)) ? a : b; p += outcome(keep) / 144;
+    }
+  } else for (let f = 1; f <= 12; f++) p += outcome(f) / 12;
+  return p;
+}
+async function storyHope(what, diceOverride) {
   window._storyHopeDice = 0;
   if (window._storyHopeOff) return 0;                                 // the harness (GOTCHA 47)
   if (typeof tableActive === 'function' && tableActive()) return 0;   // a table sheet has its own rolls
@@ -1753,10 +1774,26 @@ async function storyHope(what) {
   const roadInsp = !!(char.striderMode && char.journey && char.journey.active);
   const spent = !!(typeof diceState !== 'undefined' && diceState.inspired);
   const insp = spent || roadInsp, n = insp ? 2 : 1;
+  // The question shows what is at stake — the target, the dice, the chance with and without Hope —
+  // and is not asked when the extra die would change almost nothing (owner's choice 2026-12-26:
+  // asked 16–25 times a saga with the odds hidden and "Spend" as the main button).
+  let odds = '';
+  const isSkill = typeof SKILLS !== 'undefined' && Object.values(SKILLS).some(a => a.includes(what));
+  if (isSkill) {
+    const sk = _heroSkill(what), dice = diceOverride != null ? diceOverride : sk.rating;
+    const despair = typeof shadowDespairActive === 'function' && shadowDespairActive();
+    const fav = sk.favoured && !despair ? 'fav' : despair && !sk.favoured ? 'ill' : 'normal';
+    const w = heroIsWeary(), m = heroIsMiserable();
+    const p0 = rollChance(dice, sk.tn, fav, w, m), p1 = rollChance(dice + n, sk.tn, fav, w, m);
+    if (p1 - p0 < 0.03) return 0;                    // it would change almost nothing: no question
+    const pc = x => Math.round(x * 100) + '%';
+    odds = `<p style="margin:0 0 8px">${escapeHtml(what)}: the big Feat die and ${dice} Success ${dice === 1 ? 'die' : 'dice'}, needing <strong>${sk.tn}</strong> or more.</p>` +
+      `<p style="margin:0 0 8px">Chance to succeed: <strong>${pc(p0)}</strong> without Hope · <strong>${pc(p1)}</strong> with it.</p>`;
+  }
   const v = await showModal({
     title: `Spend Hope on this ${what} roll?`,
-    message: `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${roadInsp && !spent ? ' — 2 dice, not 1, because a Strider on the road is Inspired' : insp ? ' (you are Inspired)' : char.striderMode ? ' (on the road it would be 2 dice: a Strider travelling is Inspired)' : ''}? You have ${hope} Hope. Spending is up to you. It is chosen before the dice are cast.`,
-    buttons: [{ label: `Spend 1 Hope (+${n}d)`, value: 'hope' }, { label: 'Roll without it', value: 'no', secondary: true }]
+    message: odds + `Spend 1 ${plainTerm('Hope', 'your spirit, spent for an extra die')} for +${n} ${n === 1 ? 'die' : 'dice'}${roadInsp && !spent ? ' — 2 dice, not 1, because a Strider on the road is Inspired' : insp ? ' (you are Inspired)' : char.striderMode ? ' (on the road it would be 2 dice: a Strider travelling is Inspired)' : ''}? You have ${hope} Hope. Spending is up to you. It is chosen before the dice are cast.`,
+    buttons: [{ label: 'Roll without it', value: 'no' }, { label: `Spend 1 Hope (+${n}d)`, value: 'hope', secondary: true }]
   });
   if (v !== 'hope') return 0;
   adj('hopeCur', -1);
@@ -5519,7 +5556,7 @@ function playFortuneBanner() {
   const k = char.saga && char.saga.fortuneOffer; if (!k || char.retired) return '';
   const ill = k === 'eye';
   return `<div class="ms-banner fortune-banner" role="note"><div class="ms-row"><svg class="ic" aria-hidden="true"><use href="#${ill ? 'i-eye' : 'i-star'}"/></svg>` +
-    `<span><strong>${ill ? 'An Eye on ' : 'A Gandalf Rune on '}${(char.saga.fortuneMore || []).length ? 'an earlier roll.' : 'that roll.'}</strong> <small>${ill ? 'You may roll on the Ill-Fortune table — a twist of bad luck the Enemy sends.' : 'You may roll on the Fortune table — a turn of good luck.'} Optional: worth it for the rolls that matter to your story.</small></span></div>` +
+    `<span><strong>${ill ? 'An Eye on ' : 'A Gandalf Rune on '}${(char.saga.fortuneMore || []).length ? 'an earlier roll.' : 'that roll.'}</strong> <small>${ill ? 'You may roll on the Ill-Fortune table — a twist of bad luck the Enemy sends.' : 'You may roll on the Fortune table — a turn of good luck.'} ${ill ? 'Why choose bad luck? Because a setback makes the tale: the best stories are the ones where things go wrong.' : 'Why roll? Good luck rarely comes free of a story.'} It is up to you — worth it for the moments that matter.</small></span></div>` +
     `<div class="fb-acts"><button type="button" class="btn btn-secondary" onclick="playFortune(true)">${ill ? 'Roll Ill-Fortune' : 'Roll Fortune'}</button>` +
     `<button type="button" class="btn btn-quiet" onclick="playFortune(false)">Not this time</button></div></div>`;
 }
@@ -5721,7 +5758,13 @@ function _playRoadChoices(C, homeward) {
     C('⚠️ Something happens on the road', 'playEvent()', 'Resolve it before you travel on.'),
     camp
   ];
-  if (jc.pendingScene) return SCENE_WAYS.map(([k, l, h]) => C(l, `meetScene('${k}')`, h));
+  // A friendly encounter (a gathering, a sanctuary) leads with talk, the fight last; a hostile one
+  // leads with the fight.
+  if (jc.pendingScene) {
+    const hostile = /confrontation|servants|enemy|ambush|foe/i.test(String(jc.pendingScene.detail || '') + ' ' + String(jc.pendingScene.name || ''));
+    const ways = hostile ? SCENE_WAYS : SCENE_WAYS.filter(w => w[0] !== 'fight').concat(SCENE_WAYS.filter(w => w[0] === 'fight'));
+    return ways.map(([k, l, h]) => C(l, `meetScene('${k}')`, h));
+  }
   if (jc.pendingEventRoll && jc.pendingEventRoll.skill) return [
     C(`🎲 Roll ${jc.pendingEventRoll.skill}`, 'playEventRoll()', 'The road is asking something of you.'),
     C('↷ Let it happen', 'playEventSkip()', 'Skip the roll and take what comes.')
@@ -5731,7 +5774,11 @@ function _playRoadChoices(C, homeward) {
   // A Perilous Area set on the Journey tab (or by the map) adds its own events; Play offers them too.
   const peril = parseInt(jc.perilEventsRemaining) || 0;
   const perilC = peril > 0 ? [C(`⚠️ Face the perilous area (${peril} left)`, 'playPeril()', 'A Perilous Area brings extra Journey Events.')] : [];
-  const attack = C('⚔️ Something attacks!', 'playFight()', 'Fights can break out on the road too.');
+  // Danger comes from the story, not a standing menu item: the card waits behind More, unless the
+  // event just met names an enemy, when the fight leads (owner's choice 2026-12-26).
+  const foeNamed = _eventNamesFoe(jc);
+  const attack = Object.assign(C(foeNamed ? '⚔️ The enemy attacks!' : '⚔️ Something attacks!', 'playFight()', foeNamed ? 'The road has brought an enemy to you.' : 'Fights can break out on the road too.'), foeNamed ? {} : { more: true });
+  if (foeNamed && !journeyPerilHolds(jc) && (parseInt(jc.currentHex) || 0) < (parseInt(jc.totalHexes) || 1)) return [attack, C('🥾 Travel onward', 'playTravel()', 'Leave it behind and cover ground.'), ...perilC, camp];
   // Inside a perilous area the road stops until its events are faced (Core Rules, Perilous Areas).
   if (journeyPerilHolds(jc)) return [C(`⚠️ Face ${jc.inPeril} (${peril} left)`, 'playPeril()', 'You cannot leave a perilous area until its events are faced.'), camp, attack];
   // At the end of the road there is no "onward": arriving leads.
@@ -5815,7 +5862,7 @@ function _playStepChoices() {
       C('🔮 Ask a yes/no question', 'playAsk()', 'When you need the world to decide something.'),
       C('🗣 Win someone over', "playCouncil('council')", 'A Council — when the stakes are social.'),
       C('🛠 A long, hard task', "playCouncil('endeavour')", 'A Skill Endeavour — search, build, mend over several tries.'),
-      C('⚔️ Something attacks!', 'playFight()', 'Pick the foe; the fight is fought right here.'),
+      Object.assign(C('⚔️ Something attacks!', 'playFight()', 'Pick the foe; the fight is fought right here.'), { more: true }),
       // The Fatigue rule promises a sheltered night lifts 1, but a town offered no way to rest (panel 2026-12-26).
       C('🛏 Rest the night here', 'playRest()', 'Your Endurance comes back. A night somewhere sheltered and safe also lifts 1 Fatigue.'),
       // An errand can lead on from here: Bree → Sarn Ford used to mean going home first (playtest 7, L20).
@@ -5954,6 +6001,15 @@ async function playAttempt() {
     ])
   });
   if (!pick) return;
+  // A failed attempt is not simply tried again: Core Rules — a roll is repeated only when the
+  // circumstances change. Until something else happens (another action, a rest, a new place),
+  // the same attempt here waits (owner's choice 2026-12-26).
+  const fa = sagaState().failedAt;
+  if (fa && fa.skill === pick && fa.place === _playPlaceKey() && fa.n === _playFeedN) {
+    const lbl = ((PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || pick).replace(/^\S+\s/u, '');
+    if (typeof showToast === 'function') showToast(`You just failed at “${lbl}”. Something has to change first — try another way, ask the Oracle, rest, or move on.`);
+    return;
+  }
   const sk = _heroSkill(pick);
   await storyHope(pick);
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${pick} · ${(PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || pick}`);
@@ -5969,6 +6025,7 @@ async function playAttempt() {
   playSay(ok
     ? '<em>Say what success looks like — in your head, or with the feather beside the line to write it down — then keep going.</em>'
     : '<em>Say what goes wrong (the feather beside the line writes it down). A failure should cost something or change the situation — it is not just "nothing happens". For example: it takes far longer than you hoped; someone notices you; something is lost or broken; or the way ahead is shut and you must find another.</em> ' + _oracleCostBtn(), 'aside');
+  try { sagaState().failedAt = ok ? null : { skill: pick, place: _playPlaceKey(), n: _playFeedN }; saveCharacter(); } catch (e) {}
   renderPlay();
 }
 
@@ -5985,7 +6042,7 @@ async function playTravel() {
   }
   const before = j.currentHex || 0, beforeDay = j.daysElapsed || 0;
   const sk = _heroSkill('Travel');
-  await storyHope('Travel');
+  await storyHope('Travel', marchingTravelDice(char.journey));
   const r = _doInlineRoll(marchingTravelDice(char.journey), sk.favoured ? 'fav' : 'normal', sk.tn, 'Travel · Marching Test');
   let ok = String(r.outcome).startsWith('SUCCESS');
   if (heroIsMiserable() && r.featSpecial === 'eye') ok = false;
@@ -6656,6 +6713,7 @@ async function playChamberSlip() {
 
 async function playFight() {
   if (_playDownGuard()) return;
+  if (char.journey && char.journey.active) { char.journey.foeMet = char.journey.currentHex; saveCharacter(); }   // the named enemy is met
   playSay('<strong>Something comes at you out of the dark.</strong>');
   playSay('The app suggests a foe from where you are and what just happened — take it, ask for something else, or pick your own. The fight is fought right here; when it is over, the story carries on.', 'aside');
   window._playFightPending = true;      // the first foe picked takes you to the fight
@@ -6676,6 +6734,13 @@ function playCouncil(kind) {
   if (typeof pickCouncilKind === 'function') pickCouncilKind(kind);
 }
 /** How the hero meets a Noteworthy Encounter: each answer opens the subsystem that runs it. */
+/** The last journey event, met at this very stretch, names an enemy: a stalking foe, a predator, a
+    dire confrontation, servants of the Enemy. Once acted on (a fight, or travelling on), it is gone. */
+function _eventNamesFoe(j) {
+  j = j || {}; const evs = j.events || []; const ev = evs[evs.length - 1]; if (!ev || ev.hex !== j.currentHex || j.foeMet === ev.hex) return false;
+  const t = [ev.ev && ev.ev.detail, ev.ev && ev.ev.name, ev.text].filter(Boolean).join(' ');
+  return /stalking enemy|predator|dire confrontation|servants of the enemy|ambush|orc|wolf|warg|troll|spider|brigand|outlaw/i.test(t);
+}
 const SCENE_WAYS = [
   ['fight', '⚔️ Fight it out', 'A fight, fought here.'],
   ['council', '🗣️ Talk your way through', 'A Council — win them over.'],
@@ -7519,11 +7584,26 @@ function firstRunHtml() {
   return `<div class="first-run">
     <div class="card ornate play-scene story-scene fr-scene">${art}<div class="ss-head"><div class="eyebrow">A tale of Middle-earth</div><h3 class="card-title">Who will you play?</h3></div></div>
     <p class="fr-sub">Pick a ready-made hero. The story starts at once.</p>
+    ${_soundAskHtml()}
     <div class="fr-cards">${main.join('')}</div>
     ${more.length ? `<details class="fr-more"><summary data-bot="first-more">More heroes</summary><div class="fr-cards">${more.join('')}</div></details>` : ''}
     <div class="fr-links"><button class="btn btn-secondary" data-bot="first-own" onclick="document.querySelector('.tab[data-tab=build]').click()">I'll make my own</button>
       <button class="btn btn-quiet" onclick="startTutorialFromWelcome()">${typeof tutorialOffered === 'function' && tutorialOffered() ? 'The tutorial' : 'New? Learn with the tutorial'}</button></div>
   </div>`;
+}
+/* Sound stays on by default, but the first screen asks once (owner's choice 2026-12-26; the
+   accessibility expert wanted it off). A row on the page, not a dialog. */
+function _soundAskHtml() {
+  let asked = true; try { asked = localStorage.getItem('tor2e-sound') !== null || localStorage.getItem('tor2e-sound-asked') === '1'; } catch (e) {}
+  if (asked) return '';
+  return `<div class="fr-sound" role="group" aria-label="Sound"><span>Play with sound?</span><button type="button" class="btn btn-secondary" data-bot="sound-yes" onclick="soundAnswer(true)">Yes</button><button type="button" class="btn btn-quiet" data-bot="sound-no" onclick="soundAnswer(false)">No</button></div>`;
+}
+function soundAnswer(on) {
+  try { localStorage.setItem('tor2e-sound', on ? '1' : '0'); localStorage.setItem('tor2e-sound-asked', '1'); } catch (e) {}
+  if (typeof ambientSync === 'function') try { ambientSync(); } catch (e) {}
+  if (typeof refreshSoundLabel === 'function') try { refreshSoundLabel(); } catch (e) {}
+  const el = document.querySelector('.fr-sound'); if (el) el.remove();
+  if (typeof showToast === 'function') showToast(on ? 'Sound on. Menu → Appearance turns it off.' : 'Sound off. Menu → Appearance turns it on.');
 }
 async function playPickHero(i) {
   loadPregen(i);

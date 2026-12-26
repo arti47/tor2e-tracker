@@ -169,7 +169,7 @@ module.exports = {
     checks.push({ ok: !home.err && /^Head home|business here is done/.test(home.first || '') && /business here is done/.test(home.hint) && home.asked === 'The road home',
       msg: `after a roll goes your way at the place, "Head home" leads with a hint, and one press asks the way home (${JSON.stringify(home)})` });
 
-    // ---- 11. The Hope question: "without it" is the quiet answer, and +2 on the road is explained ----
+    // ---- 11. The Hope question: the two answers look different ("Roll without it" leads, owner's choice 2026-12-26), and +2 on the road is explained ----
     const hope = await safe(reset + `
       char.hopeCur = 3; char.journey = { active: true, destination: 'Weathertop', totalHexes: 6, currentHex: 2 }; saveCharacter();
       const off = window._storyHopeOff; window._storyHopeOff = false;
@@ -178,8 +178,8 @@ module.exports = {
       const msg = document.getElementById('styled-modal-body').textContent;
       const no = [...document.querySelectorAll('#styled-modal-buttons button')].find(b => /without it/.test(b.textContent)); no && no.click(); await p;
       window._storyHopeOff = off;
-      return { btns, msg: msg.slice(0, 160) };`);
-    checks.push({ ok: !hope.err && hope.btns.some(b => /Spend 1 Hope/.test(b.t) && !b.quiet) && hope.btns.some(b => /without it/.test(b.t) && b.quiet) && /2 dice, not 1, because a Strider on the road is Inspired/.test(hope.msg),
+      return { btns, msg: msg.slice(0, 700) };`);
+    checks.push({ ok: !hope.err && hope.btns.some(b => /Spend 1 Hope/.test(b.t) && b.quiet) && hope.btns.some(b => /without it/.test(b.t) && !b.quiet) && /2 dice, not 1, because a Strider on the road is Inspired/.test(hope.msg),
       msg: `the Hope question's two answers look different, and it says why Hope gives 2 dice on the road (${JSON.stringify(hope)})` });
 
     // ---- 12. Smaller things ----

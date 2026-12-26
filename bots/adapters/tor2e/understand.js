@@ -197,8 +197,8 @@ module.exports = {
       truth: "The roll failed: the Eye on the big die counts as nothing and is a bad omen. If the game offers an Ill-Fortune roll it is optional ('Not this time' declines it). Carry on with a card." },
     { name: "Result · the Rune", async open(u) { await rollWith(u, [[12, 12], [6, 2], [6, 3], [6, 1], [6, 2], [6, 2]]); },
       truth: "The roll succeeded: the Rune on the big die is an automatic success and good luck. If the game offers a Fortune roll it is optional. Carry on with a card." },
-    { name: "Milestone", async open(u) { await arrive(u); await u.eval(() => { if (typeof offerMilestone === "function") offerMilestone("Complete a meaningful journey"); if (typeof render === "function") render(); }); await u.wait(300); await top(u); },
-      truth: "The banner says the hero earned a milestone and how many points it gives (for improving the hero later). 'Claim it' takes the points; 'Not this one' lets it go. Either way the story carries on." },
+    { name: "Milestone", async open(u) { await arrive(u); await u.eval(() => { if (char.saga) char.saga.errandDone = null; if (typeof offerMilestone === "function") offerMilestone("Complete a patron's mission"); if (typeof render === "function") render(); }); await u.wait(300); await top(u); },
+      truth: "The banner says the hero may have earned a milestone (coming home with the errand done) and how many points it gives (for improving the hero later). 'Claim it' takes the points if the errand really was done; 'Not this one' lets it go. Either way the story carries on." },
 
     // ---- arriving, and the place itself ----
     { name: "Story · arrived", async open(u) { await setOut(u); await toArrival(u); await readOn(u); await top(u); },

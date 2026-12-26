@@ -1054,7 +1054,7 @@ async function clearShield() {
 // Pure Protection roll: Feat + protDice success dice (+ Close-fitting / Furious / Stone-Hard /
 // Skin-Coat bonuses, Weary, Miserable) vs the weapon Injury TN. No DOM, no save — the caller
 // (Dice tab or Chronicle foe-attack flow) renders and applies the result. Shared so both match.
-function _protectionRoll(tn, protDice) {
+function _protectionRoll(tn, protDice, ill) {
   if (protDice == null || isNaN(protDice)) protDice = parseInt(char.armourProt) || 0;
   // Beornings Furious: Wounded → Protection rolls Favoured (roll 2 Feat dice, keep better)
   const furiousFav = (char.culture === 'Beornings' && char.wounded);
@@ -1063,10 +1063,12 @@ function _protectionRoll(tn, protDice) {
   // Skin-Coat (Beornings) — +1d Protection if wearing Leather armour or no armour
   const armourIsLight = (parseInt(char.armourProt) || 0) === 0 || char.armourNotes === 'Leather armour';
   const skinCoatBonus = (hasVirtue('Skin-Coat') && armourIsLight) ? 1 : 0;
-  const fav = furiousFav || stoneHardFav;
-  const _feats = fav ? [rollFeatOnce(), rollFeatOnce()] : [rollFeatOnce()];
+  // `ill`: a foe made this roll Ill-favoured (Horrible Strength); Favoured and Ill-favoured cancel.
+  const fav = (furiousFav || stoneHardFav) && !ill;
+  const illNet = !!ill && !(furiousFav || stoneHardFav);
+  const _feats = fav || illNet ? [rollFeatOnce(), rollFeatOnce()] : [rollFeatOnce()];
   const _fscore = r => r.special === 'rune' ? 100 : (r.special === 'eye' ? -100 : r.value);
-  const feat = _feats.length === 2 ? (_fscore(_feats[0]) >= _fscore(_feats[1]) ? _feats[0] : _feats[1]) : _feats[0];
+  const feat = _feats.length === 2 ? ((_fscore(_feats[0]) >= _fscore(_feats[1])) === !illNet ? _feats[0] : _feats[1]) : _feats[0];
   const dice = [];
   // Weary applies to Protection rolls too — the condition OR Endurance ≤ Load + Fatigue, as on
   // every other roll (it read only the toggle, so a hero worn down to 0 rolled Protection fresh).
@@ -1088,7 +1090,7 @@ function _protectionRoll(tn, protDice) {
   if (isAutoFail) outcome = 'FAIL';
   else if (isAutoSuccess) outcome = 'SUCCESS (Rune!)';
   else outcome = (total >= tn) ? 'SUCCESS' : 'FAIL';
-  botRoll({ kind: 'protection', label: 'Protection', fav: fav ? 'fav' : 'normal', feats: _feats.map(botFace), face: botFace(feat),
+  botRoll({ kind: 'protection', label: 'Protection', fav: fav ? 'fav' : illNet ? 'ill' : 'normal', feats: _feats.map(botFace), face: botFace(feat),
     dice: dice.map(d => d.value), weary: wearyNow, miserable: heroIsMiserable(), despair: shadowDespairActive(), bonus: closeFittingBonus,
     tn, total, icons: dice.filter(d => d.icon).length, outcome });
   return { feat, dice, total, outcome, isAutoSuccess, isAutoFail, closeFittingBonus, furiousFav, stoneHardFav, skinCoatBonus };
@@ -1790,8 +1792,28 @@ function _encStash(foeId, lineHtml, note, show) {
 }
 
 // ----- foe Protection roll (Feat + foe Armour dice vs weapon Injury) -----
+/* ---------- A foe's Fell abilities, played (owner's choice 2026-12-26) ----------
+   In solo no Loremaster is there to use them, so the common triggered ones play themselves, each
+   from the ability's own text in the bestiary, with a line saying what happened. A foe spends Hate
+   (or Resolve) only while it has some to spare (it keeps 1), except where the text needs no Hate.
+   A table fight is the Loremaster's, so none of this runs there. */
+function _fellOn() { return !(typeof encShared === 'function' && encShared()); }
+function _foeAbility(f, name) {
+  try { return (foeTraits(f.fell || '').abilities || []).find(a => String(a.name).toLowerCase().startsWith(name.toLowerCase())) || null; } catch (e) { return null; }
+}
+function _foeSpendHate(f, keep) { const h = parseInt(f.hateCur) || 0; if (h > (keep || 0)) { f.hateCur = h - 1; return true; } return false; }
+/** "Hatred (Dwarves)": all the creature's rolls against that people are Favoured. */
+function _foeHates(f) {
+  const c = String(char.culture || '');
+  const peoples = { Dwarves: /^Dwarves/, Hobbits: /^Hobbits/, Elves: /Elves/, 'Dúnedain': /^Rangers/, Rohirrim: /Rohirrim|Riders/ };
+  const a = (foeTraits(f.fell || '').abilities || []).find(x => /^Hatred/i.test(x.name) && Object.keys(peoples).some(k => x.name.includes(k) && peoples[k].test(c)));
+  return a ? a.name : null;
+}
 function _foeProtectionRoll(foe, tn) {
-  const dice = Math.max(0, parseInt(foe.armour) || 0);
+  let dice = Math.max(0, parseInt(foe.armour) || 0);
+  // Thick Armour / Thick Hide: "Spend 1 Hate to gain (+2d) on a Protection roll."
+  const thick = _fellOn() && (_foeAbility(foe, 'Thick Armour') || _foeAbility(foe, 'Thick Hide'));
+  if (thick && _foeSpendHate(foe, 0)) { dice += 2; foe._fellSaid = `${thick.name}: it spends 1 Hate for +2 dice on its Protection roll.`; }
   const feat = rollFeatOnce();
   let sum = 0, icons = 0;
   const _botDice = [];
@@ -1856,10 +1878,18 @@ async function heroAttackFoe(foeId, opts) {
   // the table rolled at once, so an attack could take Hope only under All the numbers (playtest 6, M4).
   else { const hn = await attackHope(w.name); if (hn) { dice += hn; note.push(`Hope +${hn}d`); } }
   dice = Math.max(0, dice + (parseInt(a.extra) || 0));
-  if (a.fav === 'fav') note.push('Favoured'); else if (a.fav === 'ill') note.push('Ill-Favoured');
+  // The foe's Fell abilities against your attack: "Snake-like Speed — when targeted, spend 1 Hate to
+  // make the attack Ill-favoured"; "Wind-like Speed — all attack rolls against the creature are Ill-favoured".
+  let atkFav = a.fav || 'normal'; const fellSaid = [];
+  const makeIll = () => { atkFav = atkFav === 'fav' ? 'normal' : 'ill'; };
+  if (_fellOn()) {
+    if (_foeAbility(f, 'Wind-like Speed')) { makeIll(); fellSaid.push(`Wind-like Speed: the ${escapeHtml(f.name)} is too quick — your attack is Ill-favoured.`); }
+    else if (_foeAbility(f, 'Snake-like Speed') && _foeSpendHate(f, 1)) { makeIll(); fellSaid.push(`Snake-like Speed: the ${escapeHtml(f.name)} twists aside — your attack is Ill-favoured (it spends 1 Hate).`); }
+  }
+  if (atkFav === 'fav') note.push('Favoured'); else if (atkFav === 'ill') note.push('Ill-Favoured');
   const tn = (parseInt(char.strTN) || 0) + (parseInt(f.parry) || 0);
   _suspendInlineEye(true);                       // combat: the Eye rises outside combat only
-  const roll = _doInlineRoll(dice, a.fav, tn);
+  const roll = _doInlineRoll(dice, atkFav, tn);
   _suspendInlineEye(false);
   const hit = roll.outcome.startsWith('SUCCESS');
   // A Keen weapon strikes a Piercing Blow on 9 or more (the Keen reward); the Advanced tick still works.
@@ -1880,6 +1910,8 @@ async function heroAttackFoe(foeId, opts) {
   botRollMerge({ ctx: 'attack', strTN: parseInt(char.strTN) || 0, foeParry: parseInt(f.parry) || 0, dmg: parseInt(w.dmg) || 0,
     diceN: dice, profRating, stance: char.stance || '', hope: hopeSpent, extra: parseInt(a.extra) || 0, ranged: isRanged, foe: f.name, foeEndBefore: _botBefore, foeEndAfter: parseInt(f.endCur) || 0, hit });
     if (piercing && !f.slain) { const pb = _encPiercingBlow(f, w); line += pb; if (pb) said.push(_encPierceSaid(pb, f)); }
+  if (f._fellSaid) { fellSaid.push(escapeHtml(f._fellSaid)); delete f._fellSaid; }
+  if (fellSaid.length) { said = fellSaid.map(t => `<em>${t}</em>`).concat(said); line += ' · ' + fellSaid.join(' · ').replace(/<[^>]+>/g, ''); }
   const show = _fightSaid(rollPillHtml(w.name, roll.total, tn, hit,
     `${w.name}: ${score} against ${tn} (your Strength TN ${char.strTN} + its Parry ${f.parry})`),
     hit ? (f.slain ? 'Slain!' : 'Hit') : 'Miss', said, note.join(' · '), hit);
@@ -2058,7 +2090,13 @@ async function foeAttackHero(foeId, attackIdx) {
   // "Heroes in rearward cannot be engaged" (Core Rules, More Enemies than Heroes): a hero standing
   // back in Rearward is out of reach of close combat. A foe with a ranged attack shoots instead; one
   // without cannot strike. A lone hero who fell back used to be cut down all the same (playtest 7, Q4).
-  if (encTurnsOn() && char.stance === 'rearward' && !heroDown() && !_atkIsRanged(atk)) {
+  const foeFell = [];
+  // "Great Leap — spend 1 Hate to attack any Player-hero, in any combat stance, including Rearward";
+  // "Ghastly Wings — can attack any player-hero, in any stance, including Rearward".
+  const leaps = encTurnsOn() && char.stance === 'rearward' && !heroDown() && !_atkIsRanged(atk) && _fellOn() &&
+    (_foeAbility(f, 'Ghastly Wings') ? (foeFell.push(`Ghastly Wings: the ${escapeHtml(f.name)} reaches you even standing back.`), true)
+      : _foeAbility(f, 'Great Leap') && _foeSpendHate(f, 0) ? (foeFell.push(`Great Leap: the ${escapeHtml(f.name)} leaps at you even standing back (it spends 1 Hate).`), true) : false);
+  if (encTurnsOn() && char.stance === 'rearward' && !heroDown() && !_atkIsRanged(atk) && !leaps) {
     const shot = (f.attacks || []).find(_atkIsRanged);
     if (shot) atk = shot;
     else {
@@ -2111,8 +2149,16 @@ async function foeAttackHero(foeId, attackIdx) {
     await _encFoeDone(foeId);
     return;
   }
+  // "Hatred (Dwarves) — when fighting Dwarves, all the creature's rolls are Favoured";
+  // "Fierce — spend 1 Resolve to gain (+1d) and make the attack roll Favoured".
+  let foeFav = 'normal';
+  if (_fellOn()) {
+    const hated = _foeHates(f);
+    if (hated) { foeFav = 'fav'; foeFell.push(`${escapeHtml(hated)}: it hates your people — its attack is Favoured.`); }
+    else if (_foeAbility(f, 'Fierce') && _foeSpendHate(f, 1)) { foeFav = 'fav'; atkDice += 1; foeFell.push(`Fierce: the ${escapeHtml(f.name)} attacks in a fury — +1 die, Favoured (it spends 1 Resolve).`); }
+  }
   _suspendInlineEye(true);
-  const roll = _doInlineRoll(atkDice, 'normal', tn, null, { foe: true });
+  const roll = _doInlineRoll(atkDice, foeFav, tn, null, { foe: true });
   _suspendInlineEye(false);
   const hit = roll.outcome.startsWith('SUCCESS');
   const _botBefore = parseInt(char.endCur) || 0;
@@ -2141,13 +2187,17 @@ async function foeAttackHero(foeId, attackIdx) {
     if (char.endCur === 0) { line += ' · ⚠ you drop unconscious'; said.push('<strong>You drop unconscious.</strong> The fight ends with you.'); }
     saveCharacter();
   } else { line += `miss`; said = []; }
-  botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, fend, thrust: parseInt(f.thrustRound) === round, diceN: atkDice, baseDice: parseInt(atk.dice) || 0, ranged,
+  botRollMerge({ ctx: 'foe-attack', parry: parseInt(char.parry) || 0, shield, volley, fend, thrust: parseInt(f.thrustRound) === round, fierce: foeFell.some(t => /^Fierce/.test(t)), diceN: atkDice, baseDice: parseInt(atk.dice) || 0, ranged,
     stance: char.stance || '', dmg: parseInt(atk.dmg) || 0, foe: f.name, heroEndBefore: _botBefore, heroEndAfter: parseInt(char.endCur) || 0, hit, knock });
   if (piercing && atk.inj && atk.inj !== '—' && parseInt(atk.inj) > 0) {
     const injTN = parseInt(atk.inj) || 14;
-    if (await confirmStyled(`🗡️ <strong>Piercing Blow!</strong> ${escapeHtml(f.name)}'s ${escapeHtml(atk.name)} finds a gap.<br><br>Roll your Protection vs Injury <strong>${injTN}</strong>?`, 'Piercing Blow', {yes:'Roll Protection', no:'Take the blow'})) {
+    // "Horrible Strength — if the creature scored a Piercing Blow with a close combat attack, spend
+    // 1 Hate to make the target's Protection roll Ill-favoured."
+    const horrible = !ranged && _fellOn() && _foeAbility(f, 'Horrible Strength') && _foeSpendHate(f, 0);
+    if (horrible) foeFell.push(`Horrible Strength: your Protection roll is Ill-favoured (it spends 1 Hate).`);
+    if (await confirmStyled(`🗡️ <strong>Piercing Blow!</strong> ${escapeHtml(f.name)}'s ${escapeHtml(atk.name)} finds a gap.${horrible ? '<br><br><em>Horrible Strength: your Protection roll is Ill-favoured.</em>' : ''}<br><br>Roll your Protection vs Injury <strong>${injTN}</strong>?`, 'Piercing Blow', {yes:'Roll Protection', no:'Take the blow'})) {
       const protDice = (parseInt(char.armourProt) || 0) + (parseInt(char.helmProt) || 0);
-      const P = _protectionRoll(injTN, protDice);
+      const P = _protectionRoll(injTN, protDice, !!horrible);
       const pScore = P.isAutoSuccess ? '★' : (P.isAutoFail ? '✗' : P.total);
       if (P.outcome.startsWith('SUCCESS')) { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → resisted`; said.push('Piercing Blow — your armour holds.'); }
       else { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → Wounded`; const wr = await _applyWoundFromFail(); line += `: ${woundWords(wr)}`; said.push(`Piercing Blow — <strong>you are Wounded</strong>: ${escapeHtml(woundWords(wr))}.`); }
@@ -2157,6 +2207,7 @@ async function foeAttackHero(foeId, attackIdx) {
       said.push(`Piercing Blow — you take it: <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`);
     }
   }
+  if (foeFell.length) { said = foeFell.map(t => `<em>${t}</em>`).concat(said); line += ' · ' + foeFell.join(' · ').replace(/<[^>]+>/g, ''); }
   const show = _fightSaid(rollPillHtml(atk.name, roll.featSpecial === 'eye' ? 'Eye' : roll.total, tn, !hit,
     `${f.name}'s ${atk.name}: ${score} against your Parry ${tn}`),
     hit ? 'It hits you' : 'It misses you', said,
@@ -2179,6 +2230,9 @@ function knockBackAvailable(round, dmg) {
 async function _knockBackAsk(f, atk, dmg, round) {
   if (!knockBackAvailable(round, dmg) || window._knockOff) return false;
   const half = Math.ceil(dmg / 2);
+  // Asked only when it matters: the blow would knock you out, or knocking back saves 3 or more
+  // (owner's choice 2026-12-26 — a dialog to save 1 Endurance was over-built). The rule itself is unchanged.
+  if ((parseInt(char.endCur) || 0) - dmg > 0 && dmg - half < 3) return false;
   const go = await showModal({
     title: `${f.name}'s ${atk.name} hits you`,
     message: `It costs you <strong>${dmg} Endurance</strong> (you have ${parseInt(char.endCur) || 0}).<br><br>` +

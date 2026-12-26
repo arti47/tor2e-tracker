@@ -384,6 +384,7 @@ module.exports = {
         await playAttempt();
         out.fail = [...document.querySelectorAll('#play-body .play-feed p')].map(p => p.textContent).filter(t => /Move unseen/.test(t)).pop() || '';
         window._doInlineRoll = () => ({ total: 18, outcome: 'SUCCESS', icons: 1, featSpecial: null, featValue: 9 });
+        sagaState().failedAt = null;   // a failed try waits until something changes (owner's choice 2026-12-26)
         await playAttempt();
         out.ok = [...document.querySelectorAll('#play-body .play-feed p')].map(p => p.textContent).filter(t => /Move unseen/.test(t)).pop() || '';
       } finally { window._doInlineRoll = keepRoll; window.showModal = keepModal; }
@@ -1129,15 +1130,18 @@ module.exports = {
       window._storyHopeOff = true;
       // M10 — a won fight puts a milestone on ▶ Play; claiming it banks the points.
       char.experienceMode = 'milestone'; char.milestonesDue = []; char.skillPts = 0; char.advPts = 0; saveCharacter();
+      // A plain milestone claims itself (owner's choice 2026-12-26); the patron's mission is offered to claim.
       offerMilestone('Survive a dangerous combat', 'Defeat a notable foe');
-      renderPlay();
+      out.m10Claimed = (char.advPts | 0) === 1 && !(char.milestonesDue || []).length;
+      sagaState().errandDone = null; offerMilestone("Complete a patron's mission", null); renderPlay();
       const claim = [...document.querySelectorAll('#play-body [onclick]')].find(b => /claimMilestone\\(/.test(b.getAttribute('onclick')));
       out.m10Offered = !!claim;
       if (claim) claim.click();
-      out.m10Claimed = (char.advPts | 0) === 1 && !(char.milestonesDue || []).length;
-      // M10 — a council that ends offers its milestone.
+      char.milestonesDue = [];
+      // M10 — a council that ends gives its milestone.
+      const sp0 = char.skillPts | 0, ap0 = char.advPts | 0;
       char.council = { active: true, topic: 'x', rolls: [] }; finalizeCouncil('success');
-      out.m10Council = (char.milestonesDue || []).some(m => /Council/.test(m.name));
+      out.m10Council = (char.skillPts | 0) + (char.advPts | 0) > sp0 + ap0;
       char.milestonesDue = []; char.council = { active: false };
       // M9 — a Moria rest is taken once per phase.
       const wasM = char.moriaMode; char.moriaMode = true; char.band = char.band || {}; char.band.allies = char.band.allies || [];
@@ -1889,7 +1893,7 @@ module.exports = {
       out.noDialogs = dialogs === 0;
       document.querySelectorAll('.toast').forEach(t => t.remove());
       char.experienceMode = 'milestone'; char.milestonesDue = [];
-      offerMilestone('Complete a meaningful journey', 'Reach a location');
+      sagaState().errandDone = null; offerMilestone("Complete a patron's mission", null);   // the one milestone still offered as a banner
       out.noToastOnPlay = (char.milestonesDue || []).length === 1 && ![...document.querySelectorAll('.toast')].some(t => /Milestone reached/.test(t.textContent));
       char.milestonesDue = []; saveCharacter(); closeAll();
       return out;`);
@@ -2432,8 +2436,8 @@ module.exports = {
         // Knocked back: halve the loss (rounding up), once a round, and the next turn goes on finding your feet.
         char.stance = 'open'; char.endCur = 20; char.endMax = Math.max(20, char.endMax || 20); char.knockBack = null; char.dying = false;
         char.encounter = { active: true, round: 1, turn: 'foes', weaponIdx: 0, adv: {}, foes: [
-          { id: 'kz1', name: 'Orc', endMax: 30, endCur: 30, parry: 1, armour: 1, might: 1, hateMax: 3, hateCur: 3, atkTN: 13, attacks: [{ name: 'Blade', dice: 2, dmg: 5, inj: 0 }], engaged: true, slain: false },
-          { id: 'kz2', name: 'Orc two', endMax: 30, endCur: 30, parry: 1, armour: 1, might: 1, hateMax: 3, hateCur: 3, atkTN: 13, attacks: [{ name: 'Blade', dice: 2, dmg: 5, inj: 0 }], engaged: true, slain: false }] };
+          { id: 'kz1', name: 'Orc', endMax: 30, endCur: 30, parry: 1, armour: 1, might: 1, hateMax: 3, hateCur: 3, atkTN: 13, attacks: [{ name: 'Blade', dice: 2, dmg: 6, inj: 0 }], engaged: true, slain: false },
+          { id: 'kz2', name: 'Orc two', endMax: 30, endCur: 30, parry: 1, armour: 1, might: 1, hateMax: 3, hateCur: 3, atkTN: 13, attacks: [{ name: 'Blade', dice: 2, dmg: 6, inj: 0 }], engaged: true, slain: false }] };
         saveCharacter();
         window._knockOff = false;
         let asked = 0;
@@ -2442,14 +2446,14 @@ module.exports = {
         await foeAttackHero('kz1', 0);
         out.half = char.endCur === 20 - 3;
         await foeAttackHero('kz2', 0);
-        out.once = asked === 1 && char.endCur === 17 - 5;
+        out.once = asked === 1 && char.endCur === 17 - 6;
         out.lost = enc().turn === 'foes' && enc().round === 2 && char.knockBack && char.knockBack.spent === true;
         // Declined: the full blow.
         window._dzstep = 'take';
         char.knockBack = null; char.endCur = 20; enc().turn = 'foes'; enc().round = 5; enc().foes.forEach(f => { f.acted = false; }); saveCharacter();
         window.showModal = async (o) => /hits you/.test(o.title || '') ? 'take' : null;
         await foeAttackHero('kz1', 0);
-        out.take = char.endCur === 15;
+        out.take = char.endCur === 14;
         // A blow of 1 asks nothing (halving changes nothing).
         let asked1 = 0; char.knockBack = null; enc().foes[0].attacks[0].dmg = 1;
         window.showModal = async (o) => { if (/hits you/.test(o.title || '')) asked1++; return 'knock'; };
@@ -2552,11 +2556,11 @@ module.exports = {
       const jr = JSON.stringify(journal.entries);
       try {
         char.experienceMode = 'milestone'; char.milestonesDue = [];
-        const s = sagaState(); s.started = true; s.step = 'haven'; s.lastLine = '';
-        offerMilestone('Accept a mission from a patron', null);
+        const s = sagaState(); s.started = true; s.step = 'haven'; s.lastLine = ''; s.errandDone = null;
+        offerMilestone("Complete a patron's mission", null);   // the one still offered as a banner (2026-12-26)
         openNavGroup('play'); renderPlay();
         const b = document.querySelector('#play-body .ms-banner');
-        out.why = !!b && /You took up your errand/.test(b.textContent);
+        out.why = !!b && /You came home with your errand done/.test(b.textContent);
         const skip = b && [...b.querySelectorAll('button')].find(x => /Not this one/.test(x.textContent));
         out.skipBtn = !!skip;
         if (skip) skip.click();
@@ -2657,7 +2661,7 @@ module.exports = {
       } catch (e) { out.err = String(e && e.message || e); }
       char.milestonesDue = []; sagaState().scene = null; _playFeed.length = 0; saveCharacter(); renderPlay();
       return out;`);
-    checks.push({ ok: !swS.err && /Strengthen/.test(swS.shown) && /Milestone claimed/.test(swS.shown) && /Strengthen/.test(swS.recap) && !/Milestone/.test(swS.recap) && swS.readOn && swS.hintHidden && swS.noWait,
+    checks.push({ ok: !swS.err && /Strengthen/.test(swS.shown) && /Milestone:/.test(swS.shown) && /Strengthen/.test(swS.recap) && !/Milestone/.test(swS.recap) && swS.readOn && swS.hintHidden && swS.noWait,
       msg: `Story: claiming a milestone keeps what you were just told on screen; a waiting beat says "Read on" and hides the next-step hint; a council's lines are not replayed as beats after it (${JSON.stringify(swS)})` });
 
     const swR = await safe(`

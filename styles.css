@@ -3653,3 +3653,5 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 /* What a choice does, for sighted players too: only screen readers heard it (panel 2026-12-26). */
 .ccard .c-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-tiny, 11px); line-height: 1.25; color: var(--text-muted); font-weight: 400; margin-top: 2px; text-align: center; }
 .ccard.primary .c-hint { color: inherit; opacity: .85; }
+.fr-sound { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 0 0 var(--sp-3); color: var(--text-muted); }
+.fr-sound .btn { min-height: 40px; padding: 6px 16px; }

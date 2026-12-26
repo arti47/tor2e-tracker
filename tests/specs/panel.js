@@ -246,10 +246,11 @@ module.exports = {
       char.journey = { active: false, origin: 'Hobbiton', destination: 'Bree', totalHexes: 6, currentHex: 6 }; saveCharacter();
       const rm = window.showModal;
       window.showModal = async o => { if (/Going home/.test(o.title)) return 'yes'; const q = (o.buttons || []).find(b => b.value === 'quiet'); return q ? q.value : null; };
+      const ap0 = (char.advPts | 0) + (char.skillPts | 0);
       await playHeadHome(); window.showModal = rm; ${shut}
-      return (char.milestonesDue || []).map(m => m.name || m);`);
+      return { gained: (char.advPts | 0) + (char.skillPts | 0) - ap0 };`);   // "yes" makes it plain: claimed at once (2026-12-26)
     home.yes = homeYes;
-    checks.push({ ok: !home.err && home.asked && !home.ms.some(m => /patron/.test(JSON.stringify(m))) && Array.isArray(home.yes) && home.yes.some(m => /patron/.test(JSON.stringify(m))),
+    checks.push({ ok: !home.err && home.asked && !home.ms.some(m => /patron/.test(JSON.stringify(m))) && home.yes && home.yes.gained > 0,
       msg: `heading home asks "Did you do what you set out to do?", and "no" gives no patron milestone (${JSON.stringify(home)})` });
 
     // ---- C2. The Council set-up survives a reload ----
@@ -456,6 +457,93 @@ module.exports = {
       openNavGroup('play'); return out;`);
     checks.push({ ok: !fav.err && fav.found && fav.disabled === false && parseFloat(fav.opacity) > .9,
       msg: `a Favoured choice that is full is not a disabled, faded button (${JSON.stringify(fav)})` });
+
+    // ---- E1. The Hope question shows the odds, leads with "Roll without it", and is not asked when Hope changes nothing ----
+    const hq = await safe(reset + `
+      window._storyHopeOff = false; char.hopeCur = 5; char.skills.Athletics = { rating: 2, favoured: false }; char.strTN = 13; char.journey = { active: false }; saveCharacter();
+      const rm = window.showModal; let msg = '', first = '', asked = 0;
+      window.showModal = async o => { asked++; msg = o.message; first = (o.buttons[0] || {}).label; return 'no'; };
+      await storyHope('Athletics');
+      const a1 = asked; char.strTN = 2; saveCharacter(); await storyHope('Athletics');
+      window.showModal = rm; window._storyHopeOff = true; char.strTN = 13; saveCharacter();
+      return { a1, a2: asked - a1, odds: /\\d+%.*\\d+%/.test(msg.replace(/<[^>]+>/g, '')), first };`);
+    checks.push({ ok: !hq.err && hq.a1 === 1 && hq.odds && hq.first === 'Roll without it', msg: `the Hope question shows the chance with and without Hope, and "Roll without it" comes first (${JSON.stringify(hq)})` });
+    checks.push({ ok: !hq.err && hq.a2 === 0, msg: `the Hope question is not asked when the extra die would change almost nothing (${JSON.stringify(hq)})` });
+
+    // ---- E2. Plain milestones claim themselves (with Undo); the patron's mission still asks ----
+    const msa = await safe(reset + `
+      char.experienceMode = 'milestone'; char.milestonesDue = []; char.skillPts = 0; char.advPts = 0; char.saga.errandDone = null; saveCharacter();
+      offerMilestone('Survive a dangerous combat', 'Defeat a notable foe');
+      const auto = { due: (char.milestonesDue || []).length, ap: char.advPts };
+      offerMilestone("Complete a patron's mission", null);
+      const patron = (char.milestonesDue || []).length;
+      char.milestonesDue = []; saveCharacter();
+      return { auto, patron };`);
+    checks.push({ ok: !msa.err && msa.auto.due === 0 && msa.auto.ap >= 1 && msa.patron === 1, msg: `a plain milestone is claimed at once, while the patron's mission waits for the player's word (${JSON.stringify(msa)})` });
+
+    // ---- E3. A foe's Fell abilities play themselves in a solo fight ----
+    const fell = await safe(reset + `
+      const B = allBestiary(); addFoeFromBestiary(B.findIndex(x => /Orc Soldier/.test(x.name))); ${shut}
+      const f = enc().foes[0]; f.endCur = f.endMax = 60; f.hateCur = f.hateMax = 4;
+      f.fell = 'Snake-like Speed: When targeted, spend 1 Hate to make the attack Ill-favoured · Hatred (Hobbits): When fighting Hobbits, all rolls are Favoured';
+      char.culture = 'Hobbits of the Shire'; saveCharacter();
+      const real = window._doInlineRoll; const favs = [];
+      window._doInlineRoll = (d, fav, tn, label, opts) => { favs.push((opts && opts.foe ? 'foe:' : 'hero:') + fav); return { featValue: 1, featSpecial: null, featLabel: '1', total: 1, icons: 0, outcome: 'FAIL', dice: [] }; };
+      await heroAttackFoe(f.id); const hate = f.hateCur; enc().turn = 'foes'; await foeAttackHero(f.id, 0);
+      window._doInlineRoll = real; endEncounter({ fled: true });
+      return { favs, hate };`);
+    checks.push({ ok: !fell.err && fell.favs.includes('hero:ill') && fell.hate === 3, msg: `Snake-like Speed spends 1 Hate and makes your attack Ill-favoured (${JSON.stringify(fell)})` });
+    checks.push({ ok: !fell.err && fell.favs.includes('foe:fav'), msg: `a foe's Hatred of your people makes its attack Favoured (${JSON.stringify(fell)})` });
+
+    // ---- E4. The knock-back question only when it matters ----
+    const kb = await safe(reset + `
+      window._knockOff = false; const rm = window.showModal; let asked = 0; window.showModal = async () => { asked++; return 'take'; };
+      const f = { name: 'Orc', id: 'k' }, atk = { name: 'Blade' };
+      char.endCur = 20; char.knockBack = null; await _knockBackAsk(f, atk, 3, 1); const small = asked;
+      await _knockBackAsk(f, atk, 6, 1); const big = asked - small;
+      char.endCur = 2; await _knockBackAsk(f, atk, 3, 1); const ko = asked - small - big;
+      window.showModal = rm; window._knockOff = true; char.endCur = char.endMax; saveCharacter();
+      return { small, big, ko };`);
+    checks.push({ ok: !kb.err && kb.small === 0 && kb.big === 1 && kb.ko === 1, msg: `knock-back is asked when it saves 3 or more, or would keep you standing — not to save 1 (${JSON.stringify(kb)})` });
+
+    // ---- E5. "Something attacks!" waits behind More; an event that names an enemy leads with the fight ----
+    const fg = await safe(reset + `
+      renderPlay();
+      const atkCard = [...document.querySelectorAll('#play-body .ccard')].find(b => /Something attacks/.test(b.getAttribute('aria-label') || ''));
+      const behind = !!atkCard && atkCard.classList.contains('ccard-extra');
+      char.saga.step = 'journey'; char.journey = { active: true, origin: 'Bree', destination: 'Rivendell', totalHexes: 9, currentHex: 4, daysElapsed: 4, region: 'wild', season: 'Spring',
+        events: [{ day: 4, hex: 4, ev: { name: 'Terrible Misfortune', detail: 'Stalking enemy' }, text: 'Stalking enemy' }] };
+      saveCharacter(); renderPlay();
+      const first = (document.querySelector('#play-body .ccard') || {}).getAttribute ? document.querySelector('#play-body .ccard').getAttribute('aria-label') : '';
+      char.journey = { active: false }; char.saga.step = 'location'; saveCharacter(); renderPlay();
+      return { behind, first };`);
+    checks.push({ ok: !fg.err && fg.behind && /enemy attacks/i.test(fg.first || ''), msg: `"Something attacks!" waits behind More, and a road event naming an enemy leads with the fight (${JSON.stringify(fg)})` });
+
+    // ---- E6. The Fortune offer says why you might take it ----
+    const fb = await safe(reset + `char.saga.fortuneOffer = 'eye'; saveCharacter(); const t = playFortuneBanner().replace(/<[^>]+>/g, ''); char.saga.fortuneOffer = null; saveCharacter(); return t;`);
+    checks.push({ ok: typeof fb === 'string' && /Why choose bad luck/.test(fb), msg: `the Ill-Fortune offer says why anyone would take it (${JSON.stringify(String(fb).slice(0, 160))})` });
+
+    // ---- E7. A failed attempt is not simply tried again ----
+    const fa = await safe(reset + `
+      char.saga.failedAt = null; saveCharacter();
+      const rm = window.showModal; window.showModal = async () => 'Scan';
+      const ri = window._doInlineRoll; let rolls = 0;
+      window._doInlineRoll = () => { rolls++; return { featValue: 1, featSpecial: null, featLabel: '1', total: 2, icons: 0, outcome: 'FAIL', dice: [1] }; };
+      await playAttempt(); await playAttempt(); const twice = rolls;
+      playLookAround(); await playAttempt(); const after = rolls;
+      window._doInlineRoll = ri; window.showModal = rm; char.saga.failedAt = null; saveCharacter();
+      return { twice, after };`);
+    checks.push({ ok: !fa.err && fa.twice === 1 && fa.after === 2, msg: `after a failed attempt the same try waits until something else happens (${JSON.stringify(fa)})` });
+
+    // ---- E8. The first screen asks once about sound ----
+    const snd = await safe(`
+      localStorage.removeItem('tor2e-sound'); localStorage.removeItem('tor2e-sound-asked');
+      const html = firstRunHtml(); const asks = /Play with sound\\?/.test(html);
+      document.body.insertAdjacentHTML('beforeend', '<div id="snd-t">' + html + '</div>');
+      soundAnswer(false); const off = localStorage.getItem('tor2e-sound') === '0' && !document.querySelector('#snd-t .fr-sound');
+      document.getElementById('snd-t').remove(); const again = /Play with sound\\?/.test(firstRunHtml());
+      localStorage.removeItem('tor2e-sound'); return { asks, off, again };`);
+    checks.push({ ok: !snd.err && snd.asks && snd.off && !snd.again, msg: `the first screen asks once whether to play with sound, and remembers the answer (${JSON.stringify(snd)})` });
 
     checks.push({ ok: errors.length === 0, msg: `no page errors (${errors.slice(0, 3).join(' | ')})` });
     await context.close();
