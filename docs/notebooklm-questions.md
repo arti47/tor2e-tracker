@@ -64,3 +64,11 @@ Send one per message. Each asks for the page so the bots can cite it ("Rulebook 
 50. Moria, Mission Planning: what does the book call the group sent on a mission and its size — a party, a company, a band?
 
 **Answered 2026-12-14 (one message, the notebook's own reading):** pages for 13 rules went into `bots/adapters/tor2e/rules.js` (success icons p. 18, Special Success p. 19; Weary p. 22 and p. 69; Miserable p. 22; Heroic Cultures pp. 28–29; attack TN, damage and a foe's TN p. 98; Opening Volleys p. 94; stances pp. 95–96; Piercing Blows p. 99; 0 Endurance p. 69, Wounds p. 101; journey days pp. 110–111). The Feat die, Success die and the first rules of action resolution came back with no page ("before p. 18"), and so did Strider's Eye Awareness. **Supplement cultures:** Beornings 22/6/12 came through clean; the others only in part (Mirkwood Parry 14; Woodmen and Nogrod Endurance 22; High Elves Endurance 22 and Hope 6). The rest is garbled, so **photograph the culture pages** (Peoples of Wilderland; Moria p. 187; Rivendell). Every clean number matches the app. **Stances:** Forward/Defensive change only *close-combat* attacks aimed at you; the app now follows that. **Wording:** the Lifepaths book says "roll on the backstory table … six entries" and does not name a d6 die; Moria calls the group a **Band** (Small 1–4, Medium 5–8, Large 9–12), not a party.
+
+## From the expert panel, stage 1 (2026-12-26) — ask one per message
+
+51. Strider Mode: does the Hunt threshold follow the land the hero is standing in at the moment, or the region of the whole adventure? Give the page.
+52. Core Rules, Journey Events: when a hero fails a Despair or Ill Choices event roll, may they make a Shadow Test (Valour) against that Shadow? How many Shadow points does Despair give, and how many does Ill Choices give? A photo of the table is best.
+53. Strider Mode: does Eye Awareness rise when a solo hero gains Shadow points, or only on an Eye result and on displays of magic? Give the page.
+54. Core Rules, Fellowship Phase: does each Calling get one undertaking free of charge? Give the page.
+55. Core Rules, Skill Endeavours: what does a failed roll on a Hazardous endeavour cost — a fixed amount, or a consequence the Loremaster chooses? Give the page.
