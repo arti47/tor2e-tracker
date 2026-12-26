@@ -234,13 +234,22 @@ module.exports = {
 
     // ---- C1. Head home asks whether the errand was done; a failed errand gives no patron milestone ----
     const home = await safe(reset + `
-      char.patron = 'Bilbo Baggins'; char.experienceMode = 'milestone'; char.milestonesDue = [];
+      char.patron = 'Bilbo Baggins'; char.experienceMode = 'milestone'; char.milestonesDue = []; char.safeHaven = 'Hobbiton';
       char.journey = { active: false, origin: 'Hobbiton', destination: 'Bree', totalHexes: 6, currentHex: 6 }; saveCharacter();
       const rm = window.showModal; let asked = '';
       window.showModal = async o => { if (/Going home/.test(o.title)) { asked = o.message; return 'no'; } const q = (o.buttons || []).find(b => b.value === 'quiet'); return q ? q.value : null; };
       await playHeadHome(); window.showModal = rm; ${shut}
       return { asked: /set out to do/.test(asked), step: char.saga.step, ms: (char.milestonesDue || []).map(m => m.name || m) };`);
-    checks.push({ ok: !home.err && home.asked && !home.ms.some(m => /patron/.test(JSON.stringify(m))),
+    // …and "yes" does give it: the check must be able to see the milestone at all (GOTCHA 22).
+    const homeYes = await safe(reset + `
+      char.patron = 'Bilbo Baggins'; char.experienceMode = 'milestone'; char.milestonesDue = []; char.safeHaven = 'Hobbiton';
+      char.journey = { active: false, origin: 'Hobbiton', destination: 'Bree', totalHexes: 6, currentHex: 6 }; saveCharacter();
+      const rm = window.showModal;
+      window.showModal = async o => { if (/Going home/.test(o.title)) return 'yes'; const q = (o.buttons || []).find(b => b.value === 'quiet'); return q ? q.value : null; };
+      await playHeadHome(); window.showModal = rm; ${shut}
+      return (char.milestonesDue || []).map(m => m.name || m);`);
+    home.yes = homeYes;
+    checks.push({ ok: !home.err && home.asked && !home.ms.some(m => /patron/.test(JSON.stringify(m))) && Array.isArray(home.yes) && home.yes.some(m => /patron/.test(JSON.stringify(m))),
       msg: `heading home asks "Did you do what you set out to do?", and "no" gives no patron milestone (${JSON.stringify(home)})` });
 
     // ---- C2. The Council set-up survives a reload ----
@@ -339,7 +348,8 @@ module.exports = {
       const rp = window.promptStyled; window.promptStyled = async () => 'A ring of black iron was found at Weathertop.';
       const rc = window.confirmStyled; window.confirmStyled = async () => true;
       _playFeed.length = 0; await playNextAdventure(); window.promptStyled = rp; window.confirmStyled = rc; ${shut} renderPlay();
-      const txt = document.getElementById('play-body').innerText;
+      for (let i = 0; i < 8 && document.querySelector('.story-beat.waiting'); i++) { playNextBeat(); renderPlay(); }
+      const txt = document.getElementById('play-body').innerText + ' ' + _playFeed.map(x => x.text).join(' ');
       return { w, errandTimes: (txt.match(/ring of black iron/g) || []).length };`);
     checks.push({ ok: !wb.err && /Fellowship Phase is due/.test(wb.w) && /Skill and 2 Adventure points/.test(wb.w),
       msg: `Welcome back says a Fellowship Phase is due and points wait to be spent (${JSON.stringify(wb.w)})` });
