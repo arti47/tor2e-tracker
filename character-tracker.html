@@ -477,6 +477,14 @@
     <p class="hint" style="margin-bottom:8px">Pick 1 Virtue. Cultural virtues become available after a culture is applied. Mechanical effects (Confidence +2 Hope, Hardiness +2 End, etc.) auto-apply.</p>
     <div id="virtues-list"></div>
   </div>
+  <!-- Name, age and Safe Haven sat outside the wizard, with nothing bringing you back (panel 2026-12-26). -->
+  <div class="card" id="name-home-card">
+    <h3 class="card-title">10 · Name and home</h3>
+    <p class="hint" style="margin-bottom:8px;text-align:left">Who is your hero, and where do they rest between adventures?</p>
+    <div class="field"><label>Name</label><input data-field="name" placeholder="Your hero’s name"><button onclick="generateRandomName()" aria-label="A random name for your culture" style="background:var(--gold);color:white;border:none;border-radius:var(--r-sm);padding:6px 10px;font-size:var(--fs-xs);font-weight:600;cursor:pointer;margin-left:4px;flex-shrink:0">🎲</button></div>
+    <div class="field"><label>Age</label><input data-field="age"></div>
+    <div class="field"><label>Safe Haven</label><input data-field="safeHaven" placeholder="e.g. Bree, Rivendell"></div>
+  </div>
 
 </section>
 
@@ -1435,7 +1443,7 @@
   <div class="card">
     <h3 class="card-title">Travelling Gear</h3>
     <p class="hint" style="text-align:left;margin:0 0 8px 0">Free text — winter: boots, jacket, fur-lined cloak, woollen trousers, blankets; summer: light clothes and cloak. No Load.</p>
-    <textarea class="full" data-field="travel" style="min-height:160px" placeholder="Describe your travelling clothes and supplies..."></textarea>
+    <textarea class="full" data-field="travel" style="min-height:160px" placeholder="Your clothes and supplies"></textarea>
   </div>
   <div class="card">
     <h3 class="card-title" data-hint="Blessing (magical item)">Magical Treasure</h3>
@@ -2510,10 +2518,10 @@
       <h4 style="margin:14px 0 6px;color:var(--red-dark);font-size:var(--fs-sm)">Shedding Shadow</h4>
       <p class="hint" style="text-align:left;margin-bottom:8px" data-solo-text="How well did your hero hold out against the Shadow this Adventuring Phase?">How effective was the Company against the Shadow this Adventuring Phase?</p>
       <div style="display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm)">
-        <label><input type="radio" name="fp-shadow-rm" value="0"> None — no positive outcome (no Shadow removed)</label>
-        <label><input type="radio" name="fp-shadow-rm" value="1" checked> Marginal interference with Shadow (−1 Shadow)</label>
-        <label><input type="radio" name="fp-shadow-rm" value="2"> Actively hindered/damaged the Enemy (−2 Shadow)</label>
-        <label><input type="radio" name="fp-shadow-rm" value="3"> Gained Dark Lord's attention (−3 Shadow)</label>
+        <label><input type="radio" name="fp-shadow-rm" value="0"> Nothing went against the Enemy — shed no Shadow</label>
+        <label><input type="radio" name="fp-shadow-rm" value="1"> You got in the Shadow's way a little — shed 1 Shadow</label>
+        <label><input type="radio" name="fp-shadow-rm" value="2"> You set the Enemy back — shed 2 Shadow</label>
+        <label><input type="radio" name="fp-shadow-rm" value="3"> You hurt the Enemy so badly the Dark Lord himself took notice — shed 3 Shadow</label>
       </div>
       </div>
       <button class="add-row-btn" onclick="fpApplyRecovery()" id="fp-recovery-apply" style="width:100%;margin-top:10px">Apply Recovery</button>

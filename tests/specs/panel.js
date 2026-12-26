@@ -355,6 +355,107 @@ module.exports = {
       msg: `Welcome back says a Fellowship Phase is due and points wait to be spent (${JSON.stringify(wb.w)})` });
     checks.push({ ok: !wb.err && wb.errandTimes === 1, msg: `the new errand is shown once on the Story screen (${JSON.stringify(wb)})` });
 
+    // ---- D1. Screen readers: no hidden "Go", no double announcement ----
+    const sr = await safe(reset + `
+      updateStickyAction(); const bar = document.getElementById('sticky-act');
+      const goHidden = !!bar && !bar.classList.contains('show') ? (bar.inert === true) : true;
+      const d = document.getElementById('roll-drawer');
+      const drawerQuiet = !!d && !d.classList.contains('open') && d.inert === true;
+      showRollMoment({ outcome: 'SUCCESS', icons: 0, feat: 7, dice: [3], total: 14, tn: 13, label: 'Scan' });
+      const rm = document.getElementById('roll-moment'); const momentQuiet = !!rm && rm.getAttribute('aria-hidden') === 'true' && !rm.getAttribute('aria-live');
+      closeRollMoment();
+      return { goHidden, drawerQuiet, momentQuiet };`);
+    checks.push({ ok: !sr.err && sr.goHidden && sr.drawerQuiet && sr.momentQuiet,
+      msg: `the hidden floating button, the closed result drawer and the dice picture stay out of the screen reader (${JSON.stringify(sr)})` });
+
+    // ---- D2. Extra large text, and the small labels grow with it ----
+    const ts = await safe(reset + `
+      const lab = () => parseFloat(getComputedStyle(document.querySelector('.bn-item')).fontSize);
+      localStorage.removeItem('tor2e-textsize'); applyTextSize(); const n = lab();
+      localStorage.setItem('tor2e-textsize', 'xl'); applyTextSize(); const xl = lab(); const cls = document.body.classList.contains('text-xl');
+      openNavGroup('hero'); await new Promise(r => setTimeout(r, 450));
+      const e = document.querySelector('.hp-you .sh-edit'); const edH = e ? e.getBoundingClientRect().height : 0;
+      localStorage.removeItem('tor2e-textsize'); applyTextSize(); openNavGroup('play');
+      return { n, xl, cls, edH };`);
+    checks.push({ ok: !ts.err && ts.cls && ts.xl > ts.n + 2, msg: `there is an Extra large text size, and the bottom-bar labels grow with it (${JSON.stringify(ts)})` });
+    checks.push({ ok: !ts.err && ts.edH > 0 && ts.edH < 60, msg: `at Extra large the hero page's Edit stays on one line (${JSON.stringify(ts)})` });
+
+    // ---- D3. One box at a time beside the cards ----
+    const box = await safe(reset + `
+      char.saga.fortuneOffer = 'eye'; char.experienceMode = 'milestone'; char.milestonesDue = [{ name: 'Overcome a tricky obstacle', sp: 1, ap: 1 }]; saveCharacter(); renderPlay();
+      const out = { fortune: !!document.querySelector('#play-body .fortune-banner'), ms: document.querySelectorAll('#play-body .ms-banner:not(.fortune-banner)').length, teach: !!document.querySelector('#play-body .teach-card') };
+      char.saga.fortuneOffer = null; char.milestonesDue = []; saveCharacter(); renderPlay(); return out;`);
+    checks.push({ ok: !box.err && box.fortune && box.ms === 0 && !box.teach, msg: `with an offer on screen, no milestone or lesson box stacks under the cards (${JSON.stringify(box)})` });
+
+    // ---- D4. A long task asks which skills fit ----
+    const fit = await safe(reset + `
+      char.skillEndeavour = { active: true, task: 'Repair the borrowed boat', resistance: 6, timeLimit: 5, riskLevel: 'standard', attemptsUsed: 0, successesScored: 0, rolls: [] };
+      saveCharacter(); playOpenScene('endeavour'); await new Promise(r => setTimeout(r, 50));
+      const asked = !!document.querySelector('#scene-board .sb-fit');
+      sbFitToggle('Craft'); sbFitDone(false); await new Promise(r => setTimeout(r, 30));
+      const cards = [...document.querySelectorAll('#scene-board .sb-skill:not(.sb-other) strong')].map(x => x.textContent);
+      char.skillEndeavour.active = false; char.saga.scene = null; saveCharacter(); renderPlay();
+      return { asked, cards };`);
+    checks.push({ ok: !fit.err && fit.asked && fit.cards.join() === 'Craft', msg: `a long task asks which skills fit, and offers those (${JSON.stringify(fit)})` });
+
+    // ---- D5. The Fellowship Phase ticks no Shadow choice for you ----
+    const fpsh = await safe(reset + `
+      char.shadow = 3; char.fpWizardState = null; saveCharacter();
+      openFPWizard(true); fpSetPhaseType('ordinary'); await fpNextStep();
+      const pre = !!document.querySelector('input[name="fp-shadow-rm"]:checked');
+      const ra = window.alertStyled; let told = ''; window.alertStyled = async m => { told = m; };
+      await fpNextStep(); window.alertStyled = ra;
+      const out = { pre, told: /choose/i.test(told), step: fpState.step, shadow: char.shadow };
+      fpClose(); char.fpWizardState = null; char.shadow = 0; char.saga.scene = null; saveCharacter(); ${shut} renderPlay();
+      return out;`);
+    checks.push({ ok: !fpsh.err && !fpsh.pre && fpsh.told && fpsh.step === 2 && fpsh.shadow === 3,
+      msg: `the Fellowship Phase pre-ticks no Shadow choice, and asks for one before resting (${JSON.stringify(fpsh)})` });
+
+    // ---- D6. Story variety: an Oracle twist, a line of colour, an Oracle button for a failure's cost, a council reply ----
+    const sv = await safe(reset + `
+      const rp = window.promptStyled, rm = window.showModal, rf = window.rollFeatOnce;
+      window.promptStyled = async () => 'Is the gate unguarded?'; window.showModal = async () => 'middling';
+      window.rollFeatOnce = () => ({ special: 'rune', value: 12, label: 'ᚱ' });
+      _playFeed.length = 0; await playAsk(); window.rollFeatOnce = rf;
+      const twist = _playFeed.map(x => x.text).join(' ').replace(/<[^>]+>/g, '');
+      window.showModal = async () => 'Scan';
+      const ri = window._doInlineRoll; window._doInlineRoll = () => ({ featValue: 1, featSpecial: null, featLabel: '1', total: 2, icons: 0, outcome: 'FAIL', dice: [1] });
+      _playFeed.length = 0; await playAttempt(); window._doInlineRoll = ri; window.promptStyled = rp; window.showModal = rm;
+      const att = _playFeed.map(x => x.text).join(' ');
+      const colour = ATTEMPT_COLOUR.Scan.fail.some(t => att.includes(escapeHtml(t)));
+      const costBtn = /playOracleCost\\(\\)/.test(att);
+      const react = _councilReaction({ rolls: [{ intro: false, success: true }] }).replace(/<[^>]+>/g, '');
+      return { twist, colour, costBtn, react };`);
+    checks.push({ ok: !sv.err && /more than you hoped/.test(sv.twist) && /·.*·/.test(sv.twist), msg: `a Rune on the Telling Table gives the twist and three words to build it from (${JSON.stringify(sv.twist)})` });
+    checks.push({ ok: !sv.err && sv.colour && sv.costBtn, msg: `an attempt's result carries a line of colour, and a failure offers the Oracle for its cost (${JSON.stringify(sv)})` });
+    checks.push({ ok: !sv.err && sv.react.length > 5, msg: `the person in a council answers your roll (${JSON.stringify(sv.react)})` });
+
+    // ---- D7. Scene art: Bree is a town, Michel Delving is not Moria ----
+    const art = await safe(reset + `
+      char.safeHaven = 'Bree'; char.saga.step = 'haven'; saveCharacter(); const bree = sceneTerrain();
+      char.saga.step = 'location'; char.journey = { active: false, destination: 'Michel Delving' }; saveCharacter(); const md = sceneTerrain();
+      char.journey = { active: false }; saveCharacter(); return { bree, md };`);
+    checks.push({ ok: !art.err && art.bree === 'town' && art.md === 'town', msg: `Bree and Michel Delving are drawn as towns, not a hobbit-hole or a Moria hall (${JSON.stringify(art)})` });
+
+    // ---- D8. Choice cards show what they do; the Build wizard holds name and home, and finishes on what is left ----
+    const ui = await safe(reset + `
+      renderPlay(); const hint = [...document.querySelectorAll('#play-body .ccard .c-hint')].filter(h => h.checkVisibility()).length;
+      char.name = ''; char.safeHaven = ''; saveCharacter(); openBuild(); buildGoStep(BUILD_WIZ_STEPS.length - 1);
+      const nameBox = !!document.querySelector('#name-home-card input[data-field="name"]') && document.getElementById('name-home-card').checkVisibility();
+      const fin = [...document.querySelectorAll('#build-step-nav button')].map(b => b.textContent).join(' | ');
+      openNavGroup('play'); return { hint, nameBox, fin };`);
+    checks.push({ ok: !ui.err && ui.hint > 0, msg: `choice cards show their one-line description on screen (${JSON.stringify(ui)})` });
+    checks.push({ ok: !ui.err && ui.nameBox && /Still to do/.test(ui.fin), msg: `the Build wizard has a Name and home step, and its last button goes to what is still to do (${JSON.stringify(ui)})` });
+
+    // ---- D9. A full Favoured pick stays readable and tappable (it explains why) ----
+    const fav = await safe(reset + `
+      char.calling = 'Warden'; char.callingFavoured = ['Athletics', 'Healing']; saveCharacter(); openBuild(); buildGoStep(3); renderFavouredPicker();
+      const b = [...document.querySelectorAll('#favoured-card button')].find(x => x.getAttribute('aria-disabled') === 'true');
+      const out = { found: !!b, disabled: b ? b.disabled : null, opacity: b ? getComputedStyle(b).opacity : null };
+      openNavGroup('play'); return out;`);
+    checks.push({ ok: !fav.err && fav.found && fav.disabled === false && parseFloat(fav.opacity) > .9,
+      msg: `a Favoured choice that is full is not a disabled, faded button (${JSON.stringify(fav)})` });
+
     checks.push({ ok: errors.length === 0, msg: `no page errors (${errors.slice(0, 3).join(' | ')})` });
     await context.close();
     return { checks };

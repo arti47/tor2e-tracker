@@ -568,7 +568,7 @@ module.exports = {
       openNavGroup('hero'); document.querySelector('.tab[data-tab="character"]').click();
       return { haven, road, sil: !!document.querySelector('#hero-sheet .silhouette') };
     });
-    checks.push({ ok: /t-haven/.test(art.haven) && /t-forest/.test(art.road), msg: `Play draws the place: a Safe Haven at home, a forest on the road to Mirkwood (${art.haven} / ${art.road})` });
+    checks.push({ ok: /t-(haven|town)/.test(art.haven) && /t-forest/.test(art.road), msg: `Play draws the place: a Safe Haven at home, a forest on the road to Mirkwood (${art.haven} / ${art.road})` });
     checks.push({ ok: art.sil, msg: 'the hero sheet carries the culture’s drawn silhouette' });
 
     // ---- Oracle Ask box: a written answer slip, logged like any oracle roll ----
@@ -770,6 +770,8 @@ module.exports = {
       let asked = false; const oc = window.confirmStyled; window.confirmStyled = async () => { asked = true; return true; };
       openFPWizard(true); fpSetPhaseType('ordinary'); await fpNextStep();
       const label = document.getElementById('fp-next-btn').textContent;
+      // The Shadow to shed is the player's choice now (nothing pre-ticked, panel 2026-12-26).
+      const rm = document.querySelector('input[name="fp-shadow-rm"][value="1"]'); if (rm) rm.checked = true;
       await fpNextStep();
       window.confirmStyled = oc;
       const out = { asked, label, hope: char.hopeCur, step: fpState.step };

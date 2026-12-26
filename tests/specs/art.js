@@ -170,7 +170,7 @@ module.exports = {
       const crests = [...document.querySelectorAll('#pick-list .pick-opt.has-art .pick-art svg')].length;
       const opts = [...document.querySelectorAll('#pick-list .pick-opt')].filter(o => o.checkVisibility()).length;
       closePicker(); return { marks: marks.length, distinct: new Set(marks).size, crests, opts };`);
-    checks.push({ ok: !bd.err && bd.marks === 9 && bd.distinct === 9, msg: `each Build step has its own drawn mark (${JSON.stringify(bd)})` });
+    checks.push({ ok: !bd.err && bd.marks === 10 && bd.distinct === 10, msg: `each Build step has its own drawn mark (${JSON.stringify(bd)})` });
     checks.push({ ok: !bd.err && bd.crests >= 11 && bd.crests === bd.opts - 1, msg: `every culture in the picker shows its crest (${JSON.stringify(bd)})` });
 
     // ---- Reference groups and Menu sections carry icons; a toast is a parchment note with a mark ----

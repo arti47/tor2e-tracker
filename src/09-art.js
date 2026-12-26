@@ -139,13 +139,20 @@ const TERRAIN_ART = {
     `<path d="M47 24 Q72 6 97 24 M263 24 Q288 6 313 24 M119 24 Q180 -8 241 24"/>` +
     `<path d="M150 90 h60 M155 85 h50 M160 80 h40 M165 75 h30" class="w"/>` +
     `<path d="M180 0 v24"/><path d="M174 24 h12 l-2 12 h-8 z" class="f"/><circle cx="180" cy="30" r="2.2" class="flame"/>`,
+  // A town of Men (Bree, Dale, Lake-town…): a palisade, gabled houses and an inn sign — the Shire
+  // cottage stood for every town, Michel Delving was drawn as a Moria hall (panel 2026-12-26).
+  town: () => `<path d="M0 86 H360"/><path d="M40 86 V62 H92 V86 M34 64 L66 44 L98 64" class="f2"/><path d="M118 86 V54 H184 V86 M110 56 L151 30 L192 56" class="f2"/>` +
+    `<path d="M212 86 V64 H258 V86 M206 66 L235 48 L264 66" class="f2"/><rect x="132" y="64" width="10" height="9"/><rect x="160" y="64" width="10" height="9"/><path d="M147 86 v-11 h10 v11"/>` +
+    `<path d="M186 54 h14 v12 h-14"/><path d="M172 26 v-10 h6 v14"/><path d="M175 12 q-5-5 0-10"/>` +
+    [8, 20, 280, 292, 304, 316, 328, 340].map(x => `<path d="M${x} 86 V70 l4 -5 l4 5 V86"/>`).join(''),
   haven: () => `<path d="M0 86 H360"/><path d="M130 86 V56 H212 V86" class="f2"/><path d="M122 58 L171 30 L220 58"/>` +
     `<path d="M162 86 v-12 a9 9 0 0 1 18 0 v12"/><rect x="140" y="64" width="12" height="10"/><rect x="190" y="64" width="12" height="10"/>` +
     `<path d="M194 44 v-14 h8 v18"/><path d="M198 26 q-6-6 0-12 q6-6 0-12"/>` +
     `<circle cx="276" cy="52" r="20" class="f2"/><path d="M276 72 V86"/><path d="M20 80 h80 M30 76 v10 M50 76 v10 M70 76 v10 M90 76 v10"/>`
 };
 const TERRAIN_WORDS = [
-  ['moria', /moria|khazad|dwarrowdelf|delving|mine|deep|chamber|hall/],
+  ['town', /\bbree\b|michel delving|bywater|frogmorton|tuckborough|archet|combe|staddle|lake-town|esgaroth|\bdale\b|minas tirith|edoras|tharbad|woodmen-town|\btown\b|village|\binn\b/],
+  ['moria', /moria|khazad|dwarrowdelf|\bmines?\b|\bdeeps\b|chamber/],
   ['forest', /wood|forest|mirkwood|eaves|tree|grove|shaws|old forest|fangorn/],
   ['mountains', /mountain|peak|pass|misty|grey|caradhras|redhorn|crag|cliff/],
   ['river', /river|ford|anduin|lake|marsh|fen|water|bridge|mere|brandywine|stream/],
@@ -157,7 +164,12 @@ const REGION_TERRAIN = { free: 'road', border: 'hills', wild: 'forest', shadow: 
 function sceneTerrain() {
   const s = (typeof sagaState === 'function') ? sagaState() : { step: 'haven' };
   const jr = char.journey || {};
-  if (s.step === 'haven' || s.step === 'fellowship') return (typeof isMoria === 'function' && isMoria()) ? 'moria' : 'haven';
+  if (s.step === 'haven' || s.step === 'fellowship') {
+    if (typeof isMoria === 'function' && isMoria()) return 'moria';
+    // A haven that is a town of Men (Bree, Dale) looks like one, not like a hobbit-hole.
+    const h = String((typeof homePlaceName === 'function' && homePlaceName()) || char.safeHaven || '').toLowerCase();
+    return TERRAIN_WORDS[0][1].test(h) ? 'town' : 'haven';
+  }
   const words = String(s.step === 'home' ? (jr.origin || char.safeHaven || '') : (jr.destination || '')).toLowerCase();
   if (typeof isMoria === 'function' && isMoria()) return 'moria';
   // Round 6: on the road, the land you are crossing now — not the place you are heading for
@@ -821,6 +833,7 @@ const PS_LAND = {            // far, mid, near, ground
   river:     ['#93ada8', '#5f8077', '#3e5f58', '#26403b'],
   ruins:     ['#9b978b', '#6f6a5c', '#4d4a40', '#302e28'],
   haven:     ['#a9b39a', '#86925f', '#626f3f', '#434d2a'],
+  town:      ['#a7ad9c', '#82895f', '#5f683f', '#40472a'],
   moria:     ['#2a2622', '#1f1c19', '#171513', '#0e0d0c']
 };
 const PS_SEASON = { winter: ['#dfe6ea', '#c8d2d8', '#aeb9c2', '#8995a1'], autumn: null, spring: null, summer: null };
@@ -857,6 +870,10 @@ const PS_NEAR = {
   river: c => `<path d="${_psRidge(186, 6, .015, .04, .8)}" fill="${c[2]}"/><path d="M0 205 C90 196 160 214 240 206 S350 198 400 204 L400 222 C330 216 260 228 190 220 S60 214 0 222 Z" fill="#7fa6b0" opacity=".75"/>`,
   ruins: c => `<path d="${_psRidge(200, 5, .02, .06, 3.3)}" fill="${c[2]}"/><path d="M250 200 V128 l8 -8 8 10 8 -14 8 12 V200 Z M296 200 V160 h22 v-10 h12 v50 Z M190 200 V172 h14 v-8 h10 v36 Z" fill="${c[3]}"/>`,
   haven: c => `<path d="${_psRidge(196, 8, .015, .04, 1.7)}" fill="${c[2]}"/><path d="M150 198 V160 H240 V198 Z" fill="${c[3]}"/><path d="M140 162 L195 128 L250 162 Z" fill="${c[3]}"/><rect x="164" y="170" width="12" height="11" fill="#f2c46b" opacity=".85"/><rect x="214" y="170" width="12" height="11" fill="#f2c46b" opacity=".85"/><path d="M226 140 v-18 h9 v24" fill="${c[3]}"/><circle cx="300" cy="170" r="22" fill="${c[3]}"/><path d="M298 192 v8 h4 v-8" fill="${c[3]}"/>`,
+  town: c => `<path d="${_psRidge(198, 5, .015, .04, 2.1)}" fill="${c[2]}"/>` +
+    [[60, 168, 46], [128, 156, 62], [206, 166, 50], [268, 160, 44]].map(([x, y, w]) => `<path d="M${x} 206 V${y} H${x + w} V206 Z M${x - 6} ${y + 2} L${x + w / 2} ${y - 22} L${x + w + 6} ${y + 2} Z" fill="${c[3]}"/><rect x="${x + 8}" y="${y + 12}" width="9" height="8" fill="#f2c46b" opacity=".8"/>`).join('') +
+    Array.from({ length: 14 }, (_, i) => i < 4 ? 8 + i * 12 : 316 + (i - 4) * 9).map(x => `<path d="M${x} 210 V186 l4 -6 l4 6 V210 Z" fill="${c[3]}"/>`).join('') +
+    `<path d="M150 136 v-14 h7 v16" fill="${c[3]}"/>`,
   moria: c => [40, 120, 280, 360].map(x => `<path d="M${x - 9} 240 V70 h18 V240 Z M${x - 15} 70 h30 l-5 -9 h-20 Z" fill="${c[1]}"/>`).join('') +
     `<circle class="ps-glow" cx="200" cy="96" r="90" fill="#ffb347" opacity=".12"/><path d="M150 240 V128 Q200 72 250 128 V240 Z" fill="${c[2]}"/><path d="M200 0 v54" stroke="${c[1]}" stroke-width="2"/><path d="M193 54 h14 l-3 14 h-8 Z" fill="${c[1]}"/><circle class="ps-flame" cx="200" cy="62" r="4" fill="#ffb347"/>`
 };
@@ -867,7 +884,7 @@ function paintedScene(key, opts) {
   const sky = k === 'moria' ? ['#0d0b0a', '#1a1612', '#231d17'] : PS_SKY[time];
   let land = PS_LAND[k].slice();
   if (opts.season === 'winter' && k !== 'moria') land = PS_SEASON.winter.map((w, i) => i < 2 ? w : land[i]);
-  if (opts.season === 'autumn' && (k === 'forest' || k === 'hills' || k === 'road' || k === 'haven')) land = [land[0], '#9a6b3a', '#7a4a2a', land[3]];
+  if (opts.season === 'autumn' && (k === 'forest' || k === 'hills' || k === 'road' || k === 'haven' || k === 'town')) land = [land[0], '#9a6b3a', '#7a4a2a', land[3]];
   const body = sky => `<defs><linearGradient id="ps-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset=".6" stop-color="${sky[1]}"/><stop offset="1" stop-color="${sky[2]}"/></linearGradient>` +
     `<linearGradient id="ps-fade" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient></defs>` +
     `<rect width="400" height="240" fill="url(#ps-sky)"/>`;

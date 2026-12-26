@@ -276,7 +276,7 @@ module.exports = {
         await keepHope(u);
         await u.expect(".roll-pill, #c-log-card", "The introduction's result shows");
       } },
-    { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 39, seconds: 190 },
+    { id: "long-task", goal: "Arrive somewhere and start a long, hard task: make the first attempt", budget: { taps: 40, seconds: 190 },
       async run(u) {
         await arrive(u);
         if (await u.sees("Back to the task")) await u.tap("Back to the task");
@@ -285,6 +285,7 @@ module.exports = {
         if (!(await u.sees("Begin Endeavour")) && (await u.sees("Leave this for now — back to the story"))) await u.tap("Leave this for now — back to the story", { why: "The finished task's card leads back to the story" });
         if (!(await u.sees("Begin Endeavour")) && !(await u.eval(() => !!document.querySelector("#scene-board .sb-skill")))) await choice(u, "A long, hard task");
         if (await u.sees("Begin Endeavour")) await u.tap("Begin Endeavour");
+        if (await u.sees("Show my best skills instead")) await u.tap("Show my best skills instead", { why: "The task asks which skills fit; take the suggested ones" });
         const roll = await u.eval(() => { const b = document.querySelector("#scene-board .sb-skill:not(.sb-other)"); return b ? b.getAttribute("aria-label") : null; });
         await u.tap(roll || "Roll", { result: true, why: "The task offers your best skills to try it with" });
         await keepHope(u);

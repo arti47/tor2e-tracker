@@ -394,7 +394,7 @@ module.exports = {
       // Build is the creation sequence: checklist leads, then numbered steps 1..9.
       const b = titles('build');
       out.buildChecklistFirst = /progress/i.test(b[0]);
-      out.buildNumbered = /^1 ·/.test(b[1]) && b.filter(t => /^[1-9] ·/.test(t)).length === 9;
+      out.buildNumbered = /^1 ·/.test(b[1]) && b.filter(t => /^\d+ ·/.test(t)).length === 10;   // 10 · Name and home (panel 2026-12-26)
       // must read as optional AND name its relationship to step 1 (it overwrites steps 4-5 if run later)
       out.lifepathOptional = b.some(t => /^optional/i.test(t) && /step 1/i.test(t));
       // the in-play Patron Quest roller moved off Build onto the Oracle tab
@@ -424,7 +424,7 @@ module.exports = {
       return out;
     });
     checks.push({ ok: seq2.buildChecklistFirst, msg: 'Build leads with the progress checklist' });
-    checks.push({ ok: seq2.buildNumbered, msg: 'Build creation steps are numbered 1-9 in order' });
+    checks.push({ ok: seq2.buildNumbered, msg: 'Build creation steps are numbered 1-10 in order' });
     checks.push({ ok: seq2.lifepathOptional, msg: 'Lifepath reads as optional and names itself an alternative to step 1' });
     checks.push({ ok: seq2.pqMoved, msg: 'Patron Quest moved off Build to the Oracle tab' });
     checks.push({ ok: seq2.advSteps, msg: 'Advancement is split earn → pools → ranks → end phase' });
@@ -591,7 +591,7 @@ module.exports = {
       char = JSON.parse(JSON.stringify(DEFAULT_CHARACTER)); saveCharacter(); render();
       out.blankTicks = (txt().match(/✓/g) || []).length;
       out.blankShowsTotal = /0 of \d+ done/.test(txt());
-      out.hasJumpLinks = /Combat tab|Character tab/.test(txt());
+      out.hasJumpLinks = /Gear tab/.test(txt()) && /go to step 10/.test(txt());   // name and home are wizard step 10 now (panel 2026-12-26)
       // fully built hero: everything ticked + the done message
       Object.assign(char, { culture: 'Bardings', calling: 'Warden', strRating: 5, hrtRating: 4, witRating: 3,
         name: 'Beran', age: 32, safeHaven: 'Lake-town', features: 'Bold, Fair', featuresPicked: ['Bold', 'Fair'], cultureFavoured: 'Awe', callingFavoured: ['Healing', 'Hunting'], favSeen: true, standard: 'Common',

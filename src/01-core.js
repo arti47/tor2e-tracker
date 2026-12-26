@@ -1824,15 +1824,16 @@ function toggleCompactMode() {
 
 /* ---------- TEXT SIZE (U9) ---------- */
 const TEXTSIZE_KEY = 'tor2e-textsize';   // unset = normal | 'small' | 'large'
-const TEXTSIZES = ['normal', 'small', 'large'];
+const TEXTSIZES = ['normal', 'small', 'large', 'xl'];
 function applyTextSize() {
   if (!document.body) return;
   const v = localStorage.getItem(TEXTSIZE_KEY) || 'normal';
-  document.body.classList.remove('text-small', 'text-large');
+  document.body.classList.remove('text-small', 'text-large', 'text-xl');
   if (v === 'small') document.body.classList.add('text-small');
   else if (v === 'large') document.body.classList.add('text-large');
+  else if (v === 'xl') document.body.classList.add('text-xl');
   const btn = document.getElementById('textsize-btn');
-  if (btn) setMenuLabel(btn, 'Text size', v.charAt(0).toUpperCase() + v.slice(1));
+  if (btn) setMenuLabel(btn, 'Text size', v === 'xl' ? 'Extra large' : v.charAt(0).toUpperCase() + v.slice(1));
 }
 function cycleTextSize() {
   const v = localStorage.getItem(TEXTSIZE_KEY) || 'normal';

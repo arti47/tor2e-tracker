@@ -3464,7 +3464,9 @@ function renderFavouredPicker() {
     opts.forEach(s => {
       const isOn = picked.includes(s);
       const disabled = !isOn && picked.length >= 2;
-      html += `<button ${disabled?'disabled':''} onclick="toggleCallingFavoured('${s}')" style="flex:1;min-width:90px;padding:10px;border:1px solid ${isOn?'var(--red)':'var(--border)'};background:${isOn?'var(--gold-soft)':disabled?'var(--bg-deep)':'var(--pure-white)'};border-radius:var(--r-sm);cursor:${disabled?'not-allowed':'pointer'};opacity:${disabled?0.5:1};font-weight:${isOn?700:400}">${s}${isOn?' ✓':''}</button>`;
+      // A full pick is shown dashed, still readable and still tappable: it says why (GOTCHA 21; its
+      // words faded to near-invisible, panel 2026-12-26).
+      html += `<button ${disabled?'aria-disabled="true"':''} onclick="toggleCallingFavoured('${s}')" style="flex:1;min-width:90px;padding:10px;border:1px ${disabled?'dashed':'solid'} ${isOn?'var(--red)':'var(--border)'};background:${isOn?'var(--gold-soft)':disabled?'var(--bg-deep)':'var(--pure-white)'};color:${disabled?'var(--text-muted)':'inherit'};border-radius:var(--r-sm);cursor:pointer;font-weight:${isOn?700:400}">${s}${isOn?' ✓':''}</button>`;
     });
     html += `</div><p class="hint" style="text-align:left;margin:6px 0">Selected: ${picked.length}/2</p></div>`;
   }
@@ -3476,7 +3478,7 @@ function renderFavouredPicker() {
     [...SKILLS.str, ...SKILLS.hrt, ...SKILLS.wit].forEach(s => {
       const isOn = picked.includes(s);
       const disabled = !isOn && picked.length >= 2;
-      html += `<button ${disabled?'disabled':''} onclick="toggleMasteryFavoured('${s}')" style="padding:8px;border:1px solid ${isOn?'var(--red)':'var(--border)'};background:${isOn?'var(--gold-soft)':disabled?'var(--bg-deep)':'var(--pure-white)'};border-radius:var(--r-sm);cursor:${disabled?'not-allowed':'pointer'};opacity:${disabled?0.5:1};font-size:var(--fs-xs);font-weight:${isOn?700:400}">${s}${isOn?' ✓':''}</button>`;
+      html += `<button ${disabled?'aria-disabled="true"':''} onclick="toggleMasteryFavoured('${s}')" style="padding:8px;border:1px ${disabled?'dashed':'solid'} ${isOn?'var(--red)':'var(--border)'};background:${isOn?'var(--gold-soft)':disabled?'var(--bg-deep)':'var(--pure-white)'};color:${disabled?'var(--text-muted)':'inherit'};border-radius:var(--r-sm);cursor:pointer;font-size:var(--fs-xs);font-weight:${isOn?700:400}">${s}${isOn?' ✓':''}</button>`;
     });
     html += `</div><p class="hint" style="text-align:left;margin:6px 0">Selected: ${picked.length}/2</p></div>`;
   }
@@ -4473,9 +4475,9 @@ function _buildSteps() {
     { done: (c.featuresPicked || []).length >= 2, label: 'Choose <strong>Distinctive Features</strong>', where: 'step 5 below' },
     { done: weapons.length > 0,                label: 'Equip <strong>War Gear</strong> — at least one weapon', where: 'Gear tab', tab: 'gear' },
     { done: !!c.armourProt || !!c.shieldTotal, label: 'Pick <strong>armour or a shield</strong>', where: 'Gear tab', tab: 'gear' },
-    { done: String(c.name || '').trim().length > 0, label: 'Give your hero a <strong>Name</strong>', where: 'Character tab', tab: 'character' },
-    { done: !!c.age,                           label: 'Set an <strong>Age</strong>', where: 'Character tab', tab: 'character' },
-    { done: String(c.safeHaven || '').trim().length > 0, label: 'Name a <strong>Safe Haven</strong> — where your hero rests', where: 'Character tab', tab: 'character' },
+    { done: String(c.name || '').trim().length > 0, label: 'Give your hero a <strong>Name</strong>', where: 'step 10 below' },
+    { done: !!c.age,                           label: 'Set an <strong>Age</strong>', where: 'step 10 below' },
+    { done: String(c.safeHaven || '').trim().length > 0, label: 'Name a <strong>Safe Haven</strong> — where your hero rests', where: 'step 10 below' },
     { done: itemCap === 0 || (c.usefulItems || []).length > 0, label: 'Choose <strong>Useful Items</strong>' + (itemCap != null ? ' (your Standard of Living allows ' + itemCap + ')' : ''), where: 'step 6 below' }
   ];
 }
@@ -4494,9 +4496,10 @@ const BUILD_WIZ_STEPS = [
   { cards: ['starting-gear-card'], title: 'Starting gear' },
   { cards: ['rewards-card'], title: 'Starting Reward' },
   { cards: ['virtues-card'], title: 'Starting Virtue' },
+  { cards: ['name-home-card'], title: 'Name and home' },
 ];
 // Round 6: each step is a drawn mark, not a bare bar
-const BUILD_STEP_ICON = ['i-fleur', 'i-swords', 'i-book', 'i-star', 'i-feather', 'i-pack', 'i-mail', 'i-trophy', 'i-sparkles'];
+const BUILD_STEP_ICON = ['i-fleur', 'i-swords', 'i-book', 'i-star', 'i-feather', 'i-pack', 'i-mail', 'i-trophy', 'i-sparkles', 'i-quill'];
 let buildStep = 0;
 function _buildShowAll() { try { return localStorage.getItem('tor2e-buildall') === '1'; } catch (e) { return false; } }
 function buildGoStep(n) {
@@ -4547,9 +4550,19 @@ function renderBuildWizard() {
     `<button class="btn btn-secondary" ${buildStep === 0 ? 'disabled' : ''} onclick="buildGoStep(${buildStep - 1})">Back</button>` +
     (buildStep < n - 1
       ? `<button class="btn" onclick="buildGoStep(${buildStep + 1})">Next · ${BUILD_WIZ_STEPS[buildStep + 1].title}</button>`
-      : `<button class="btn" onclick="openNavGroup('play')">Done — go and play</button>`);
+      : _buildFinishBtn());
 }
 
+/* The last step's button: "Done — go and play" only when nothing is left; otherwise it takes you to
+   the first thing still to do (it went to play with gear and a name missing, panel 2026-12-26). */
+function _buildFinishBtn() {
+  const open = _buildSteps().find(s => !s.done);
+  if (!open) return `<button class="btn" onclick="openNavGroup('play')">Done — go and play</button>`;
+  const stepN = (String(open.where).match(/^step (\d+)/) || [])[1];
+  const go = open.tab ? `document.querySelector('.tab[data-tab=${open.tab}]').click()` : stepN ? `buildGoStep(${stepN - 1})` : `openNavGroup('play')`;
+  const lbl = String(open.label).replace(/<[^>]+>/g, '').replace(/\s*\(.*\)\s*$/, '');
+  return `<button class="btn" onclick="${go}">Still to do: ${escapeHtml(lbl)}</button><button class="btn btn-quiet" onclick="openNavGroup('play')">Play anyway</button>`;
+}
 function renderBuildChecklist() {
   const host = document.getElementById('build-checklist'); if (!host) return;
   const steps = _buildSteps();
@@ -4557,7 +4570,7 @@ function renderBuildChecklist() {
   const pct = Math.round((done / steps.length) * 100);
   // Only what is still left is listed; finished items collapse into the count above.
   const rows = steps.filter(s => !s.done).map(s => {
-    const stepN = (String(s.where).match(/^step (\d)/) || [])[1];
+    const stepN = (String(s.where).match(/^step (\d+)/) || [])[1];
     const jump = s.tab ? ` <a href="#" onclick="document.querySelector('.tab[data-tab=${s.tab}]').click();${s.tab === 'character' ? "setCharEditing(true,'name');" : ''}return false" style="color:var(--gold)">${escapeHtml(s.where)} →</a>`
                : stepN ? ` <a href="#" onclick="buildGoStep(${stepN - 1});return false" style="color:var(--gold)">go to step ${stepN} →</a>`
                        : ` <span style="color:var(--text-faint)">${escapeHtml(s.where)}</span>`;

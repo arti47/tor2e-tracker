@@ -124,8 +124,10 @@ async function sceneMove(ctx, bot) {
     (ctx.rng.chance(0.5) && by(/^close(Council|SkillEndeavour)AndReset$/)[0]) ||
     by(/^playEndScene$/).find((a) => a.done === "true") ||
     ctx.rng.pick(by(/^(startCouncil|startSkillEndeavour)$/)) ||
+    by(/^sbFitDone$/)[0] ||
     ctx.rng.pick(by(/^roll(Council|Endeavour|SkillEndeavour)/)) ||
     ctx.rng.pick(by(/^finalize/)) ||
+    ctx.rng.pick(by(/^fpShadowPick$/)) ||
     by(/^fpComplete$/)[0] || by(/^fpNextStep$/)[0] ||
     by(/^playEndScene$/)[0];
   if (!pick) { await ctx.find("stall", "A scene on ▶ Play with nothing to press", acts.map((a) => a.act).join(", "), bot); return false; }

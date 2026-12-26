@@ -158,7 +158,7 @@ module.exports = {
       msg: `a council on ▶ Play is a board — the listener's face, candles for the time, the skills as cards — and a card makes the attempt (${JSON.stringify(cb)})` });
 
     const eb = await safe(`
-      char.skillEndeavour = { active: true, task: 'Climb the cliff', resistance: 6, timeLimit: 5, riskLevel: 'standard', attemptsUsed: 0, successesScored: 0, rolls: [] };
+      char.skillEndeavour = { active: true, task: 'Climb the cliff', resistance: 6, timeLimit: 5, riskLevel: 'standard', attemptsUsed: 0, successesScored: 0, rolls: [], fitSkills: [] };   // "show my best skills" chosen
       saveCharacter(); playOpenScene('endeavour'); await new Promise(r => setTimeout(r, 50));
       const r = { cards: document.querySelectorAll('#scene-board .sb-skill').length, other: !!document.querySelector('#scene-board .sb-other') };
       char.skillEndeavour.active = false; sagaState().scene = null; saveCharacter(); renderPlay(); return r;`);

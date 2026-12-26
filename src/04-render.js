@@ -444,8 +444,9 @@ function _fpLoad(forceNew) {
     delete fpState.inProgress;
   } else {
     fpState = _freshFPState();
-    // A genuinely new phase: clear the prior phase's per-rank spend tracker.
+    // A genuinely new phase: clear the prior phase's per-rank spend tracker, and its Shadow choice.
     char.fpSpend = { skills: {}, profs: {}, valour: 0, wisdom: 0 };
+    document.querySelectorAll('input[name="fp-shadow-rm"]').forEach(r => { r.checked = false; });
   }
   char.fpModeActive = true;
   char.fpWizardState = Object.assign({}, fpState, { inProgress: true });
@@ -534,7 +535,15 @@ async function fpNextStep() {
   }
   // Round 4: one tap. Next on the Rest step applies the recovery (it used to ask "Skip recovery?"
   // when the separate Apply button had not been pressed — nobody skips resting on purpose).
-  if (fpState.step === 2 && !fpState.recoveryApplied && !(char.fpWizardState && char.fpWizardState.recoveryApplied)) fpApplyRecovery();
+  if (fpState.step === 2 && !fpState.recoveryApplied && !(char.fpWizardState && char.fpWizardState.recoveryApplied)) {
+    // Nothing is ticked for you: −1 used to be chosen in advance (panel 2026-12-26).
+    const sb = document.getElementById('fp-shadow-block');
+    if ((parseInt(char.shadow) || 0) > 0 && sb && sb.style.display !== 'none' && !document.querySelector('input[name="fp-shadow-rm"]:checked')) {
+      alertStyled('First choose how your adventure went against the Enemy — that decides how much Shadow you shed.', 'Shedding Shadow');
+      return;
+    }
+    fpApplyRecovery();
+  }
   fpState.step = Math.min(4, fpState.step + 1);
   fpPersist();
   fpRenderStep();
@@ -632,6 +641,12 @@ function fpRenderStep2() {
     const over = lim.cap !== null && (parseInt(r.value) || 0) > lim.cap;
     r.disabled = over; if (r.parentElement) r.parentElement.style.opacity = over ? '.45' : '';
     if (over && r.checked) { const ok = document.querySelector(`input[name="fp-shadow-rm"][value="${lim.cap}"]`); if (ok) ok.checked = true; }
+  });
+  // Nothing is ticked in advance; until one is, the play bots see the choices as the scene's move.
+  const _picked = !!document.querySelector('input[name="fp-shadow-rm"]:checked');
+  document.querySelectorAll('input[name="fp-shadow-rm"]').forEach(r => {
+    if (!_picked && !r.disabled) { r.dataset.bot = 'scene-act'; r.dataset.botAct = 'fpShadowPick'; } else { delete r.dataset.bot; delete r.dataset.botAct; }
+    r.onchange = () => document.querySelectorAll('input[name="fp-shadow-rm"]').forEach(x => { delete x.dataset.bot; delete x.dataset.botAct; });
   });
   let limEl = document.getElementById('fp-shadow-limit');
   const rmBox = document.querySelector('input[name="fp-shadow-rm"]');
@@ -754,7 +769,7 @@ function fpRenderStep4() {
     const isFree = u.freeCalling === calling;
     const selected = fpState.selectedUndertakings.includes(u.id);
     const row = document.createElement('div');
-    row.style.cssText = `padding:8px;border:1px solid ${selected ? 'var(--gold)' : 'var(--border)'};border-radius:var(--r-sm);background:${selected ? 'var(--gold-soft)' : (disabled ? 'var(--bg-deep)' : 'var(--pure-white)')};${disabled ? 'opacity:0.4;' : 'cursor:pointer;'}`;
+    row.style.cssText = `padding:8px;border:1px solid ${selected ? 'var(--gold)' : 'var(--border)'};border-radius:var(--r-sm);background:${selected ? 'var(--gold-soft)' : (disabled ? 'var(--bg-deep)' : 'var(--pure-white)')};${disabled ? 'border-style:dashed;color:var(--text-muted);' : 'cursor:pointer;'}`;   // readable when locked: its badge says why (panel 2026-12-26)
     if (!disabled) row.onclick = () => fpToggleUndertaking(u.id);
     // A keyboard and a screen reader can pick one too: it was a bare clickable div (playtest 6, L14).
     row.setAttribute('role', 'checkbox'); row.setAttribute('aria-checked', String(selected));
@@ -1763,7 +1778,9 @@ function showRollMoment(h) {
   let el = document.getElementById('roll-moment');
   if (!el) {
     el = document.createElement('div'); el.id = 'roll-moment'; el.className = 'roll-moment'; el.dataset.bot = 'roll-moment';
-    el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+    // A picture of the dice: the story's own line says the result to a screen reader, so this one
+    // stays silent (results were announced twice, panel 2026-12-26).
+    el.setAttribute('aria-hidden', 'true');
     el.addEventListener('click', closeRollMoment);
     document.body.appendChild(el);
   }
@@ -1787,7 +1804,7 @@ function showRollMoment(h) {
   document.body.classList.add('moment-open');
   el.dataset.botShown = '1';
   if (navigator.vibrate) { try { navigator.vibrate(ok ? 18 : [30, 40, 30]); } catch (e) {} }
-  clearTimeout(el._t); el._t = setTimeout(closeRollMoment, 2600);
+  clearTimeout(el._t); el._t = setTimeout(closeRollMoment, 4000);   // it vanished before it could be read (panel 2026-12-26)
 }
 function closeRollMoment() {
   const el = document.getElementById('roll-moment'); if (!el) return;
@@ -2942,7 +2959,7 @@ async function moriaFP(duration) {
       buttons: [
         { label: '−1 · you interfered with the Shadow', value: 1 },
         { label: '−2 · you damaged the Enemy', value: 2 },
-        { label: '−3 · you drew the Dark Lord’s attention', value: 3 },
+        { label: '−3 · you hurt the Enemy so badly the Dark Lord himself took notice', value: 3 },
         { label: 'None', value: 0, cancel: true }
       ]
     });
@@ -5857,10 +5874,26 @@ async function playAsk() {
   if (!chance) return;
   const res = _tellingResult(q, chance);     // this already writes the structured Q: line
   // …so narrate to the feed only, or the Chronicle gets the same ask twice.
-  _playFeed.push({ text: `You wonder: <em>${escapeHtml(q)}</em> <span style="opacity:.7">(${chance})</span><br>The answer is <strong>${res.answer}</strong>${escapeHtml(res.twist)}.`, kind: 'story', n: ++_playFeedN });
+  // A Rune or an Eye is an extreme answer with a twist; it only said "(extreme result or twist)"
+  // with nothing to build the twist from (panel 2026-12-26). Three Oracle words prompt it.
+  let tw = '';
+  if (res.r && (res.r.special === 'rune' || res.r.special === 'eye')) {
+    const row = typeof _randomLoreRow === 'function' ? _randomLoreRow() : null;
+    tw = `<br><strong>${res.r.special === 'rune' ? 'Yes — and more than you hoped.' : 'No — and worse than that.'}</strong> ` +
+      `${res.r.special === 'rune' ? 'Something else goes your way' : 'Something turns against you'}${row ? `: <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong> — decide what those words mean here` : ''}.`;
+  }
+  _playFeed.push({ text: `You wonder: <em>${escapeHtml(q)}</em> <span style="opacity:.7">(${chance})</span><br>The answer is <strong>${res.answer}</strong>.${tw}`, kind: 'story', n: ++_playFeedN });
   renderPlay();
 }
 
+/** "What does it cost?" — three Oracle words for a failure's price, one tap away (a failure handed
+    its cost back with no Oracle button, panel 2026-12-26). */
+function _oracleCostBtn() { return '<button type="button" class="btn btn-quiet pt-cost" onclick="playOracleCost()">Ask the Oracle what it costs</button>'; }
+function playOracleCost() {
+  const row = typeof _randomLoreRow === 'function' ? _randomLoreRow() : null; if (!row) return;
+  playSay(`<strong>What it costs:</strong> the Oracle gives <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong>. Decide what those words take from you here.`);
+  renderPlay();
+}
 async function playLookAround() {
   if (_playDownGuard()) return;
   const row = _randomLoreRow();
@@ -5887,6 +5920,30 @@ const PLAY_ATTEMPTS = [
   { label: '🩹 Tend someone else',       skill: 'Healing',   ok: 'You ease their hurt — they are better for your care.', fail: 'Your care does not help them this time.' }
 ];
 
+/* One line of colour after an attempt's result, so ten searches do not read the same (panel
+   2026-12-26: "Search the place" ×10 gave two sentences). The result itself does not change. */
+const ATTEMPT_COLOUR = {
+  Scan:      { ok: ['Half-hidden in the dust, something catches your eye.', 'Your patience is rewarded.', 'There — just where a careless eye would pass over it.'],
+               fail: ['The light is poor, and the place gives nothing away.', 'Whatever was here, someone came before you.', 'Your eyes slide over it.'] },
+  Awareness: { ok: ['A twig snaps where no twig should.', 'The birds fall silent, and you know why.', 'You catch the glint of steel among the trees.'],
+               fail: ['The wind covers every sound.', 'Your thoughts were on the road ahead.', 'All seems quiet. Too quiet, perhaps.'] },
+  Athletics: { ok: ['Your hands find a hold, and then another.', 'With a grunt and a heave, it gives.', 'You land lightly on the far side.'],
+               fail: ['Stone crumbles under your boot.', 'Your arms burn, and you must let go.', 'It does not move an inch.'] },
+  Stealth:   { ok: ['A shadow among shadows.', 'You hold your breath as they pass within a stone’s throw.', 'Not a leaf stirs where you tread.'],
+               fail: ['A loose stone clatters away from your foot.', 'A head turns your way.', 'Somewhere, a dog begins to bark.'] },
+  Persuade:  { ok: ['Something in your words strikes home.', 'They nod slowly.', 'The hard look in their eyes softens.'],
+               fail: ['Their arms stay folded.', 'They hear you out, and shake their head.', 'Your words fall flat.'] },
+  Lore:      { ok: ['An old rhyme comes back to you, word for word.', 'You recall a tale told by the fire long ago.', 'The name stirs a memory of old books.'],
+               fail: ['The memory is there, just out of reach.', 'If ever you heard of it, it is gone now.', 'The old tales are silent on this.'] },
+  Explore:   { ok: ['The land opens before you, and you see the way.', 'A deer-track leads where you need to go.', 'You mark a landmark and keep it in sight.'],
+               fail: ['Every path looks like the last.', 'The hills fold in on each other.', 'By dusk you are not where you meant to be.'] },
+  Healing:   { ok: ['Your hands know the work.', 'The bleeding slows, then stops.', 'Their breathing eases.'],
+               fail: ['The hurt is beyond your skill today.', 'You do what you can; it is not enough.', 'The fever does not break.'] }
+};
+function _attemptColour(skill, ok) {
+  const c = ATTEMPT_COLOUR[skill]; if (!c) return '';
+  const a = ok ? c.ok : c.fail; return a[Math.floor(Math.random() * a.length)];
+}
 async function playAttempt() {
   if (_playDownGuard()) return;
   const pick = await showModal({
@@ -5908,10 +5965,10 @@ async function playAttempt() {
   const said = ok ? (entry.ok || 'You succeed.') : (entry.fail || 'You fail.');
   const great = ok && r.icons ? ` ${r.icons >= 2 ? 'An extraordinary success' : 'A great success'} (${r.icons} ✦).` : '';
   playSay(`<strong>${escapeHtml(entry.label.replace(/^\S+\s/u, ''))}:</strong> ` +
-    `<strong style="color:var(${ok ? '--success-text' : '--error-text'})">${escapeHtml(said)}</strong>${great} ${_pillText(pick, r.total, sk.tn, ok)}`);
+    `<strong style="color:var(${ok ? '--success-text' : '--error-text'})">${escapeHtml(said)}</strong>${great} <em>${escapeHtml(_attemptColour(pick, ok))}</em> ${_pillText(pick, r.total, sk.tn, ok)}`);
   playSay(ok
     ? '<em>Say what success looks like — in your head, or with the feather beside the line to write it down — then keep going.</em>'
-    : '<em>Say what goes wrong (the feather beside the line writes it down). A failure should cost something or change the situation — it is not just "nothing happens". For example: it takes far longer than you hoped; someone notices you; something is lost or broken; or the way ahead is shut and you must find another.</em>', 'aside');
+    : '<em>Say what goes wrong (the feather beside the line writes it down). A failure should cost something or change the situation — it is not just "nothing happens". For example: it takes far longer than you hoped; someone notices you; something is lost or broken; or the way ahead is shut and you must find another.</em> ' + _oracleCostBtn(), 'aside');
   renderPlay();
 }
 
@@ -5942,7 +5999,8 @@ async function playTravel() {
   // and the Travel Fatigue running total sits in the scene line — not repeated after every march.
   const dayWord = `${days} day${days === 1 ? '' : 's'}`;
   // Name the outcome: "Travel 12/12" with an Eye never said it had succeeded (panel 2026-12-26).
-  playSay(`<strong>${ok ? 'Success' : 'Failure'}</strong> — ${ok ? 'you make good time' : 'the going is hard and slow'}: ${gained} stretch${gained === 1 ? '' : 'es'} in ${dayWord}. ${_pillText('Travel', r.total, sk.tn, ok)}${_featNotes(r.featSpecial, ok)}`);
+  const mc = ok ? ['The road is kind.', 'The weather holds fair.', 'You find a good pace.', 'Your legs remember the road.'] : ['Rain turns the road to mud.', 'A wrong turning costs you time.', 'The way is rough and broken.', 'A cold wind drives into your face.'];
+  playSay(`<strong>${ok ? 'Success' : 'Failure'}</strong> — ${ok ? 'you make good time' : 'the going is hard and slow'}. <em>${mc[Math.floor(Math.random() * mc.length)]}</em> ${gained} stretch${gained === 1 ? '' : 'es'} in ${dayWord}. ${_pillText('Travel', r.total, sk.tn, ok)}${_featNotes(r.featSpecial, ok)}`);
   if (m.peril) {
     playSay(`<strong>You enter ${escapeHtml(m.peril.area)}, a perilous area.</strong> The road stops here: ${m.peril.v} event${m.peril.v === 1 ? '' : 's'} to face before you can go on.`);
   } else if (j.currentHex >= (j.totalHexes || 1)) {
@@ -6293,7 +6351,7 @@ async function playQuickRoad(from, to, hexes, kind, homeward) {
     const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, 'Travel · the road');
     const ok = String(r.outcome).startsWith('SUCCESS');
     rollLine = (ok ? 'You make your way without trouble.'
-      : '<strong>The road goes badly.</strong> The rules leave what it costs to the story: decide, or ask the Oracle what went wrong.') +
+      : '<strong>The road goes badly.</strong> What it costs is yours to decide — for example: a lost day, a soaked pack, an injury to pride, a bad night’s sleep. Or let the Oracle say. ' + _oracleCostBtn()) +
       ' ' + _pillText('Travel', r.total, sk.tn, ok);
   }
   const woundBefore = !!char.wounded;
@@ -7421,6 +7479,7 @@ function playChoiceCards(choices) {
     return `<button type="button" class="choice ccard${i === 0 ? ' primary' : ''}${extra || ''}" data-bot="choice" data-bot-act="${act}" data-bot-short="${escapeHtml(short)}" onclick="${c.fn}" title="${escapeHtml(full)}" aria-label="${escapeHtml(short === full ? full : short + ' — ' + full)}">
         <span class="c-ico" aria-hidden="true">${icId ? `<svg class="ic"><use href="#${icId}"/></svg>` : (ico || '•')}</span>
         <strong class="c-short" aria-hidden="true">${escapeHtml(short)}</strong>
+        ${c.hint ? `<small class="c-hint" aria-hidden="true">${escapeHtml(c.hint)}</small>` : ''}
         <span class="c-txt sr-only"><strong>${escapeHtml(txt)}</strong>${c.hint ? `<small>${escapeHtml(c.hint)}</small>` : ''}</span>
       </button>`;
   };
@@ -7674,7 +7733,7 @@ function _renderPlayBody(host, s, pp) {
        ${road}
        ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Read on">Read on · ${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
-     ${playFortuneBanner()}${playNextHint(s, choices)}${playChoiceCards(choices)}${playMilestoneBanner()}${teachCardHtml(false)}
+     ${_playOneBox(s, choices)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;
   // Round 8: when the story moves (home → road → place), the scene cross-fades and its heading writes in
   const key = (s.step || '') + '|' + terrain + '|' + (jr.active ? 1 : 0);
@@ -7738,6 +7797,15 @@ function _playStoryCard(onRoad) {
 function _trayHasBand() { return typeof isMoria === 'function' && isMoria() && ((char.band && char.band.allies) || []).length > 0; }
 /** Storybook: no tray. Every skill lives on the hero's Skills page (tap to roll); in Moria the Band's
     Dispositions on its own page. This is the one way in from a story screen. */
+/* The cards, with at most one box beside them: up to four stacked under the scene (a lesson, a
+   milestone, an offer and "Try this first", panel 2026-12-26). An offer to roll comes first, then a
+   milestone, then a lesson; the others wait for the next screen. */
+function _playOneBox(s, choices) {
+  const fortune = playFortuneBanner();
+  const ms = fortune ? '' : playMilestoneBanner();
+  const teach = fortune || ms ? '' : teachCardHtml(false);
+  return fortune + playNextHint(s, choices) + playChoiceCards(choices) + ms + teach;
+}
 function playStorySoFarHtml() {
   const n = (typeof journal !== 'undefined' && journal && journal.entries) ? journal.entries.length : 0;
   const sg = char.saga || {};
@@ -7885,6 +7953,33 @@ function _sbDone(title, said) {
   return `<div class="sb-done card"><div class="sb-kicker">Done</div><strong class="sb-title">${escapeHtml(title)}</strong>${said ? `<p>${escapeHtml(said)}</p>` : ''}
     <button type="button" class="btn btn-block" data-bot="scene-done-back" onclick="playEndScene()">Back to the story</button></div>`;
 }
+/** The listener answers your last roll: the council had no one in it (panel 2026-12-26). Picked by
+    the roll's number, so a redraw does not change what they said. */
+function _councilReaction(c) {
+  const rolls = (c && c.rolls) || []; const last = rolls[rolls.length - 1]; if (!last) return '';
+  const R = last.intro
+    ? (last.success ? ['“Well met,” they say, warmer than you expected.', 'They make room for you at the table.', 'A guarded smile — but a smile.']
+                    : ['They look you up and down, unimpressed.', '“And who might you be?” — not kindly.', 'They barely glance up.'])
+    : (last.success ? ['They lean in, listening now.', 'A slow nod.', '“Go on,” they say.', '“There is sense in that.”']
+                    : ['They fold their arms.', '“I have heard such talk before.”', 'Their eyes drift to the door.', '“You ask a great deal.”']);
+  return `<div class="sb-react"><em>${escapeHtml(R[rolls.length % R.length])}</em></div>`;
+}
+/* The long task's "which skills fit?" picker (panel 2026-12-26). */
+function sbFitToggle(n) {
+  const p = window._sbFit = window._sbFit || [];
+  const i = p.indexOf(n);
+  if (i >= 0) p.splice(i, 1);
+  else if (p.length >= 4) { if (typeof showToast === 'function') showToast('Four is enough — untick one to choose another.'); return; }
+  else p.push(n);
+  renderSceneBoard();
+}
+function sbFitDone(best) {
+  const e = char.skillEndeavour; if (!e) return;
+  const p = window._sbFit || [];
+  if (!best && !p.length) { if (typeof showToast === 'function') showToast('Tick the skills that fit first, or show your best skills instead.'); return; }
+  e.fitSkills = best ? [] : p.slice(); window._sbFit = [];
+  saveCharacter(); renderSceneBoard();
+}
 function renderSceneBoard() {
   const slot = document.getElementById('play-fight'); if (!slot) return;
   let sb = document.getElementById('scene-board');
@@ -7903,7 +7998,7 @@ function renderSceneBoard() {
           <div><div class="sb-kicker">A council · ${att}</div><strong class="sb-title">${escapeHtml(_namedOr(c.topic, 'Winning someone over'))}</strong></div></div>
         <div class="sb-meters"><div><small>Time</small>${c.introRolled && typeof candleRow === 'function' ? candleRow(c.attemptsUsed || 0, c.timeLimit || 0) : '<span class="sb-pending">Your first roll sets how long they listen</span>'}</div>
           <div><small>Won over</small>${typeof tallyMarks === 'function' ? tallyMarks(c.successesScored || 0, c.resistance || 0) : ''}</div></div>
-        ${_sbLast(c.rolls)}
+        ${_sbLast(c.rolls)}${_councilReaction(c)}
         <div class="sb-ask">${c.introRolled ? 'Make your case — choose how:' : 'First impressions — introduce yourself:'}</div>
         <div class="sb-skills">${skills.map(([n, f]) => _sbSkillCard(n, `${f}('${n}')`)).join('')}</div>`;
     } else if (c.outcome) html = _sbDone(_namedOr(c.topic, 'The council'), { success: 'You won them over.', failure: 'They refused.', woe: 'You got your way, at a price.' }[c.outcome] || '');
@@ -7912,8 +8007,20 @@ function renderSceneBoard() {
     const done = (e.successesScored >= e.resistance) || (e.timeLimit > 0 && e.attemptsUsed >= e.timeLimit);
     if (e.active && !done && !e.outcome) {
       const all = Object.values(SKILLS).flat();
-      const best = all.map(n => [n, _heroSkill(n)]).sort((a, b) => (b[1].rating + (b[1].favoured ? .5 : 0)) - (a[1].rating + (a[1].favoured ? .5 : 0))).slice(0, 4).map(x => x[0]);
+      // The skills that fit the task, chosen by the player: it offered the hero's four best — Persuade
+      // to repair a boat, Healing to dig out a cellar (panel 2026-12-26).
+      const best = Array.isArray(e.fitSkills) && e.fitSkills.length ? e.fitSkills
+        : all.map(n => [n, _heroSkill(n)]).sort((a, b) => (b[1].rating + (b[1].favoured ? .5 : 0)) - (a[1].rating + (a[1].favoured ? .5 : 0))).slice(0, 4).map(x => x[0]);
       const risk = { standard: 'Standard', hazardous: 'Hazardous', foolish: 'Foolish' }[e.riskLevel] || 'Standard';
+      if (!e.fitSkills) {
+        const pick = window._sbFit || [];
+        html = `<div class="sb-top"><span class="sb-face task"><svg class="ic" aria-hidden="true"><use href="#i-hammer"/></svg></span>
+          <div><div class="sb-kicker">A long task · ${risk}</div><strong class="sb-title">${escapeHtml(_namedOr(e.task, 'A long, hard task'))}</strong></div></div>
+          <div class="sb-ask">Which skills fit this task? Pick up to four.</div>
+          <div class="sb-fit" role="group" aria-label="Skills that fit the task">${all.map(n => `<button type="button" class="chip sb-fit-chip${pick.includes(n) ? ' on' : ''}" aria-pressed="${pick.includes(n)}" onclick="sbFitToggle('${n}')">${n} <small>${_heroSkill(n).rating}</small></button>`).join('')}</div>
+          <div class="sb-fit-acts"><button type="button" class="btn" data-bot="sb-fit-done" onclick="sbFitDone(false)"${pick.length ? '' : ' aria-disabled="true"'}>These fit</button>
+            <button type="button" class="btn btn-quiet" data-bot="scene-act" data-bot-act="sbFitDone" onclick="sbFitDone(true)">Show my best skills instead</button></div>`;
+      } else {
       html = `<div class="sb-top"><span class="sb-face task"><svg class="ic" aria-hidden="true"><use href="#i-hammer"/></svg></span>
           <div><div class="sb-kicker">A long task · ${risk}</div><strong class="sb-title">${escapeHtml(_namedOr(e.task, 'A long, hard task'))}</strong></div></div>
         <div class="sb-meters"><div><small>Time</small>${typeof candleRow === 'function' ? candleRow(e.attemptsUsed || 0, e.timeLimit || 0) : ''}</div>
@@ -7922,6 +8029,7 @@ function renderSceneBoard() {
         <div class="sb-ask">Try it with:</div>
         <div class="sb-skills">${best.map(n => _sbSkillCard(n, `rollSkillEndeavourAttempt('${n}')`)).join('')}
           <button type="button" class="sb-skill sb-other" onclick="document.getElementById('play-fight').classList.add('show-numbers')"><span class="sb-g"><svg class="ic" aria-hidden="true"><use href="#i-dot"/></svg></span><strong>Another skill</strong></button></div>`;
+      }
     } else if (e.outcome) { const w = SE_OUTCOME_WORDS[e.outcome] || ''; html = _sbDone(_namedOr(e.task, 'The task'), w ? w.charAt(0).toUpperCase() + w.slice(1) + '.' : ''); }
   } else if (kind === 'fp' || kind === 'mfp') {
     html = `<div class="sb-hearth" aria-hidden="true">${typeof paintedScene === 'function' ? paintedScene('haven', { time: 'night', season: (typeof _sceneMood === 'function' ? ((_sceneMood(sagaState()).match(/data-season="([a-z]+)"/) || [])[1]) : '') }) : ''}</div>

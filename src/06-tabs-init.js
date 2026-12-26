@@ -197,6 +197,9 @@ function initRollDrawer() {
   d.innerHTML = '<div class="rd-bar"><span class="rd-handle"></span><button class="rd-close" type="button" aria-label="Close the result">Done</button></div><div class="rd-body"></div>';
   document.body.appendChild(d);
   d.querySelector('.rd-body').appendChild(res);
+  // Closed, the drawer is out of the screen reader's way: a roll on the Story screen was announced
+  // twice — the story's line and this hidden result (panel 2026-12-26).
+  d.inert = true;
   res.style.marginTop = '0';
   d.querySelector('.rd-close').onclick = closeRollDrawer;
   // swipe down on the handle bar to dismiss
@@ -211,13 +214,13 @@ function openRollDrawer() {
   // A player's roll at the table is told in the table feed on their sheet, not in a drawer over it.
   if (typeof tableActive === 'function' && tableActive() && typeof tableIsGm === 'function' && !tableIsGm() && !window._drawerForce &&
       document.querySelector('.tab.active') && document.querySelector('.tab.active').dataset.tab === 'play') { if (typeof sfx === 'function') sfx('dice'); return; }
-  d.classList.add('open'); document.body.classList.add('drawer-open');
+  d.inert = false; d.classList.add('open'); document.body.classList.add('drawer-open');
   if (typeof sfx === 'function') sfx('dice');
   const b = d.querySelector('.rd-body'); if (b) b.scrollTop = 0;
 }
 function closeRollDrawer() {
   const d = document.getElementById('roll-drawer'); if (!d) return;
-  d.classList.remove('open'); document.body.classList.remove('drawer-open');
+  d.classList.remove('open'); document.body.classList.remove('drawer-open'); d.inert = true;
 }
 
 /* ---------- JUMP BARS ----------
@@ -2011,6 +2014,9 @@ function updateStickyAction() {
   }
   if (show) { const b = bar.firstChild; const lab = t.getAttribute('data-sticky') || t.textContent.trim(); if (b.textContent !== lab) b.textContent = lab; }
   bar.classList.toggle('show', !!show);
+  // Hidden, it must leave the Tab order and the screen reader: a stray "Go" was the last stop on
+  // every screen (panel 2026-12-26).
+  bar.inert = !show; if (show) bar.removeAttribute('aria-hidden'); else bar.setAttribute('aria-hidden', 'true');
 }
 function initStickyAction() {
   let q = false;
