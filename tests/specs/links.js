@@ -2996,6 +2996,27 @@ module.exports = {
     checks.push({ ok: !stDice.err && stDice.fwdBlade === 3 && stDice.defBlade === 1 && stDice.fwdBow === 2 && stDice.defBow === 2,
       msg: `Forward/Defensive move a close-combat foe's dice (2 → 3 / 1) but not a foe that shoots (stays 2) (${JSON.stringify(stDice)})` });
 
+    // A new hero's Story screen must not carry the last hero's story lines (play-together 2026-12-27:
+    // "Welcome back… you are on the road to Hall 8" showed for a hero who had just been picked).
+    const feedSwitch = await page.evaluate(async () => {
+      const out = {};
+      try {
+        const firstId = activeCharId;
+        playSay('<strong>Welcome back.</strong> You are on the road to Hall 8.', 'aside');
+        openNavGroup('play'); renderPlay();
+        out.before = /Hall 8/.test(document.getElementById('play-body').textContent);
+        loadPregen(1); renderPlay();
+        out.afterPregen = /Hall 8/.test(document.getElementById('play-body').textContent);
+        playSay('A line for the new hero.', 'aside'); renderPlay();
+        const r = loadRoster(); r.activeId = firstId; saveRoster(r); activeCharId = firstId;
+        applyActiveCharacter(); renderPlay();
+        out.afterSwitch = /A line for the new hero/.test(document.getElementById('play-body').textContent);
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;
+    });
+    checks.push({ ok: !feedSwitch.err && feedSwitch.before && !feedSwitch.afterPregen && !feedSwitch.afterSwitch,
+      msg: `A new or switched-to hero's Story screen shows none of the last hero's lines (${JSON.stringify(feedSwitch)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

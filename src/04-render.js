@@ -5287,7 +5287,21 @@ let _playFeed = [];           // narration lines, newest last
 let _playBusy = false;
 
 let _playFeedN = 0;           // every line gets a number, so the story can be told one beat at a time
+/* The story lines live in memory and belong to one hero. Switching heroes (the roster, a
+   ready-made hero, a new blank one, the tutorial's practice hero) used to keep them, so a new
+   hero's first screen read "Welcome back… you are on the road to Hall 8" from another hero's
+   game (play-together 2026-12-27). Every path that changes the hero passes through here. */
+let _playFeedHero = null;
+function _playFeedOwn() {
+  const id = (typeof activeCharId !== 'undefined') ? activeCharId : null;
+  if (_playFeedHero === id) return;
+  _playFeedHero = id;
+  _playFeed = [];
+  window._beatSeen = _playFeedN;
+  window._playSceneKey = null;
+}
 function playSay(text, kind, plain) {
+  _playFeedOwn();
   const item = { text, kind: kind || 'story', n: ++_playFeedN };
   _playFeed.push(item);
   if (_playFeed.length > 40) _playFeed.shift();
@@ -7419,6 +7433,7 @@ function _roadStrip(cur, total, nextEvent) {
 }
 
 function renderPlay() {
+  _playFeedOwn();
   renderPlayAside();
   const host = document.getElementById('play-body'); if (!host) return;
   const s = sagaState();
