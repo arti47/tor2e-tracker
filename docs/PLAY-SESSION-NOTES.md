@@ -55,6 +55,8 @@ Each entry also says whether a bot could have caught it, and what kind of test w
 
 | S32 | Song roll from **Roll a skill** on the Story screen | "It showed I failed. But not here" | The big dice card showed **Failure** while the story line said *Song 12 vs 12, Success*. A roll from the skill list goes through `rollDice()` (src/06-tabs-init.js), which opens the result (`openRollDrawer` → `showRollMoment(history[0])`) at line ~1095 but only adds the new roll to `history` at ~1288, so the card showed the **previous** roll (the failed Lore roll) | Told the owner the story line is right: the Song succeeded | **Fixed (v234):** the card waits until the roll is recorded, so it shows the roll just made | Yes: a test that rolls a skill from the sheet on the Story screen and compares the card with the story line |
 
+| S33 | Reopening the app after the update (v234), to write the door opening | "Where to write" | The Story screen came back as *Welcome back* with no line carrying **Write**, so there was nowhere on it to write until the next move. *Last time* also quoted the spear line, not the newer line about Jóra that the owner had added in the Journal with *+ Add a line after* | Pointed the owner at the Journal's **Write** button | Open: give *Welcome back* its own **Write**; quote the newest line the player wrote, wherever it was added | Yes: a check that reloads after a journal line is added mid-chapter and reads *Last time* |
+
 ## From the fresh beginners after the spark fix (2 readers, 2 screens: road event, long-task set-up; 0 stuck)
 
 - B1 The feather beside a roll has no words on it, while the new *Words* / *Name* pills do. **Fixed (v231):** the feather reads *Write*.
