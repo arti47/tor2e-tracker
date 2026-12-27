@@ -246,7 +246,9 @@ module.exports = {
 
   // Device storage before the app boots: no tutorial offer, no tips, no sound.
   initScript() {
-    return `(() => { try { if (localStorage.getItem("bots.init")) return; localStorage.setItem("bots.init", "1");
+    // Guided turns at a place (Want · Do · Read · Write) replace the cards the play and UX bots tap:
+    // off for them; the understanding bots turn them on (bots.guided), since a newcomer meets them.
+    return `(() => { try { window._guidedOff = localStorage.getItem("bots.guided") !== "1"; if (localStorage.getItem("bots.init")) return; localStorage.setItem("bots.init", "1");
       localStorage.setItem("tor2e-tutorial", JSON.stringify({ completed: {}, offered: true }));
       localStorage.setItem("tor2e-sound", "0"); } catch (_) {} })();`;
   },

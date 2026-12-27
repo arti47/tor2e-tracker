@@ -3541,47 +3541,65 @@ module.exports = {
     checks.push({ ok: !skillHelp.err && skillHelp.more && skillHelp.n === 18 && skillHelp.hunt && skillHelp.meaning && !skillHelp.food && skillHelp.rows === 18 && skillHelp.withFor === 18 && /track/.test(skillHelp.huntFor),
       msg: `Try something → Something else… lists all 18 skills as actions, the roll says what it means, and every skill on the Skills page says what it is for, under its name (${JSON.stringify(skillHelp)})` });
 
-    // ---- The turn line: Want · Do · Read · Write above the cards (play-together 2026-12-27) ----
+    // ---- Guided turns: each step of a turn at a place is its own card (play-together 2026-12-27) ----
     const tline = await page.evaluate(async () => {
       const out = {}; const saved = JSON.stringify(char.saga || {}), jr = JSON.stringify(char.journey || {});
+      const wait = ms => new Promise(r => setTimeout(r, ms));
       try {
         document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
-        try { localStorage.removeItem('tor2e-turnline'); } catch (e) {}
-        const s = sagaState(); s.started = true; s.step = 'location'; s.scene = null; s.turns = 0; s.lookedAt = '';
+        window._guidedOff = false; try { localStorage.removeItem('tor2e-turnline'); } catch (e) {}
+        const s = sagaState(); s.started = true; s.step = 'location'; s.scene = null; s.turn = null; s.lookedAt = '';
+        s.premise = 'Find the missing Ranger';
         char.journey = { active: false, destination: 'Bree' }; saveCharacter();
         _playFeed.length = 0; window._beatSeen = 0; openNavGroup('play'); renderPlay();
-        const line = () => document.querySelector('#play-body [data-bot="turn-line"]');
-        const lit = () => { const l = line(); return l ? l.dataset.turn + ':' + ((l.querySelector('.pt-step.on') || {}).textContent || '') : 'none'; };
-        const tip = () => ((line() || document).querySelector('.pt-tip') || {}).textContent || '';
-        out.want = lit(); out.wantTip = /want right now/.test(tip());
-        out.hintKept = /Try this first: Look around\.$/.test(((document.querySelector('#play-body .play-next') || {}).textContent || '').trim());
-        // a result lights Write; two lines still to read light Read
-        playSay('You search the hall: you find a hidden door.'); renderPlay();
-        out.write = lit(); out.writeTip = /small Write beside the newest line/.test(tip()) && /Words/.test(tip()) && /Optional/.test(tip());
-        playSay('One.'); playSay('Two.'); window._beatSeen = _playFeedN - 2; renderPlay();
-        out.read = lit(); out.readHint = !document.querySelector('#play-body .play-next') || getComputedStyle(document.querySelector('#play-body .play-next')).display === 'none';
-        // writing closes the turn: back to Want, one turn counted
-        playNextBeat(); renderPlay(); const n = _playFeed[_playFeed.length - 1].n; playQuill(n); await new Promise(r => setTimeout(r, 30));
-        document.getElementById('play-quill-ta').value = 'The door is old.'; playQuillSave(n);
-        out.after = lit(); out.turns = sagaState().turns;
-        // tapping a step shows that step's tip, and it never blocks the cards
-        const doBtn = [...line().querySelectorAll('.pt-step')].find(b => b.textContent === 'Do'); doBtn.click();
-        out.doTip = /Yes or no\?/.test(tip()) && /Try something/.test(tip()); out.cards = document.querySelectorAll('#play-body button.ccard').length;
-        // five written turns: the tip goes, the four words stay
-        s.turns = 5; window._turnTipShown = null; saveCharacter(); renderPlay();
-        out.learned = !!line() && !line().querySelector('.pt-tip');
-        // not on the road, and the menu switch turns it off (the old hint comes back)
-        s.turns = 0; s.step = 'journey'; char.journey = { active: true, destination: 'Bree', totalHexes: 4, currentHex: 1 }; saveCharacter(); renderPlay();
-        out.road = !line();
-        s.step = 'location'; char.journey = { active: false, destination: 'Bree' }; s.lookedAt = ''; saveCharacter();
-        // arriving at a new place is not a result to write about: the turn starts at Want
-        s.step = 'haven'; renderPlay(); playSay('You make your way to Bree.'); s.step = 'location'; saveCharacter(); renderPlay();
-        out.arrive = lit();
-        toggleTurnLine(); out.off = !line() && /Try this first: Look around\. See what/.test((document.querySelector('#play-body .play-next') || {}).textContent || '');
-        toggleTurnLine(); out.on = !!line();
+        const card = () => document.querySelector('#play-body [data-bot="guided-turn"]');
+        const step = () => (card() || { dataset: {} }).dataset.step || 'none';
+        const cards = () => [...document.querySelectorAll('#play-body .guided-turn > .play-choices button.ccard')].map(b => b.dataset.botShort);
+        // Want: the story's wants as chips, your own words, Skip — and none of the usual cards
+        out.want = step(); out.wantChips = [...card().querySelectorAll('.gt-chip')].map(b => b.textContent);
+        out.noCards = document.querySelectorAll('#play-body > .play-choices').length === 0;
+        out.lit = (card().querySelector('.gt-step.on') || {}).textContent;
+        card().querySelector('.gt-chip.primary').click(); await wait(30);
+        out.wantLine = /wants to find the missing Ranger/.test(_playFeed.map(f => f.text).join(' '));
+        // Do: three cards worded for the want, the rest behind "Something else…"
+        out.do = step(); out.doCards = cards();
+        out.doWant = /find the missing Ranger/.test(card().textContent);
+        out.rest = (card().querySelector('.gt-all summary') || {}).textContent || '';
+        out.restHasHome = !!card().querySelector('.gt-all button[onclick="playHeadHome()"]');
+        // the result moves on to Write and opens the writing box under it
+        card().querySelector('button.ccard[onclick="playLookAround()"]').click(); await wait(60);
+        while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(20); }
+        out.write = step(); out.box = !!document.getElementById('play-quill-ta');
+        out.boxPrompt = (document.getElementById('play-quill-ta') || {}).placeholder || '';
+        out.writeSkip = !!card().querySelector('[data-bot="guided-skip"]');
+        // writing a line ends the turn: back to Want, and the want carries on ("Still: …")
+        document.getElementById('play-quill-ta').value = 'Old cart tracks lead north.';
+        playQuillSave(window._playQuillN); await wait(30);
+        out.after = step(); out.still = /^Still: find the missing Ranger/.test((card().querySelector('.gt-chip.primary') || {}).textContent || '');
+        out.journal = journal.entries.some(e => /Old cart tracks lead north/.test(e.text || ''));
+        // keeping the same want does not write it into the journal again
+        const nWant = _playFeed.filter(f => /wants to find the missing Ranger/.test(f.text)).length;
+        card().querySelector('.gt-chip.primary').click(); await wait(30);
+        out.noRepeat = _playFeed.filter(f => /wants to find the missing Ranger/.test(f.text)).length === nWant;
+        // Skip on Write goes on to the next turn; your own words work too
+        card().querySelector('button.ccard[onclick="playLookAround()"]').click(); await wait(60);
+        while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(20); }
+        card().querySelector('[data-bot="guided-skip"]').click(); await wait(30);
+        out.skipped = step() === 'want' && !document.getElementById('play-quill-ta');
+        document.getElementById('gt-want').value = 'learn who broke the sword'; guidedWantOwn(); await wait(30);
+        out.own = step() === 'do' && /learn who broke the sword/.test(card().textContent);
+        // not on the road, not when the menu turns it off; the first lesson names the four steps
+        s.step = 'journey'; char.journey = { active: true, destination: 'Bree', totalHexes: 4, currentHex: 1 }; saveCharacter(); renderPlay();
+        out.road = !card();
+        s.step = 'location'; char.journey = { active: false, destination: 'Bree' }; saveCharacter();
+        toggleTurnLine(); out.off = !card() && document.querySelectorAll('#play-body > .play-choices button.ccard').length > 3;
+        toggleTurnLine(); out.on = !!card();
+        // a new place starts at Want
+        char.journey = { active: false, destination: 'Weathertop' }; saveCharacter(); renderPlay();
+        out.newPlace = step();
         out.teach = /four steps/.test(TEACH.start[2]) && /Want/.test(TEACH.start[2]) && /Write/.test(TEACH.start[2]);
         // Yes or no? shows openers that start the question, and three words for an idea
-        playAsk(); await new Promise(r => setTimeout(r, 250));
+        playAsk(); await wait(250);
         const chips = [...document.querySelectorAll('.menu-overlay.show .ask-chip')];
         out.chips = chips.map(c => c.textContent);
         const dlg = document.querySelector('.menu-overlay.show .menu') || document.querySelector('.menu-overlay.show');
@@ -3592,15 +3610,19 @@ module.exports = {
         out.words = /·.*·/.test((document.querySelector('.menu-overlay.show .ask-words-out') || {}).textContent || '');
         out.checkHere = /check here/.test((document.querySelector('.menu-overlay.show') || {}).textContent || '');
         const cancel = [...document.querySelectorAll('.menu-overlay.show button')].find(b => b.textContent.trim() === 'Cancel'); cancel && cancel.click();
-        await new Promise(r => setTimeout(r, 50));
+        await wait(50);
       } catch (e) { out.err = String(e && e.message || e); }
+      window._guidedOff = true; window._playQuillN = null;
       char.saga = JSON.parse(saved); char.journey = JSON.parse(jr); _playFeed.length = 0; saveCharacter(); renderPlay();
       return out; });
     const tk = !tline.err;
-    checks.push({ ok: tk && tline.want === 'want:Want' && tline.wantTip && tline.hintKept && tline.write === 'write:Write' && tline.writeTip && tline.read === 'read:Read' && tline.readHint && tline.after === 'want:Want' && tline.turns === 1,
-      msg: `The turn line lights the step you are on: Want, then Write after a result, Read while lines wait, and Want again once you write (${JSON.stringify(tline)})` });
-    checks.push({ ok: tk && tline.doTip && tline.cards >= 2 && tline.learned && tline.road && tline.arrive === 'want:Want' && tline.off && tline.on && tline.teach,
-      msg: `The turn line explains a step when tapped, never hides the cards, drops its tip after five turns, stays off the road, starts at Want on arriving, can be switched off, and the first lesson names the four steps (${JSON.stringify(tline)})` });
+    checks.push({ ok: tk && tline.want === 'want' && tline.lit === 'Want' && tline.noCards && tline.wantChips.length >= 3 && /^My errand: Find the missing Ranger/.test(tline.wantChips[0]) && tline.wantLine &&
+        tline.do === 'do' && tline.doCards.join(',') === 'Ask the world,Try it,Look for ideas' && tline.doWant && /Something else/.test(tline.rest) && tline.restHasHome,
+      msg: `Guided turns at a place: Want asks what the hero wants (the errand first) instead of showing every card; Do then offers three cards for it, the rest behind "Something else…" (${JSON.stringify(tline)})` });
+    checks.push({ ok: tk && tline.write === 'write' && tline.box && /three words/.test(tline.boxPrompt) && tline.writeSkip && tline.after === 'want' && tline.still && tline.journal && tline.noRepeat && tline.skipped && tline.own,
+      msg: `A result opens the writing box under it (Write, with Skip); writing or skipping starts the next turn at Want, the want carries on, and your own words work (${JSON.stringify(tline)})` });
+    checks.push({ ok: tk && tline.road && tline.off && tline.on && tline.newPlace === 'want' && tline.teach,
+      msg: `Guided turns stay off the road, can be switched off in the menu, start at Want in a new place, and the first lesson names the four steps (${JSON.stringify(tline)})` });
     checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
       msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
 
