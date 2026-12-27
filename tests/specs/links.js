@@ -3571,7 +3571,7 @@ module.exports = {
         while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(20); }
         out.write = step(); out.box = !!document.getElementById('play-quill-ta');
         out.boxPrompt = (document.getElementById('play-quill-ta') || {}).placeholder || '';
-        out.writeSkip = !!card().querySelector('[data-bot="guided-skip"]');
+        out.writeSkip = !!card().querySelector('[data-bot="guided-skip"]') && !!document.querySelector('.quill-box [data-bot="guided-skip-box"]');
         // writing a line ends the turn: back to Want, and the want carries on ("Still: …")
         document.getElementById('play-quill-ta').value = 'Old cart tracks lead north.';
         playQuillSave(window._playQuillN); await wait(30);
@@ -3584,10 +3584,19 @@ module.exports = {
         // Skip on Write goes on to the next turn; your own words work too
         card().querySelector('button.ccard[onclick="playLookAround()"]').click(); await wait(60);
         while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(20); }
-        card().querySelector('[data-bot="guided-skip"]').click(); await wait(30);
+        document.querySelector('.quill-box [data-bot="guided-skip-box"]').click(); await wait(30);
         out.skipped = step() === 'want' && !document.getElementById('play-quill-ta');
         document.getElementById('gt-want').value = 'learn who broke the sword'; guidedWantOwn(); await wait(30);
         out.own = step() === 'do' && /learn who broke the sword/.test(card().textContent);
+        // a roll from the skill list at Want also moves on to Write; after a reload the guide still follows
+        guidedSkipWrite(); await wait(20); guidedBack(); await wait(20);
+        playSay('Your Athletics roll: you climb the wall.'); renderPlay(); await wait(20);
+        out.trayWrite = step() === 'write';
+        guidedSkipWrite(); await wait(20);
+        sagaState().turn.step = 'do'; window._gtBaseKey = undefined; _playFeed.length = 0; _playFeedN = 0; window._beatSeen = 0; renderPlay();
+        playSay('After the reload, a result.'); renderPlay(); await wait(20);
+        out.reload = step() === 'write';
+        guidedSkipWrite(); await wait(20);
         // not on the road, not when the menu turns it off; the first lesson names the four steps
         s.step = 'journey'; char.journey = { active: true, destination: 'Bree', totalHexes: 4, currentHex: 1 }; saveCharacter(); renderPlay();
         out.road = !card();
@@ -3621,8 +3630,8 @@ module.exports = {
       msg: `Guided turns at a place: Want asks what the hero wants (the errand first) instead of showing every card; Do then offers three cards for it, the rest behind "Something else…" (${JSON.stringify(tline)})` });
     checks.push({ ok: tk && tline.write === 'write' && tline.box && /three words/.test(tline.boxPrompt) && tline.writeSkip && tline.after === 'want' && tline.still && tline.journal && tline.noRepeat && tline.skipped && tline.own,
       msg: `A result opens the writing box under it (Write, with Skip); writing or skipping starts the next turn at Want, the want carries on, and your own words work (${JSON.stringify(tline)})` });
-    checks.push({ ok: tk && tline.road && tline.off && tline.on && tline.newPlace === 'want' && tline.teach,
-      msg: `Guided turns stay off the road, can be switched off in the menu, start at Want in a new place, and the first lesson names the four steps (${JSON.stringify(tline)})` });
+    checks.push({ ok: tk && tline.road && tline.off && tline.on && tline.newPlace === 'want' && tline.teach && tline.trayWrite && tline.reload,
+      msg: `Guided turns stay off the road, can be switched off in the menu, start at Want in a new place, follow a roll from the skill list and a reload, and the first lesson names the four steps (${JSON.stringify(tline)})` });
     checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
       msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
 

@@ -5396,10 +5396,12 @@ function _beatHtml(f, cls) {
   const box = (!old && window._playQuillN === f.n) ?
     `<div class="quill-box" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
        <textarea id="play-quill-ta" rows="2" placeholder="${escapeHtml(_quillPrompt(f))}" aria-label="Write about this moment" oninput="window._playQuillDraft=this.value"></textarea>
-       <div class="qb-row"><button type="button" class="btn btn-quiet" onclick="playQuillCancel()">Cancel</button><button type="button" class="btn btn-secondary" onclick="playQuillSave(${f.n})">Save to journal</button></div>
+       <div class="qb-row">${_quillIsGuided(f.n) ? '<button type="button" class="btn btn-quiet" data-bot="guided-skip-box" onclick="guidedSkipWrite()">Skip — next turn</button>' : '<button type="button" class="btn btn-quiet" onclick="playQuillCancel()">Cancel</button>'}<button type="button" class="btn btn-secondary" onclick="playQuillSave(${f.n})">Save to journal</button></div>
      </div>` : '';
   return line + nhtml + box;
 }
+/** The writing box a guided turn opened: its Cancel is "Skip — next turn" (beginners: "Is writing required? There is no Skip here"). */
+function _quillIsGuided(n) { try { const t = sagaState().turn; return !!t && t.step === 'write' && t.wn === n && !window._guidedOff && turnLineOn(); } catch (e) { return false; } }
 function playQuill(n) {
   window._playQuillN = n; window._playQuillDraft = ''; window._playQuillFocusNext = true;
   if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
@@ -7767,13 +7769,19 @@ function guidedOn(s, choices) {
 function guidedTurn(s) {
   const key = 'loc|' + _playPlaceKey();
   let t = s.turn;
-  if (!t || t.key !== key) { t = s.turn = { key, step: 'want', want: (t && t.want) || '', base: _playFeedN }; }
-  // A result after Do moves on to Write, and opens the writing box under it once.
+  if (!t || t.key !== key) { t = s.turn = { key, step: 'want', want: (t && t.want) || '' }; window._gtBaseKey = null; }
+  // The story's line numbers live in memory and start again after a reload, so the line the turn
+  // began at is kept in memory too (a saved one left the guide stuck after reopening the app).
+  if (window._gtBaseKey !== key) { window._gtBaseKey = key; window._gtBase = _playFeedN; }
+  // A result moves on to Write and opens the writing box under it once: after Do, or after a roll
+  // made from the skill list while still at Want (the screen said "write it" while the guide said Want).
   const last = [..._playFeed].reverse().find(f => f.n && f.kind !== 'aside');
-  if (t.step === 'do' && last && last.n > (t.base || 0)) { t.step = 'write'; t.wn = last.n; window._playQuillN = last.n; window._playQuillDraft = ''; window._playQuillFocusNext = false; }
+  if ((t.step === 'do' || t.step === 'want') && last && last.n > (window._gtBase || 0)) {
+    t.step = 'write'; t.wn = last.n; window._playQuillN = last.n; window._playQuillDraft = ''; window._playQuillFocusNext = false;
+  }
   if (t.step === 'write') {
     const w = _playFeed.find(f => f.n === t.wn);
-    if (!w || (w.notes || []).length) { t.step = 'want'; t.base = _playFeedN; }
+    if (!w || (w.notes || []).length) { t.step = 'want'; window._gtBase = _playFeedN; }
   }
   return t;
 }
@@ -7794,8 +7802,9 @@ function guidedTurnHtml(s, choices) {
     const ERR = 'follow the errand';
     if (t.want) chips.push(['Still: ' + t.want, t.want]);
     if (errand && t.want !== ERR) chips.push(['Follow my errand', ERR, errand]);
-    chips.push(['Find out what happened here', 'find out what happened here']);
+    // Each suggestion is a different aim ("Follow my errand" and "Find out what happened here" read as the same, beginners 2026-12-27).
     chips.push(['Look for danger', 'make sure I am safe here']);
+    chips.push(['Meet someone here', 'meet someone who lives here']);
     const chipHtml = chips.map(([lbl, want, sub], i) => `<button type="button" class="gt-chip${i === 0 ? ' primary' : ''}" data-bot="guided-want" onclick="guidedWant(${escapeHtml(JSON.stringify(want))})">${escapeHtml(lbl)}${sub ? `<small class="gt-sub">${escapeHtml(sub)}</small>` : ''}</button>`).join('');
     return `<div class="card guided-turn" data-bot="guided-turn" data-step="want">${_gtSteps('want')}
       <h4 class="gt-q">What does ${who} want now?</h4>
@@ -7810,9 +7819,10 @@ function guidedTurnHtml(s, choices) {
     const want = t.want;
     const C = (label, fn, hint) => ({ label, fn, hint });
     const three = [
-      C('🔮 Ask the world', 'playAsk()', want ? `A yes-or-no question about what is here — the dice answer.` : 'A yes-or-no question — the dice answer.'),
-      C('🎯 Try it', 'playAttempt()', 'Search, follow tracks, climb, sneak, persuade… a roll.'),
-      C('👀 Look for ideas', 'playLookAround()', 'Three words about this place to imagine what is here.')
+      // Beginners could not tell Ask from Try ("both are dice"): say who acts.
+      C('🔮 Ask the world', 'playAsk()', 'You wonder if something is so. The dice say yes or no.'),
+      C('🎯 Try it', 'playAttempt()', 'Your hero does something that could fail: search, track, climb, sneak.'),
+      C('👀 Look for ideas', 'playLookAround()', 'No plan yet? Three words to imagine what is here.')
     ];
     return `<div class="card guided-turn" data-bot="guided-turn" data-step="do">${_gtSteps('do')}
       <h4 class="gt-q">How will ${who} go about it?</h4>
@@ -7838,12 +7848,12 @@ function guidedWant(want) {
   want = String(want || '').trim().replace(/^(to|wants? to)\s+/i, '').replace(/[.!]+$/, '');
   // A new want goes into the journal; keeping the same one does not repeat it.
   if (want && want !== t.want) playSay(`${_gtWho()} wants to ${escapeHtml(want)}.`, 'story');
-  t.want = want; t.step = 'do'; t.base = _playFeedN; window._gtAll = false;
+  t.want = want; t.step = 'do'; window._gtBase = _playFeedN; window._gtAll = false;
   saveCharacter(); renderPlay();
 }
 function guidedWantOwn() { const el = document.getElementById('gt-want'); const v = el ? el.value.trim() : ''; if (!v) { if (el) el.focus(); return; } guidedWant(v); }
-function guidedBack() { const s = sagaState(), t = guidedTurn(s); t.step = 'want'; saveCharacter(); renderPlay(); }
-function guidedSkipWrite() { const s = sagaState(), t = guidedTurn(s); t.step = 'want'; t.base = _playFeedN; window._playQuillN = null; saveCharacter(); renderPlay(); }
+function guidedBack() { const s = sagaState(), t = guidedTurn(s); t.step = 'want'; window._gtBase = _playFeedN; saveCharacter(); renderPlay(); }
+function guidedSkipWrite() { const s = sagaState(), t = guidedTurn(s); t.step = 'want'; window._gtBase = _playFeedN; window._playQuillN = null; saveCharacter(); renderPlay(); }
 function guidedAll() { window._gtAll = !window._gtAll; renderPlay(); }
 /* ---------- Choice cards (storybook stage 2) ----------
    Two to four big picture cards with a few words each; anything beyond goes behind "More". The
