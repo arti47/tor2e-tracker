@@ -4853,7 +4853,8 @@ function _bbPlain(t, foeName) {
   t = String(t || '');
   const m = t.match(/<span class="roll-pill[^"]*"[^>]*>[\s\S]*?<\/svg>\s*([\s\S]*?)\s+(\S+)<small>(?:\/| vs )(\d+)<\/small><\/span>/);
   let body = t.replace(/<span class="roll-pill[\s\S]*?<\/span>/, '').replace(/<small class="foe-note">[\s\S]*?<\/small>/g, '');
-  body = body.replace(/<b[^>]*>([^<]*)<\/b>/, (m, w) => /[!?.]$/.test(w) ? w : w + ':')   // "Slain!:" (play session S35).replace(/<\/div>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  // A word that ends in ! or ? takes no colon: "Slain!:" (play session S35).
+  body = body.replace(/<b[^>]*>([^<]*)<\/b>/, (m, w) => /[!?.]$/.test(w) ? w : w + ':').replace(/<\/div>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   body = body.replace(/:$/, '');
   if (body === 'Miss' && foeName) body = `You miss the ${foeName}`;   // "Miss:" alone said nothing
   if (body === 'Slain!' && foeName) body = `You slay the ${foeName}`;
