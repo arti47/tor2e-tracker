@@ -143,6 +143,16 @@ module.exports = {
     checks.push({ ok: !lost.err && lost.shown,
       msg: `a hero's own Useful Items show in Build step 6, so they can be changed (${JSON.stringify(lost)})` });
 
+    // Play session S31: a ready-made hero's Useful Item is an object; its button must read its name.
+    const lostObj = await safe(reset + `
+      char.usefulItems = [{ name: 'Hatchet', skill: 'Craft', desc: '' }]; saveCharacter();
+      let labels = [], quiet = false;
+      const rm = window.showModal; window.showModal = async o => { labels = o.buttons.map(x => x.label); quiet = o.buttons.slice(0, -1).every(x => x.secondary); const b = o.buttons.find(x => x.label === 'Hatchet'); return b ? b.value : null; };
+      const name = await chooseLostItem(); window.showModal = rm;
+      return { labels, quiet, name, gone: !(char.usefulItems || []).length };`);
+    checks.push({ ok: !lostObj.err && lostObj.labels.includes('Hatchet') && !lostObj.labels.some(l => /object/.test(l)) && lostObj.name === 'Hatchet' && lostObj.gone && lostObj.quiet,
+      msg: `a ready-made hero's Useful Item is named in "Which is lost?", every choice one quiet style (${JSON.stringify(lostObj)})` });
+
     // ---- B1. Council and long-task rolls reach the journal ----
     const jskill = await safe(reset + `
       journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();

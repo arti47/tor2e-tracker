@@ -70,7 +70,8 @@ function _losableItems() {
   if ((parseInt(char.armourProt) || 0) > 0) out.push({ label: char.armourNotes || 'Your armour', kind: 'armour' });
   if ((parseInt(char.helmProt) || 0) > 0) out.push({ label: 'Your helm', kind: 'helm' });
   if ((parseInt(char.shieldBase) || parseInt(char.shieldTotal) || 0) > 0) out.push({ label: char.shieldNotes || 'Your shield', kind: 'shield' });
-  (char.usefulItems || []).forEach((n, i) => out.push({ label: n, kind: 'useful', i }));
+  // A ready-made hero's Useful Items are {name, skill} objects (play session S31: "[object Object]").
+  (char.usefulItems || []).forEach((n, i) => { const nm = (n && typeof n === 'object') ? n.name : n; if (nm) out.push({ label: String(nm), kind: 'useful', i }); });
   (char.magicalItems || []).forEach((m, i) => { if (m && m.name) out.push({ label: m.name, kind: 'magic', i }); });
   return out;
 }
@@ -79,7 +80,7 @@ async function chooseLostItem() {
   if (!items.length) return null;
   const pick = await showModal({ title: 'Which is lost?',
     message: 'Ill-Fortune: a favoured weapon or item is lost, broken or sacrificed. Choose which. It is taken off your sheet (you can undo it).',
-    buttons: [...items.map((it, k) => ({ label: it.label, value: String(k) })), { label: 'None of these — tell it another way', value: 'none', cancel: true }] });
+    buttons: [...items.map((it, k) => ({ label: it.label, value: String(k), secondary: true })), { label: 'None of these — tell it another way', value: 'none', cancel: true }] });
   if (pick == null || pick === 'none') return null;
   const it = items[parseInt(pick)]; if (!it) return null;
   if (typeof snapshot === 'function') snapshot();
