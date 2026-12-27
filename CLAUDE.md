@@ -11,7 +11,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 - Merge to `main` when work is done, and keep this file up to date.
 - The play bots come from `arti47/play-bots`, **pinned to the release tag `#v1.8.0`** (engine changes go there, never here); only `bots/adapters/tor2e/` lives in this repo. `play-bots latest` in the pre-hooks is a no-op on a tag pin. `npm run bots:update` runs `init --update && npm install`, which moves the pin to the newest release. The **UX bots** (`npm run bots:ux` quick / `npm run bots:ux:all`) use the adapter's `ux` block (`bots/adapters/tor2e/ux.js`). Since 1.7.0 also: `npm run bots:explore` · `bots:health` · `bots:rules` (`rulebook.js`) · `bots:ui` (`ui.js`, approved pictures in `bots/approved/ui/`) · `bots:trends`; since 1.8.0 `npm run bots:understand` (does a first-time player know what to do on each screen; uses the adapter's `ui` screens); commit `bots/saves/`, `bots/regressions.json`, `bots/history/`, `bots/approved/`.
 
-## ⭐ STATUS DASHBOARD — read this first (updated 2026-12-27, play-together session: story lines follow the hero, Give me words / a name, Oracle twist in the journal, no zoom on phone text boxes, Head home never leads, harness 920/920)
+## ⭐ STATUS DASHBOARD — read this first (updated 2026-12-27, play-together session: story lines follow the hero, Give me words / a name, Oracle twist in the journal, no zoom on phone text boxes, Head home never leads, the play-session list fixed: foe powers on the battle board, a Piercing Blow survives a reload, harness 937/937)
 
 > **This section is the single source of truth for "where are we and what's next."**
 > Everything below it is reference detail and per-phase history. Keep this dashboard
@@ -20,7 +20,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 ### Current state
 - **All roadmap phases COMPLETE (incl. the full loremaster port):** P0 adversaries · P1 test harness (`npm test`, **786/786 green**, 15 specs) · P2 module split (`src/01…08` + `styles.css`) · P3 cloud-owned heroes · P4 live campaigns/party · P5 shared GM-driven encounter · P6 Loremaster screen (role-gated GM tab, peek, broadcast) · P7 security rules (**deployed + live-verified 2026-07-02**) · P8 accessibility. Plus the full UX batch (U3, U4, U5/6/7/8, U9–U15 — all shipped; "group rolls" deliberately skipped).
 - **Cloud is LIVE**: real Firebase config committed (`FIREBASE_ENABLED=true`); rules deployed; broadcast / in-campaign push / peek all verified against the real project 2026-07-02.
-- **SW cache `tor2e-v230`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
+- **SW cache `tor2e-v231`** · git repo (origin = github.com/arti47/tor2e-tracker, branch main) · shells (`character-tracker.html` = `index.html`) in sync.
 - **Dice-tab QoL (2026-07-02):** quick-roll grid moved to sit directly above the 🎲 Roll button (result renders right below → tap-to-result with no hunting) + the result `scrollIntoView`s on every roll (`behavior:'auto'` on purpose — `'smooth'` never completes in some headless/older-Safari engines); roll history gets a per-row **×** delete (`deleteRollAt`, index via `history.indexOf`) and a **🗑 Clear** button (`clearRollHistory`, confirmed). +2 ux-spec checks.
 - **Dice/Oracle QoL 2 (2026-07-02, SW v101, harness 104/104):** the roll-result summary now **leads with the skill/prof name** (quick rolls pass it as `rollDice(skillLabel)`; e.g. "Valour · vs TN 15 — SUCCESS"); **Oracle History** gets per-row **×** (`deleteOracleRollAt` — direct index, newest-first) + **🗑 Clear** (`clearOracleHistory`, confirmed; device-global history). +2 ux-spec checks. *(Preview-verification note: the local `http.server` + SW combo can poison the HTTP cache so even a new SW precaches stale JS — when the preview serves old code, switch the preview port = fresh origin.)*
 
@@ -1046,6 +1046,39 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
 - **No zoom on phone text boxes (2026-12-27, SW v229, harness 920/920):** after adding a journal line on an iPhone the whole page sat zoomed and shifted sideways. Many text boxes carry an inline `font-size` of 15px, which beat the `(pointer: coarse)` 16px rule; iPhone zooms in on a box under 16px, and with pinch-zoom off (2026-12-09) it could not zoom back. The rule is now `!important`. +1 links check run in a mobile-emulated context (a desktop headless run never sees it); revert-probed red.
 
 - **Head home never leads (2026-12-27, SW v230, harness 920/920):** the owner: *"Very misleading. Should only appear at the correct time?"* One good roll at a place (heaving a barricade aside) made **Our business here is done** the gold card with *"It went your way"*, and it stayed after two *No — and worse* Oracle answers. The app cannot know when an errand is done, so (owner's choice) **Head home** is an ordinary card after *Yes or no?*, never gold or first, with no next-step line; pressing it still asks *Did you do what you set out to do?* (`saga.wonAt` and the `playHeadHome` hint are gone). The understand check now asserts it does not lead; revert-probed red.
+- **THE PLAY-SESSION LIST, FIXED (2026-12-27, SW v231, harness 937/937):** the owner said *"Fix everything right now."* Every open item in `docs/PLAY-SESSION-NOTES.md` but P2 (Bree's land, kept by the owner) and S14 (not reproduced). +17 links checks; each fix revert-probed red.
+  - **A foe's powers are played on the battle board** (S26, S27; the owner: *"As a new comer I have no idea I need or can roll that"*):
+    - A power that strikes at the start of round 1 (`_fellShadowPowers`, "gain N Shadow (Dread|Sorcery|Greed)", e.g. *Thing of Terror*) is a box on the board with its Shadow test (Valour for Dread, Wisdom for Sorcery and Greed). You cannot strike until it is made (`_fellTerrorDue`, `boardFellTest`, `fellShadowTest`: Favoured/+1d from the usual virtues and blessings, the Hope question, success sheds 1 + ✦, a failure that "blocks Hope" sets `enc().noHope`, which `attackHope` honours).
+    - **Its powers** fold under the board (`_fellPowersHtml`), each in plain words with who plays it. A power the foe spends Hate on has a button, *It uses Dreadful Spells (1 Hate · it has 6)* (`boardFellUse`).
+    - **Deathless** asks when the foe falls (`_fellDeathlessAsk`: *It rises again* / *It stays down* / *Ask the Oracle*). `_encWon` waits on it (`window._dlPending`); the harness sets `window._fellAskOff`.
+    - **The foe's attack is its own moment:** the heading reads *The Barrow-wight attacks*, and what it did stays on the board into the next round (`_bbRememberFoe`, stamped with the round it struck in, since the last foe's attack turns the round).
+    - Still told, not applied: Deathless cancelling a Wound; Dreadful Spells' fall into unconsciousness.
+  - **A Piercing Blow survives a reload** (P1): `char.pendingPierce` is kept until answered (`_pierceResolve`); the battle board offers *Answer the Piercing Blow* (`resolvePendingPierce`), and so does `owedChoices()`.
+  - **The foe suggester:**
+    - It reads your recent journal lines and the Oracle's words as well as the land (`foeContext().told`, weight 20). The undead pattern gained *crypt, grave, cairn, curse, spirit, corpse* (S25).
+    - A first fight says so and points at *Easier*; on an ordinary fight with followers, Easier brings one foe (`opt.alone`; P5).
+    - *Something else* no longer breaks inside the word (S24).
+  - **The story screen:**
+    - Welcome back adds *Just before you stopped* with the newest results after your own last line (S19).
+    - A milestone claimed as you arrive survives the new place clearing the screen (`f.keep` in `playClearFeed`; S15).
+    - The milestone box waits while lines are still to read (B4).
+    - The feather reads *Write* (B1) and asks about the skill rolled (`QUILL_SKILL`; S12).
+    - The remembered "how will you play" is said (S2).
+    - The roll lesson comes at the first roll, and a lesson that gave way counts as read (S11).
+    - The road lesson says why the Travel roll comes first (S7).
+    - A failed march reads *Slow going* (B2).
+    - A Short Cut let go says nothing is lost (S10).
+  - **Elsewhere:**
+    - *How far is it?* leads with the map's distance only (S5).
+    - The Story screen's map caption says *stretches* (S6).
+    - The long task's setup is *Set up the long task* / *Begin the long task*, with each risk in plain words (B3; the UX and understanding bots were updated).
+    - The Fellowship Phase recap names the Hope that came back (P4); an untitled song is asked for a name (P3).
+    - The header's background covers the iPhone status bar when the page scrolls (S4).
+    - Free-text boxes are not autofill fields (S13).
+    - The bed on *Rest* is drawn (S23).
+    - The menu's hero rows say what each does (S1).
+    - One fold arrow on card titles inside the Story screen's fight: the rule hiding the title's own arrow missed a fold button inside `.title-term`.
+  - **Needs a real phone:** S4 (status bar) and S13 (autofill) cannot be seen headless.
 
 - **MAKE A PROBLEM REPORT + RECORD MY TAPS (2026-12-23, SW v218, harness 822/822):** the owner's "play it together" prompt asked for one button that writes down everything about the game, to hand over when something is wrong. **Menu → Danger zone**, beside *Reset this hero to blank* (the app's only erase button). New module **`src/12-report.js`**.
   - **Make a problem report** asks *"What is the problem? (optional)"*, then offers **Save as a file** (plain text, `tor2e-report-<hero>-<date>.txt`) or **Copy it all**. A failed copy says so, keeps the typed words and offers the file. Nothing is sent anywhere, and the screen says so.
@@ -1228,6 +1261,7 @@ Read it from the top: **section 1** (the owner's words), then **5** (errors), th
 
 82. **A foe's Fell ability the app plays comes from its own bestiary text, and says so in the fight.** Use `_foeAbility(f, name)` and `_foeSpendHate(f, keep)`, only when `_fellOn()` (never at a table), and push a line to the fight's words. If it changes the foe's dice, tell the bots' referee in `botRollMerge`, as Fierce does. *(→ The nine disagreements, decided)*
 83. **`offerMilestone` claims plain milestones itself.** A spec or flow that wants a banner must use the patron's mission with `saga.errandDone` unset. A new milestone that needs the player's judgement joins `milestoneIsPlain`'s exceptions. *(→ The nine disagreements, decided)*
+84. **A foe's power that the board asks for blocks the attack until answered.** A spec that adds a foe with a round-1 Shadow power (the Barrow-wight's *Thing of Terror*) must press `[data-bot="board-fell-roll"]` before tapping a foe; *Deathless* asks on a fall unless `window._fellAskOff` is set (tests/browser.js sets it). A pending Piercing Blow (`char.pendingPierce`) also locks the board until answered. *(→ The play-session list, fixed)*
 
 ---
 
@@ -1255,8 +1289,8 @@ npm install && npm test                     # harness must be green (npm install
 
 As of last verification:
 - **Layout (since P2, 2026-06-29)**: thin `character-tracker.html` shell (mirrored to `index.html`) loading `styles.css` + `src/vendor-qrcode.js` + `src/01-core.js`…`src/08-gm.js` in order — **classic scripts, no build step, still works over `file://`**. `firebase-config.js` (real keys, `FIREBASE_ENABLED=true`) + Firebase compat CDN scripts power the optional-but-live cloud layer (`src/07-sync.js`); the app degrades gracefully to fully-local when offline.
-- **`sw.js` `CACHE_VERSION`**: `tor2e-v230` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
-- **Test harness**: `npm test` → 18 specs / **920 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 51, polish 32, art 30, atmos 22, folio 27, links 227, story 27, report 12, understand 32, panel 59). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
+- **`sw.js` `CACHE_VERSION`**: `tor2e-v231` (bump on every deploy). `PRECACHE` lists all 8 `src/*.js` + `vendor-qrcode.js` + `styles.css` + `firebase-config.js` + shells + PWA assets — **add any new file there**. SW strategy: HTML/navigations **and code (.js/.css/.json)** network-first; images/fonts cache-first; precache bypasses the HTTP cache (`cache:'reload'`); auto-activate.
+- **Test harness**: `npm test` → 18 specs / **937 checks** (smoke 24, adversaries 11, ux 209, spillage 22, a11y 7, gm 25, reachability 7, design 96, table 51, polish 32, art 30, atmos 22, folio 27, links 244, story 27, report 12, understand 32, panel 59). **Play bots**: `npm run bots:quick` (3 modes) / `npm run bots` (4 modes), outside `npm test`; report in `bots/reports/latest/`. A fresh clone needs `npm install` first (`playwright-core` is the only devDependency; `tests/browser.js` glob-resolves a cached Chromium, `CHROMIUM_BIN` overrides). Cloud paths are no-ops in tests (SDK blocked) — verify live features via preview against the real project.
 - **Cloud (P3–P7)**: heroes mirror to `characters/{id}` (owner-only, rules-enforced); campaigns at `campaigns/{cid}` (join codes, live vitals party, presence, shared encounter, loremaster broadcast). `database.rules.json` **deployed + live-verified 2026-07-02**.
 - **Solo modes**: Strider + Moria complete (see their sections below).
 - **localStorage keys**: a **multi-character roster** (added 2026-05-31):
