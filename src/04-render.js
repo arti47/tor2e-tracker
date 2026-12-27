@@ -6119,24 +6119,28 @@ const PLAY_ATTEMPTS = [
 ];
 
 /* One line of colour after an attempt's result, so ten searches do not read the same (panel
-   2026-12-26: "Search the place" ×10 gave two sentences). The result itself does not change. */
+   2026-12-26: "Search the place" ×10 gave two sentences). The result itself does not change.
+   Every line is about the hero's own senses, effort or feeling, never a thing in the place: the app
+   does not know where you are, so "the glint of steel among the trees" in a stone hall, or "their arms
+   stay folded" for someone holding an axe, contradicted the player's scene and invented a fact they
+   had not decided (play session S30). The player adds the concrete detail. */
 const ATTEMPT_COLOUR = {
-  Scan:      { ok: ['Half-hidden in the dust, something catches your eye.', 'Your patience is rewarded.', 'There — just where a careless eye would pass over it.'],
-               fail: ['The light is poor, and the place gives nothing away.', 'Whatever was here, someone came before you.', 'Your eyes slide over it.'] },
-  Awareness: { ok: ['A twig snaps where no twig should.', 'The birds fall silent, and you know why.', 'You catch the glint of steel among the trees.'],
-               fail: ['The wind covers every sound.', 'Your thoughts were on the road ahead.', 'All seems quiet. Too quiet, perhaps.'] },
-  Athletics: { ok: ['Your hands find a hold, and then another.', 'With a grunt and a heave, it gives.', 'You land lightly on the far side.'],
-               fail: ['Stone crumbles under your boot.', 'Your arms burn, and you must let go.', 'It does not move an inch.'] },
-  Stealth:   { ok: ['A shadow among shadows.', 'You hold your breath as they pass within a stone’s throw.', 'Not a leaf stirs where you tread.'],
-               fail: ['A loose stone clatters away from your foot.', 'A head turns your way.', 'Somewhere, a dog begins to bark.'] },
-  Persuade:  { ok: ['Something in your words strikes home.', 'They nod slowly.', 'The hard look in their eyes softens.'],
-               fail: ['Their arms stay folded.', 'They hear you out, and shake their head.', 'Your words fall flat.'] },
-  Lore:      { ok: ['An old rhyme comes back to you, word for word.', 'You recall a tale told by the fire long ago.', 'The name stirs a memory of old books.'],
+  Scan:      { ok: ['Your patience is rewarded.', 'There, just where a careless eye would pass over it.', 'You look again, more slowly, and there it is.'],
+               fail: ['Whatever is here, it keeps itself hidden from you.', 'Your eyes slide over it.', 'You look and look, and learn nothing.'] },
+  Awareness: { ok: ['Something is wrong here, and you know it a heartbeat early.', 'Every sense you have is suddenly awake.', 'You feel it before you see it.'],
+               fail: ['Your thoughts were elsewhere.', 'All seems quiet. Too quiet, perhaps.', 'Nothing warns you.'] },
+  Athletics: { ok: ['You find the strength, and it is done.', 'Your body does what you ask of it.', 'It is hard going, but you make it.'],
+               fail: ['Your strength gives out.', 'You slip, and must try another way.', 'It is too much for you, for now.'] },
+  Stealth:   { ok: ['A shadow among shadows.', 'You hold your breath, and no one notices.', 'You move without a sound.'],
+               fail: ['A sound you made carries further than you meant.', 'You are seen.', 'A careless step gives you away.'] },
+  Persuade:  { ok: ['Something in your words strikes home.', 'You find the right words.', 'Your words are heard, and weighed, and taken.'],
+               fail: ['Your words do not reach them.', 'They hear you out, and are not moved.', 'Your words fall flat.'] },
+  Lore:      { ok: ['An old rhyme comes back to you, word for word.', 'You recall a tale told long ago.', 'Something you once read comes back to you.'],
                fail: ['The memory is there, just out of reach.', 'If ever you heard of it, it is gone now.', 'The old tales are silent on this.'] },
-  Explore:   { ok: ['The land opens before you, and you see the way.', 'A deer-track leads where you need to go.', 'You mark a landmark and keep it in sight.'],
-               fail: ['Every path looks like the last.', 'The hills fold in on each other.', 'By dusk you are not where you meant to be.'] },
-  Healing:   { ok: ['Your hands know the work.', 'The bleeding slows, then stops.', 'Their breathing eases.'],
-               fail: ['The hurt is beyond your skill today.', 'You do what you can; it is not enough.', 'The fever does not break.'] }
+  Explore:   { ok: ['You see the way through, as if it had waited for you.', 'You keep your bearings.', 'You find a way, and mark it well.'],
+               fail: ['Every way looks like the last.', 'You lose your bearings.', 'You are not where you meant to be.'] },
+  Healing:   { ok: ['Your hands know the work.', 'Your care does its work.', 'The worst of it eases under your hands.'],
+               fail: ['The hurt is beyond your skill today.', 'You do what you can; it is not enough.', 'Your care is not enough this time.'] }
 };
 function _attemptColour(skill, ok) {
   const c = ATTEMPT_COLOUR[skill]; if (!c) return '';
@@ -6206,7 +6210,8 @@ async function playTravel() {
   // and the Travel Fatigue running total sits in the scene line — not repeated after every march.
   const dayWord = `${days} day${days === 1 ? '' : 's'}`;
   // Name the outcome: "Travel 12/12" with an Eye never said it had succeeded (panel 2026-12-26).
-  const mc = ok ? ['The road is kind.', 'The weather holds fair.', 'You find a good pace.', 'Your legs remember the road.'] : ['Rain turns the road to mud.', 'A wrong turning costs you time.', 'The way is rough and broken.', 'A cold wind drives into your face.'];
+  // About the traveller, never the weather or the ground: "Rain turns the road to mud" fell in Moria too (S30).
+  const mc = ok ? ['The way is kind to you.', 'You find a good pace.', 'Your legs remember the road.', 'The miles pass quickly.'] : ['A wrong turning costs you time.', 'Every step is hard won.', 'Weariness slows you.', 'The way fights you all day.'];
   playSay(`<strong>${ok ? 'Success' : 'Failure'}</strong> — ${ok ? 'you make good time' : 'the going is hard and slow'}. <em>${mc[Math.floor(Math.random() * mc.length)]}</em> ${gained} stretch${gained === 1 ? '' : 'es'} in ${dayWord}. ${_pillText('Travel', r.total, sk.tn, ok)}${_featNotes(r.featSpecial, ok)}`);
   if (m.peril) {
     playSay(`<strong>You enter ${escapeHtml(m.peril.area)}, a perilous area.</strong> The road stops here: ${m.peril.v} event${m.peril.v === 1 ? '' : 's'} to face before you can go on.`);

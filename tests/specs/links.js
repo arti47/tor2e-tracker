@@ -3494,6 +3494,21 @@ module.exports = {
     checks.push({ ok: !cgHead.err && cgHead.titleW >= 80 && !cgHead.overlap && !/!:/.test(cgHead.plain) && /^Hit: /.test(cgHead.plainHit),
       msg: `In "The story so far" the fight heading has room and does not run over its summary; a fight line never reads "Slain!:" (${JSON.stringify(cgHead)})` });
 
+    // A colour line after a roll is about the hero, never a thing in the place: the app does not know
+    // where you are, so "the glint of steel among the trees" in a stone hall, "their arms stay folded"
+    // or "rain turns the road to mud" in Moria contradicted the scene and invented facts (play session S30).
+    const colour = await page.evaluate(() => {
+      const lines = [];
+      Object.values(ATTEMPT_COLOUR).forEach(c => lines.push(...c.ok, ...c.fail));
+      const m = String(playTravel).match(/const mc = ok \? \[([^\]]*)\] : \[([^\]]*)\]/);
+      const march = m ? (m[1] + ',' + m[2]).match(/'[^']*'/g).map(t => t.slice(1, -1)) : [];
+      const place = /\b(trees?|birds?|twig|dog|deer|hills?|dusk|steel|arms|rain|wind|weather|mud|dust|leaf|fire|light|stone|grunt|heave|fever|bleeding|breathing|eye)\b/i;
+      const all = lines.concat(march);
+      return { n: lines.length, march: march.length, bad: all.filter(t => place.test(t)) };
+    });
+    checks.push({ ok: colour.n === 48 && colour.march === 8 && !colour.bad.length,
+      msg: `Colour lines after a roll name no thing in the place (48 attempt lines, 8 march lines) (${JSON.stringify(colour)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
