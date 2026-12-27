@@ -3678,3 +3678,14 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .spark-row .spark-btn .ic { width: 14px; height: 14px; }
 .spark-row .spark-out { flex: 1 1 100%; font-size: var(--fs-sm); color: var(--ink-soft, var(--ink)); }
 .spark-row .spark-out:empty { display: none; }
+
+/* Play-together 2026-12-27: the foe's attack and its powers on the battle board */
+.bboard .bb-theirs { position: static; display: block; margin: 6px auto 0; max-width: 34em; text-align: center; font-size: var(--fs-sm); line-height: 1.4; white-space: normal; }
+.bboard .bb-fell { margin: 10px 0; padding: 10px 12px; border: 1px solid rgba(243, 212, 138, .6); border-radius: var(--r-md); background: rgba(0, 0, 0, .28); color: #f6ead6; text-align: left; }
+.bboard .bb-fell p { margin: 6px 0 8px; font-size: var(--fs-sm); line-height: 1.45; }
+.bboard .bb-powers { margin-top: 10px; font-size: var(--fs-sm); text-align: left; color: rgba(246, 234, 214, .88); }
+.bboard .bb-powers summary { cursor: pointer; color: #f3d48a; padding: 8px 0; min-height: 44px; }
+.bboard .bb-powers ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.45; }
+.bboard .bb-powers li { margin-bottom: 6px; }
+.bboard .bb-powers em { color: rgba(246, 234, 214, .65); }
+.bboard .bb-fell-use { display: block; margin-top: 6px; width: 100%; }

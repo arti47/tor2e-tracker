@@ -1315,8 +1315,11 @@ async function _encRoundFellPrompt(round) {
   // On ▶ Play it is told in the story (a dialog over the battle board covered the foe you tap).
   const pp = document.getElementById('panel-play');
   if (pp && pp.classList.contains('active') && typeof playSay === 'function') {
-    playSay(`<strong>Round ${round}: fell abilities in play.</strong> ` + due.map(f => `${escapeHtml(f.name)} — ${escapeHtml(f.fell)}`).join(' · ') +
-      ' <em>The app does not apply them for you.</em>', 'aside');
+    // A wall of text whose start scrolled out of view (play-together 2026-12-27): the board now asks
+    // for the rolls these need and lists every power under "its powers". This is a short pointer.
+    if (battleBoardOn()) { if (typeof renderPlay === 'function') renderPlay(); return; }
+    playSay(`<strong>Round ${round}: its powers.</strong> ` + due.map(f => `${escapeHtml(f.name)} — ${escapeHtml(f.fell)}`).join(' · ') +
+      ' <em>Playing alone, you decide when they apply.</em>', 'aside');
     if (typeof renderPlay === 'function') renderPlay();
     return;
   }
@@ -1931,6 +1934,9 @@ async function heroAttackFoe(foeId, opts) {
 async function _encWon() {
   const e = enc();
   if (!encTurnsOn() || !(e.foes || []).length || !e.foes.every(f => f.slain)) return;
+  if (Object.keys(window._dlPending || {}).length) return;          // a Deathless question is open
+  for (const f of e.foes) { if (await _fellDeathlessAsk(f)) return; }
+  if (!e.foes.every(f => f.slain)) return;
   await endEncounter({ won: true });
 }
 
@@ -2478,6 +2484,7 @@ function rollFromSheet(name) {
     (2 when Inspired), having spent the point. Not asked of a Loremaster, nor in the harness. */
 async function attackHope(what) {
   if (window._storyHopeOff) return 0;
+  if (enc().active !== false && enc().noHope) return 0;   // a failed Thing of Terror: no Hope this fight
   if (typeof tableActive === 'function' && tableActive() && typeof Sync !== 'undefined' && Sync.isLoremaster && Sync.isLoremaster()) return 0;
   const hope = parseInt(char.hopeCur) || 0; if (hope <= 0) return 0;
   const insp = !!(typeof diceState !== 'undefined' && diceState.inspired), n = insp ? 2 : 1;
@@ -4710,7 +4717,7 @@ function renderBattleBoard() {
   slot.classList.toggle('board-on', on);
   if (!on) { if (bb) bb.remove(); return; }
   if (!bb) { bb = document.createElement('div'); bb.id = 'battle-board'; bb.className = 'bboard'; slot.insertBefore(bb, slot.firstChild); }
-  const e = enc(), turn = encTurn(), mine = turn === 'hero' && !heroDown() && !_bbBusy;
+  const e = enc(), turn = encTurn(), mine = turn === 'hero' && !heroDown() && !_bbBusy && !_fellTerrorDue();
   const wpns = _equippedWeapons(); const w = wpns[Math.min(e.weaponIdx || 0, Math.max(0, wpns.length - 1))];
   const foes = (e.foes || []).map(f => {
     const said = String(_encShows[f.id] || _encResults[f.id] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -4731,7 +4738,11 @@ function renderBattleBoard() {
   const end = parseInt(char.endCur) || 0, endMax = parseInt(char.endMax) || 0, hope = parseInt(char.hopeCur) || 0, hopeMax = parseInt(char.hopeMax) || 0;
   const sh = (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0);
   const spend = turn === 'foes' && !_bbBusy && Object.keys(_encPierceState).length > 0;
-  const head = heroDown() ? 'You lie senseless' : turn === 'hero' ? 'Your turn' : spend ? 'Your blow lands' : 'The foes strike';
+  const actingFoe = window._bbActing ? getFoe(window._bbActing) : null;
+  const head = heroDown() ? 'You lie senseless' : turn === 'hero' ? 'Your turn' : spend ? 'Your blow lands' : actingFoe ? `The ${escapeHtml(actingFoe.name)} attacks` : 'The foes strike';
+  const flb = window._bbFoeLast;
+  const foeLast = flb && rndOf(e) - flb.round <= 1 && rndOf(e) >= flb.round ? flb : null;
+  const terror = turn === 'hero' ? _fellTerrorDue() : null;
   // Your own last blow stays under your portrait until you strike again: it used to vanish the
   // moment the foes' turn ended the round, so a player never saw whether they had hit (understand 2026-12-24).
   const lb = window._bbLast, rnd = parseInt(e.round) || 1;
@@ -4739,7 +4750,9 @@ function renderBattleBoard() {
   bb.innerHTML = `
     <div class="bb-round" data-bot="board-round" data-bot-round="${parseInt(e.round) || 1}" data-bot-turn="${turn}" data-bot-busy="${!!_bbBusy}"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
     <div class="bb-foes">${foes}</div>
-    <div class="bb-cue">${mine ? _bbCue(w) : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : turn === 'foes' ? 'Their blows fall…' : ''}</div>
+    ${terror ? _fellTerrorBox(terror) : ''}
+    <div class="bb-cue">${mine ? _bbCue(w) : terror ? 'First, face its terror — then you strike.' : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : actingFoe ? `The ${escapeHtml(actingFoe.name)} attacks you…` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
+    ${foeLast ? `<p class="bb-word bb-theirs ${foeLast.bad ? 'bad' : ''}" data-bot="board-theirs">${escapeHtml((flb.round < rndOf(e) ? 'Last round: ' : '') + foeLast.text)}</p>` : ''}
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong>${last ? `<span class="bb-word bb-mine ${last.good ? 'good' : ''}" data-bot="board-mine">${escapeHtml(last.text)}</span>` : ''}</div>
     <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}: ${STANCE_SHORT[s] || ''}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small><em class="bb-gist">${STANCE_GIST[s] || ''}</em></button>`).join('')}</div>
     <p class="bb-st-say" data-bot="board-stance-say"><strong>${stName[st] || ''}:</strong> ${STANCE_SHORT[st] || ''}</p>
@@ -4749,7 +4762,19 @@ function renderBattleBoard() {
       <button type="button" class="btn btn-secondary" data-bot="board-skip" onclick="boardSkip()"${mine ? '' : ' disabled'}>Skip my attack</button>
       <button type="button" class="btn btn-secondary" data-bot="board-flee" onclick="flyYouFools()">Flee</button>
       <button type="button" class="btn btn-quiet" onclick="document.getElementById('play-fight').classList.toggle('show-numbers')">All the numbers</button>
-    </div>`;
+    </div>
+    ${_fellPowersHtml()}`;
+}
+function rndOf(e) { return parseInt((e || enc()).round) || 1; }
+/** What a foe's attack did, kept on the board like your own last blow. */
+function _bbRememberFoe(id, endBefore, round) {
+  const f = getFoe(id); if (!f) return;
+  const t = _encShows[id] || _encResults[id]; if (!t) return;
+  let plain = _bbPlain(t, f.name).replace(/\.$/, '');
+  const lost = Math.max(0, (parseInt(endBefore) || 0) - (parseInt(char.endCur) || 0));
+  if (lost && !/lose \d+ Endurance/i.test(plain)) plain += `. You lose ${lost} Endurance`;
+  window._bbFoeLast = { round: round || rndOf(), bad: lost > 0 || /hits you|Wounded/i.test(plain),
+    text: `The ${f.name} attacks: ${plain.charAt(0).toLowerCase() + plain.slice(1)}.` };
 }
 async function _boardFoesTurn() {
   if (encTurn() !== 'foes') { renderBattleBoard(); return; }
@@ -4760,11 +4785,18 @@ async function _boardFoesTurn() {
     await _bbSleep(650);
     for (const f of _encFoesToAct()) {
       if (!battleBoardOn()) break;
+      // The foe's attack is its own moment: "The Barrow-wight attacks you…", then what it did, kept on
+      // the board beside your own last blow. It used to pass in a blink, shown only as a small tag on
+      // its card, and a newcomer did not know they had been attacked (play-together 2026-12-27).
+      window._bbActing = f.id; renderBattleBoard(); await _bbSleep(900);
+      const endBefore = parseInt(char.endCur) || 0, atRound = rndOf();   // the last foe's attack turns the round
       await playTells(() => foeAttackHero(f.id, 0)); _bbSay(f.id);
+      _bbRememberFoe(f.id, endBefore, atRound);
+      window._bbActing = null;
       if (typeof renderPlay === 'function') renderPlay();
-      renderBattleBoard(); await _bbSleep(600);
+      renderBattleBoard(); await _bbSleep(900);
     }
-  } finally { _bbBusy = false; renderBattleBoard(); }
+  } finally { _bbBusy = false; window._bbActing = null; renderBattleBoard(); }
 }
 /** What a blow did, told in the story as a beat (the board shows the picture; the story the words). */
 /** A blow as a journal sentence: the words first, the dice in brackets (it was flattened pill text,
@@ -4812,6 +4844,8 @@ async function boardAttack(id) {
   // A hit with ✦ to spare can Pierce (Core Rules p.99): the board waits for that choice instead of
   // letting the foes strike at once. Every ✦ on the board used to go to waste (playtest 7, M4).
   if (_encPierceState[id]) { renderBattleBoard(); return; }
+  const fd = getFoe(id); if (fd && fd.slain) await _fellDeathlessAsk(fd);
+  if (!battleBoardOn()) return;
   await _boardFoesTurn();
 }
 /** Your own last blow, kept under your portrait for the round (the foe's card soon shows its reply). */
@@ -4834,6 +4868,7 @@ async function boardSpecial(id, kind) {
     if (!_encPierceState[id]) { const b = window._bbHeld[id]; delete window._bbHeld[id]; _bbSay(id); if (b != null) _bbRemember(id, b); }
   } finally { window._bbHold = false; }
   if (typeof renderPlay === 'function') renderPlay();
+  const fd = getFoe(id); if (fd && fd.slain) await _fellDeathlessAsk(fd);
   if (!Object.keys(_encPierceState).length && battleBoardOn()) { await _boardFoesTurn(); return; }
   renderBattleBoard();
 }
@@ -4856,6 +4891,137 @@ function _bbCue(w) {
 function boardWeapon() {
   const n = _equippedWeapons().length; if (n < 2) return;
   enc().weaponIdx = ((enc().weaponIdx || 0) + 1) % n; saveCharacter(); renderEncounter(); renderBattleBoard();
+}
+/* ---------- A foe's powers, played with the player (play-together 2026-12-27) ----------
+   "As a new comer I have no idea I need or can roll that." The powers were one paragraph told once
+   ("the app does not apply them"). Now: a power that fires by itself at the start of the fight
+   (Thing of Terror) asks for its Shadow test on the board before you strike; a power the foe spends
+   Hate on (Dreadful Spells) is a button under "its powers" — playing alone you decide when it uses
+   it, as a Loremaster would — and Deathless asks you, when the foe falls, whether it rises. */
+function _fellShadowPowers(f) {
+  let abs = []; try { abs = (foeTraits(f.fell || '').abilities || []); } catch (e) {}
+  return abs.map((a, i) => {
+    const m = String(a.desc || '').match(/gain (\d+) Shadow(?: points?)? \((Dread|Sorcery|Greed)\)/i);
+    if (!m) return null;
+    const cost = String(a.desc).match(/spend (\d+) (Hate|Resolve)/i);
+    const auto = !cost && /start of (the )?(first )?round|round 1\b|first round/i.test(a.desc);
+    return { i, name: a.name, desc: a.desc, n: parseInt(m[1]), kind: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase(), cost: cost ? parseInt(cost[1]) : 0, auto };
+  }).filter(Boolean);
+}
+function _fellTerrorDue() {
+  if (!_fellOn()) return null;
+  const e = enc(); if (rndOf(e) !== 1) return null;
+  const done = e.terrorDone || {};
+  for (const f of (e.foes || [])) {
+    if (f.slain) continue;
+    const ab = _fellShadowPowers(f).find(a => a.auto && !done[f.id + ':' + a.i]);
+    if (ab) return { f, ab };
+  }
+  return null;
+}
+function _fellSkill(kind) { return kind === 'Dread' ? { name: 'Valour', attr: 'hrt', src: 'valour' } : { name: 'Wisdom', attr: 'wit', src: 'wisdom' }; }
+function _fellTerrorBox(t) {
+  const sk = _fellSkill(t.ab.kind);
+  const hope = /hope/i.test(t.ab.desc) ? ' Fail, and you cannot spend Hope for the rest of this fight.' : '';
+  return `<div class="bb-fell" data-bot="board-fell"><strong>The ${escapeHtml(t.f.name)}'s ${escapeHtml(t.ab.name)}</strong>
+    <p>${t.ab.kind === 'Dread' ? 'Dread falls on you' : 'Its power reaches for your mind'}: ${t.ab.n} ${plainTerm('Shadow', 'despair that builds up')}. A <strong>${sk.name}</strong> roll lets you stand firm — pass, and you take 1 less (and 1 less again for each ✦).${hope}</p>
+    <button type="button" class="btn btn-block" data-bot="board-fell-roll" onclick="boardFellTest('${t.f.id}', ${t.ab.i})">Make the ${sk.name} roll</button></div>`;
+}
+async function fellShadowTest(f, ab) {
+  const sk = _fellSkill(ab.kind);
+  let dice = parseInt(char[sk.src]) || 0;
+  const tn = parseInt(char[sk.attr + 'TN']) || 14;
+  let fav = 'normal';
+  if ((sk.name === 'Valour' && char.culture === 'Bardings') || (sk.name === 'Wisdom' && /^Hobbits/.test(char.culture || ''))) fav = 'fav';
+  if (ab.kind === 'Dread' && hasVirtue('Against the Unseen')) fav = 'fav';
+  if (ab.kind === 'Dread' && hasVirtue('Strength of Will')) dice += 1;
+  if (ab.kind === 'Sorcery' && hasVirtue('Untameable Spirit')) dice += 1;
+  if (typeof shadowDespairActive === 'function' && shadowDespairActive()) fav = fav === 'fav' ? 'normal' : 'ill';
+  const e = enc();
+  if (!e.noHope && typeof storyHope === 'function') await storyHope(sk.name);   // adds its die to the next roll itself
+  _suspendInlineEye(true);
+  const r = _doInlineRoll(dice, fav, tn, `${sk.name} · Shadow test (${ab.kind})`);
+  _suspendInlineEye(false);
+  const ok = String(r.outcome).startsWith('SUCCESS');
+  const red = ok ? 1 + (parseInt(r.icons) || 0) : 0, gain = Math.max(0, ab.n - red);
+  if (gain > 0) adj('shadow', gain);
+  const pill = typeof rollPillHtml === 'function' ? rollPillHtml(sk.name, r.total, tn, ok, `${sk.name}: ${r.total} against ${tn}`) + ' ' : '';
+  let line = `<strong>${escapeHtml(ab.name)}:</strong> ${ok ? `you stand firm — you take ${gain} Shadow instead of ${ab.n}.` : `${ab.kind === 'Dread' ? 'dread' : 'the spell'} takes hold — you take ${ab.n} Shadow.`}`;
+  if (!ok && /hope/i.test(ab.desc)) { e.noHope = true; line += ' You cannot spend Hope for the rest of this fight.'; }
+  if (/unconscious/i.test(ab.desc) && (!ok || heroIsMiserable())) line += ' <strong>The spell overcomes you: you fall senseless.</strong> Only a SONG roll can rouse you; otherwise you wake after an hour.';
+  saveCharacter();
+  if (typeof playSay === 'function') playSay(pill + line, 'story', `${ab.name}: ${ok ? `stood firm, ${gain} Shadow` : `${ab.n} Shadow`} (${sk.name} roll ${r.total} vs ${tn}).`);
+  render(); if (typeof renderPlay === 'function') renderPlay();
+  return ok;
+}
+async function boardFellTest(id, i) {
+  if (_bbBusy) return;
+  const f = getFoe(id); if (!f) return;
+  const ab = _fellShadowPowers(f).find(a => a.i === i); if (!ab) return;
+  const e = enc(); e.terrorDone = e.terrorDone || {}; e.terrorDone[id + ':' + i] = true; saveCharacter();
+  _bbBusy = true;
+  try { await fellShadowTest(f, ab); } finally { _bbBusy = false; }
+  renderBattleBoard();
+}
+/** "Its powers": every power in plain words; the ones it spends Hate on carry a button. */
+const _FELL_PLAYED = /^(Fierce|Hatred|Snake-like Speed|Wind-like Speed|Horrible Strength|Thick (Armour|Hide)|Great Leap|Ghastly Wings)/i;
+function _fellPowersHtml() {
+  if (!_fellOn()) return '';
+  const foes = (enc().foes || []).filter(f => !f.slain && f.fell);
+  if (!foes.length) return '';
+  return foes.map(f => {
+    let abs = []; try { abs = foeTraits(f.fell || '').abilities || []; } catch (e) {}
+    if (!abs.length) return '';
+    const shadow = _fellShadowPowers(f), hate = parseInt(f.hateCur) || 0;
+    const rows = abs.map((a, i) => {
+      const sp = shadow.find(x => x.i === i);
+      const tag = sp && sp.auto ? 'Asked of you at the start of the fight.'
+        : sp && sp.cost ? '' : /^Deathless/i.test(a.name) ? 'The app asks you when it falls.' : _FELL_PLAYED.test(a.name) ? 'The app plays this for it.' : 'You decide when this applies.';
+      const btn = sp && sp.cost ? `<button type="button" class="btn btn-secondary bb-fell-use" data-bot="board-fell-use" onclick="boardFellUse('${f.id}', ${i})">It uses ${escapeHtml(a.name)} (${sp.cost} Hate · it has ${hate})</button>` : '';
+      return `<li><strong>${escapeHtml(a.name)}</strong> — ${escapeHtml(a.desc)}${tag ? ` <em>${tag}</em>` : ''}${btn}</li>`;
+    }).join('');
+    return `<details class="bb-powers" data-bot="board-powers"><summary>The ${escapeHtml(f.name)}'s powers — playing alone, you use them for it</summary><ul>${rows}</ul></details>`;
+  }).join('');
+}
+async function boardFellUse(id, i) {
+  if (_bbBusy) return;
+  const f = getFoe(id); if (!f || f.slain) return;
+  const ab = _fellShadowPowers(f).find(a => a.i === i); if (!ab) return;
+  if ((parseInt(f.hateCur) || 0) < ab.cost) { alertStyled(`The ${escapeHtml(f.name)} has no Hate left to spend on ${escapeHtml(ab.name)}.`, 'No Hate left'); return; }
+  f.hateCur = (parseInt(f.hateCur) || 0) - ab.cost; saveCharacter();
+  if (typeof playSay === 'function') playSay(`<strong>The ${escapeHtml(f.name)} uses ${escapeHtml(ab.name)}</strong> (${ab.cost} Hate).`);
+  _bbBusy = true;
+  try { await fellShadowTest(f, ab); } finally { _bbBusy = false; }
+  renderEncounter(); renderBattleBoard();
+}
+/** Deathless: when the foe falls with Hate left, you decide whether it rises (or ask the Oracle). */
+window._dlPending = window._dlPending || {};
+async function _fellDeathlessAsk(f) {
+  if (!f || !f.slain || f._dlAsked || !_fellOn() || !_foeAbility(f, 'Deathless') || (parseInt(f.hateCur) || 0) < 1) return false;
+  f._dlAsked = true; saveCharacter();
+  if (window._fellAskOff) return false;
+  window._dlPending[f.id] = true;
+  let rise = false;
+  try {
+    let v = await showModal({ title: `The ${escapeHtml(f.name)} falls — but it is Deathless`,
+      message: `It can spend 1 Hate (it has ${parseInt(f.hateCur) || 0}) to rise again at full Endurance. Playing alone, you decide for it, as a Loremaster would. Not sure? Ask the Oracle.`,
+      buttons: [{ label: 'It rises again', value: 'rise' }, { label: 'It stays down', value: 'down', secondary: true }, { label: 'Ask the Oracle', value: 'oracle', secondary: true }] });
+    if (v === 'oracle') {
+      const res = _tellingResult(`Does the ${f.name} rise again?`, 'likely');
+      v = res.answer === 'YES' ? 'rise' : 'down';
+      if (typeof playSay === 'function') playSay(`You ask the ${plainTerm('Oracle', 'dice that answer questions about the world')}: does it rise again? <strong>${res.answer === 'YES' ? 'Yes' : 'No'}.</strong>`);
+    }
+    if (v === 'rise') {
+      rise = true;
+      f.hateCur = (parseInt(f.hateCur) || 0) - 1; f.endCur = parseInt(f.endMax) || 0; f.slain = false; f.engaged = true; f._dlAsked = false;
+      delete _encPierceState[f.id];
+      encDeriveEngaged(); saveCharacter();
+      if (typeof playSay === 'function') playSay(`<strong>The ${escapeHtml(f.name)} rises again</strong> (Deathless, 1 Hate) — back at full Endurance, ${f.endMax}.`);
+    }
+  } finally { delete window._dlPending[f.id]; }
+  render(); renderEncounter(); if (typeof renderPlay === 'function') renderPlay(); renderBattleBoard();
+  if (!rise) { const e = enc(); if (encTurnsOn() && (e.foes || []).length && e.foes.every(x => x.slain)) setTimeout(() => _encWon(), 0); }
+  return rise;
 }
 function boardStance(s) {
   char.stance = s; saveCharacter();

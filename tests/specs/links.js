@@ -2234,7 +2234,7 @@ module.exports = {
         // M3 — Thing of Terror is put in front of the player at round 1.
         char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true;
         char.encounter.foes = [Object.assign(foe('t1'), { name: 'Nameless Thing', fell: 'Thing of Terror: ' + NAMELESS_FELL.eye[1] })];
-        said = []; await _encRoundFellPrompt(1); out.m3 = said.some(x => /Thing of Terror/.test(x)) || _playFeed.slice(-3).some(f => /Thing of Terror/.test(f.text));
+        said = []; await _encRoundFellPrompt(1); const td = _fellTerrorDue(); out.m3 = said.some(x => /Thing of Terror/.test(x)) || _playFeed.slice(-3).some(f => /Thing of Terror/.test(f.text)) || !!(td && td.ab.name === 'Thing of Terror' && td.ab.kind === 'Dread' && td.ab.n === 3);
         char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); saveCharacter();
         window._p7step = 'M5';
         // M5 — a Dying hero cannot rest death off in a Moria phase.
@@ -3139,10 +3139,64 @@ module.exports = {
     checks.push({ ok: !jsheet.err && jsheet.fit && jsheet.box && jsheet.after === 'My own words.' && jsheet.labels.every(l => /[a-z]{2}/i.test(l)),
       msg: `In The story so far, a line's tools fit a phone, each says what it does, and "Add a line after" puts your words straight after that line (${JSON.stringify(jsheet)})` });
 
+    // ---- A foe's powers are played on the battle board (play-together 2026-12-27) ----
+    // The Barrow-wight's Thing of Terror was a paragraph nobody understood ("Why roll Valour???"), and its
+    // attack passed in a blink ("I'm not even sure the enemy is attacking"). Now its terror asks for the
+    // Valour roll before you may strike, its attack is its own moment that stays on the board, its Hate
+    // powers carry a button, and a Deathless foe asks when it falls.
+    const fell = await safe(reset + `
+      const out = {};
+      const real = window._doInlineRoll;
+      window._doInlineRoll = (d, fav, tn, label, opts) => (opts && opts.foe) ? { featValue: 1, featSpecial: null, featLabel: '1', total: 2, icons: 0, outcome: 'FAIL' } : { featValue: 8, featSpecial: null, featLabel: '8', total: 30, icons: 0, outcome: 'SUCCESS' };
+      try {
+        char.saga.step = 'location'; char.shadow = 0; saveCharacter(); openNavGroup('play');
+        addFoeFromBestiary(allBestiary().findIndex(x => /Barrow-wight/.test(x.name)));
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 100));
+        const bb = () => document.getElementById('battle-board');
+        out.terror = !!bb().querySelector('[data-bot="board-fell-roll"]') && /Valour/.test(bb().querySelector('[data-bot="board-fell"]').textContent);
+        out.lockedFirst = !bb().querySelector('[data-bot="board-foe"][onclick]');
+        bb().querySelector('[data-bot="board-fell-roll"]').click(); await new Promise(r => setTimeout(r, 300));
+        out.shadow = char.shadow;
+        out.free = !!bb().querySelector('[data-bot="board-foe"][onclick]');
+        out.powers = !!bb().querySelector('[data-bot="board-powers"]') && /Deathless/.test(bb().querySelector('[data-bot="board-powers"]').textContent);
+        const wight = enc().foes[0]; const h0 = parseInt(wight.hateCur); const s0 = char.shadow;
+        const use = bb().querySelector('[data-bot="board-fell-use"]'); out.useBtn = !!use;
+        use.click(); await new Promise(r => setTimeout(r, 300));
+        out.hateSpent = h0 - parseInt(wight.hateCur); out.spellShadow = char.shadow - s0;
+        const heads = new Set();
+        bb().querySelector('[data-bot="board-foe"][onclick]').click();
+        for (let k = 0; k < 50 && encTurn() !== 'hero' || k < 3; k++) { if (bb()) heads.add(bb().innerText.split('\\n')[1]); await new Promise(r => setTimeout(r, 100)); }
+        out.heads = [...heads];
+        out.theirs = (bb().querySelector('[data-bot="board-theirs"]') || {}).textContent || '';
+        // Deathless: when it falls, the app asks; "It rises again" brings it back at full Endurance for 1 Hate.
+        for (let k = 0; k < 40 && !bb().querySelector('[data-bot="board-foe"][onclick]'); k++) await new Promise(r => setTimeout(r, 100));
+        out.lastRound = (bb().querySelector('[data-bot="board-theirs"]') || {}).textContent || '';
+        window._fellAskOff = false;
+        const h1 = parseInt(wight.hateCur); wight.endCur = 1; saveCharacter(); renderBattleBoard();
+        bb().querySelector('[data-bot="board-foe"][onclick]').click();
+        let btn = null; for (let k = 0; k < 30 && !btn; k++) { await new Promise(r => setTimeout(r, 100)); btn = [...document.querySelectorAll('.menu-overlay.show button')].find(b => /rises again/.test(b.textContent)); }
+        out.asked = !!btn; if (btn) btn.click(); await new Promise(r => setTimeout(r, 300));
+        out.rose = !wight.slain && wight.endCur === wight.endMax && h1 - parseInt(wight.hateCur) === 1;
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._fellAskOff = true; window._doInlineRoll = real;
+      for (let k = 0; k < 40 && window._bbBusy; k++) await new Promise(r => setTimeout(r, 100));
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      endEncounter({ fled: true }); renderPlay();
+      return out;`);
+    checks.push({ ok: !fell.err && fell.terror && fell.lockedFirst && fell.shadow === 2 && fell.free,
+      msg: `A Barrow-wight's Thing of Terror asks for the Valour roll before you may strike, and a pass takes 1 Shadow off its 3 (${JSON.stringify(fell)})` });
+    checks.push({ ok: !fell.err && fell.powers && fell.useBtn && fell.hateSpent === 1 && fell.spellShadow === 2,
+      msg: `The foe's powers are listed on the board, and "It uses Dreadful Spells" spends its Hate and asks your Wisdom roll (${JSON.stringify(fell)})` });
+    checks.push({ ok: !fell.err && fell.heads.some(h => /Barrow-wight attacks/.test(h)) && /The Barrow-wight attacks: it misses you/.test(fell.theirs) && /^Last round: The Barrow-wight attacks/.test(fell.lastRound),
+      msg: `The foe's attack is its own moment ("The Barrow-wight attacks"), and what it did stays on the board (${JSON.stringify(fell)})` });
+    checks.push({ ok: !fell.err && fell.asked && fell.rose,
+      msg: `A Deathless foe asks when it falls, and "It rises again" brings it back at full Endurance for 1 Hate (${JSON.stringify(fell)})` });
+
     // On a phone, every text box is at least 16px, even one with an inline font-size: iPhone zooms in on
     // a smaller box, and with pinch-zoom off the page stayed zoomed and pushed sideways (2026-12-27).
     const tctx = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-    await tctx.addInitScript(() => { try { localStorage.setItem('tor2e-tutorial', JSON.stringify({ offered: true })); } catch (e) {} window._storyHopeOff = true; window._knockOff = true; });
+    await tctx.addInitScript(() => { try { localStorage.setItem('tor2e-tutorial', JSON.stringify({ offered: true })); } catch (e) {} window._storyHopeOff = true; window._knockOff = true; window._fellAskOff = true; });
     await tctx.route('**/sw.js', r => r.abort()); await tctx.route(/firebasejs/, r => r.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
     const tp = await tctx.newPage();
     await tp.goto(baseUrl + '/character-tracker.html', { waitUntil: 'load' });
