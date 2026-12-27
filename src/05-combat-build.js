@@ -1345,9 +1345,14 @@ async function endEncounter(opts) {
   if (typeof playNote === 'function' && e.foes.length && opts.fell) {
     playNote(`<strong>You fall, and the fight ends with you.</strong> ${heroDying() ? 'You are Dying: only a HEALING roll within the hour saves you.' : 'You lie senseless; unless something finishes you, you come round an hour later with 1 Endurance.'} What the foes do now is for the story — ask the Oracle: do they leave you for dead, take you captive, or strip you of your gear?`);
   } else if (typeof playNote === 'function' && e.foes.length) {
+    // What ended the fight is told again as beats to read: the board, which showed it, has gone, and
+    // the final blow and the Oracle's "it stays down" were counted as read and hidden (play-together
+    // 2026-12-27). From the start of your last action on the board.
+    if (window._bbActN != null) window._beatSeen = Math.min(window._beatSeen || 0, window._bbActN);
     const slainN = e.foes.filter(f => f.slain).length;
     playNote(`<strong>${opts.fled ? 'You got away — the fight is over' : opts.won ? 'The fight is won' : 'The fight is over'}</strong> after ${e.round || 1} round${(e.round || 1) === 1 ? '' : 's'}${slainN ? ` — ${slainN} foe${slainN === 1 ? '' : 's'} slain` : ''}. Endurance ${parseInt(char.endCur) || 0}/${parseInt(char.endMax) || 0}.`);
   }
+  window._bbActN = null;
   _encFinishGroup();  // finalise the Chronicle combat group (summary) BEFORE clearing the encounter
   _encReset();
   if (typeof renderChronicle === 'function') renderChronicle();
@@ -4819,6 +4824,7 @@ function _bbRememberFoe(id, endBefore, round) {
 }
 async function _boardFoesTurn() {
   if (encTurn() !== 'foes') { renderBattleBoard(); return; }
+  window._bbActN = null;  // the foes' turn: what you did is no longer the fight's last word
   _bbSayHeld();           // a blow whose ✦ were left unspent is told now, once
   _encPierceState = {};   // the moment to Pierce passes when the foes strike back
   _bbBusy = true; renderBattleBoard();
@@ -4873,6 +4879,7 @@ function _bbSayHeld() {
 async function boardAttack(id) {
   if (_bbBusy || encTurn() !== 'hero') return;
   _bbBusy = true; window._bbHold = true;
+  if (typeof _playFeedN !== 'undefined') window._bbActN = _playFeedN;   // what this action tells, from here on
   const f0 = getFoe(id), before = f0 ? parseInt(f0.endCur) || 0 : 0;
   try {
     await playTells(() => heroAttackFoe(id, { bare: true }));
@@ -4904,6 +4911,7 @@ function _bbRemember(id, before) {
 async function boardSpecial(id, kind) {
   if (_bbBusy || !_encPierceState[id]) return;
   window._bbHold = true;
+  if (typeof _playFeedN !== 'undefined' && window._bbActN == null) window._bbActN = _playFeedN;
   try {
     playTells(() => encSpecial(id, kind));
     if (!_encPierceState[id]) { const b = window._bbHeld[id]; delete window._bbHeld[id]; _bbSay(id); if (b != null) _bbRemember(id, b); }
@@ -5048,9 +5056,13 @@ async function _fellDeathlessAsk(f) {
       message: `It can spend 1 Hate (it has ${parseInt(f.hateCur) || 0}) to rise again at full Endurance. Playing alone, you decide for it, as a Loremaster would. Not sure? Ask the Oracle.`,
       buttons: [{ label: 'It rises again', value: 'rise' }, { label: 'It stays down', value: 'down', secondary: true }, { label: 'Ask the Oracle', value: 'oracle', secondary: true }] });
     if (v === 'oracle') {
-      const res = _tellingResult(`Does the ${f.name} rise again?`, 'likely');
+      // One journal line, in story words: the rules line (Telling Table → NO) was written as well, and
+      // the plain gloss went into the journal (play-together 2026-12-27).
+      const res = typeof playTells === 'function' ? playTells(() => _tellingResult(`Does the ${f.name} rise again?`, 'likely')) : _tellingResult(`Does the ${f.name} rise again?`, 'likely');
       v = res.answer === 'YES' ? 'rise' : 'down';
-      if (typeof playSay === 'function') playSay(`You ask the ${plainTerm('Oracle', 'dice that answer questions about the world')}: does it rise again? <strong>${res.answer === 'YES' ? 'Yes' : 'No'}.</strong>`);
+      const yes = res.answer === 'YES';
+      if (typeof playSay === 'function') playSay(`You ask the ${plainTerm('Oracle', 'dice that answer questions about the world')}: does it rise again? <strong>${yes ? 'Yes' : 'No'}.</strong>${yes ? '' : ' It stays down.'}`, 'story',
+        `You asked the Oracle whether the ${f.name} would rise again. ${yes ? 'Yes.' : 'No — it stays down.'}`);
     }
     if (v === 'rise') {
       rise = true;

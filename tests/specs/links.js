@@ -3380,6 +3380,42 @@ module.exports = {
     checks.push({ ok: !fx2.err && fx2.s2, msg: 'S2: beginning the story when the phone already knows you play alone says so, and where to change it' });
     checks.push({ ok: !fx2.err && fx2.oneArrow, msg: `One fold arrow beside a card title (the title's own arrow and the fold button's used to show together) (${fx2.arrows})` });
 
+    // ---- The end of a fight is read, not hidden (play-together 2026-12-27) ----
+    // The final blow and the Oracle's "it stays down" were counted as read when the board went, so the
+    // Story screen jumped to "The fight is won". The Oracle's answer was also written twice in the journal.
+    const fend = await safe(reset + `
+      const out = {}; const wait = ms => new Promise(r => setTimeout(r, ms));
+      const real = window._doInlineRoll, realT = window._tellingResult;
+      try {
+        char.saga.step = 'location'; char.experienceMode = 'milestone'; saveCharacter(); openNavGroup('play');
+        addFoeFromBestiary(allBestiary().findIndex(x => /Barrow-wight/.test(x.name)));
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        openNavGroup('play'); renderPlay(); await wait(100);
+        const f = enc().foes[0]; enc().terrorDone = {}; enc().terrorDone[f.id + ':0'] = true; f.endCur = 1; saveCharacter(); renderBattleBoard();
+        window._fellAskOff = false;
+        window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? real(d, fav, tn, l, o) : { featValue: 8, featSpecial: null, featLabel: '8', total: 20, icons: 0, outcome: 'SUCCESS', dice: [6, 5] };
+        window._tellingResult = (q, c) => { const r = realT(q, c); r.answer = 'NO'; return r; };
+        const j0 = journal.entries.length;
+        document.querySelector('#battle-board [data-bot="board-foe"][onclick]').click();
+        let btn = null; for (let k = 0; k < 30 && !btn; k++) { await wait(100); btn = [...document.querySelectorAll('.menu-overlay.show button')].find(b => /Ask the Oracle/.test(b.textContent)); }
+        btn.click(); await wait(600);
+        window._doInlineRoll = real; window._tellingResult = realT;
+        renderPlay(); await wait(80);
+        const seen = [];
+        for (let k = 0; k < 6; k++) { seen.push([...document.querySelectorAll('#play-body .play-feed .beat-cur')].map(e => e.innerText).join(' / ')); if (!document.querySelector('.story-beat.waiting')) break; playNextBeat(); await wait(40); }
+        out.blowFirst = /Slain/.test(seen[0] || '');
+        out.oracleSeen = seen.some(t => /does it rise again\\? No/.test(t));
+        out.wonLast = /fight is won/.test(seen[seen.length - 1] || '');
+        const added = journal.entries.slice(j0).map(e => e.text);
+        out.oracleOnce = added.filter(t => /rise again/i.test(t)).length === 1 && !added.some(t => /Telling Table|dice that answer/.test(t));
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._fellAskOff = true; window._doInlineRoll = real; window._tellingResult = realT;
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      if (enc().foes && enc().foes.length) endEncounter({ fled: true });
+      return out;`);
+    checks.push({ ok: !fend.err && fend.blowFirst && fend.oracleSeen && fend.wonLast, msg: `When a fight ends on the board, the final blow and the Oracle's answer are read before "The fight is won" (${JSON.stringify(fend)})` });
+    checks.push({ ok: !fend.err && fend.oracleOnce, msg: 'A Deathless Oracle answer is written once in the journal, in story words (no rules line, no gloss)' });
+
     // On a phone, every text box is at least 16px, even one with an inline font-size: iPhone zooms in on
     // a smaller box, and with pinch-zoom off the page stayed zoomed and pushed sideways (2026-12-27).
     const tctx = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
