@@ -3323,6 +3323,49 @@ module.exports = {
     checks.push({ ok: fxk('s5') && fxk('b3'), msg: 'S5 + B3: "How far is it?" leads with the map\'s distance only, and the long task\'s risks say what they cost' });
     checks.push({ ok: fxk('s13') && fxk('s23') && fxk('s1') && fxk('s4'), msg: 'S13 + S23 + S1 + S4: no autofill on the journal box, the bed is drawn, the hero rows say what they do, the header covers the status bar' });
 
+    // ---- "Fix everything", part 2: the Fellowship Phase recap and song title, a remembered choice, one fold arrow ----
+    const fx2 = await safe(reset + `
+      const out = {}; const wait = ms => new Promise(r => setTimeout(r, ms));
+      const oa = window.alertStyled, op = window.promptStyled, om = window.showModal, osb = window.sagaBegin;
+      try {
+        openNavGroup('play');
+        // P4 + P3 — the recap names the Hope that came back; an untitled song is asked for its name
+        char.hopeCur = 1; saveCharacter();
+        openFPWizard(true); fpState.phaseType = 'ordinary';
+        fpApplyRecovery();
+        fpState.selectedUndertakings = ['write-a-song'];
+        let asked = false; window.promptStyled = async (msg) => { if (/no title/.test(msg)) { asked = true; return 'The Lay of the Lonely Hill'; } return null; };
+        window.alertStyled = () => {};
+        await fpComplete();
+        const recap = (_playFeed.filter(l => /Fellowship Phase is over/.test(l.text || '')).pop() || {}).text || '';
+        out.p4 = /Hope/.test(recap);
+        out.p3 = asked && (char.songs || []).some(s => s.title === 'The Lay of the Lonely Hill');
+        window.promptStyled = op; window.alertStyled = oa;
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        // S2 — beginning the story with the answer already known says so
+        char.playWhere = ''; char.saga.started = false; char.striderMode = true; saveCharacter();
+        window.sagaBegin = async () => { char.saga.started = true; saveCharacter(); };
+        _playFeed.length = 0; await playBeginStory();
+        out.s2 = _playFeed.some(f => /as chosen before/.test(f.text));
+        window.sagaBegin = osb;
+        // One fold arrow beside a card title on the Story screen's fight (the title's own and the button's)
+        addFoeFromBestiary(allBestiary().findIndex(x => /Orc Soldier/.test(x.name)));
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        openNavGroup('play'); renderPlay(); await wait(100);
+        document.querySelector('#battle-board .bb-acts .btn-quiet').click(); await wait(100);
+        const h = [...document.querySelectorAll('#panel-play .card-title')].find(e => /Encounter/.test(e.textContent));
+        const arrows = h ? [h, ...h.querySelectorAll('*')].filter(e => ['::before', '::after'].some(pe => /⌄/.test(getComputedStyle(e, pe).content))).length : -1;
+        out.arrows = arrows; out.oneArrow = arrows === 1;
+        document.getElementById('play-fight').classList.remove('show-numbers');
+        endEncounter({ fled: true });
+      } catch (e) { out.err = String(e && e.stack || e).slice(0, 300); }
+      window.alertStyled = oa; window.promptStyled = op; window.showModal = om; window.sagaBegin = osb;
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      return out;`);
+    checks.push({ ok: !fx2.err && fx2.p4 && fx2.p3, msg: `P4 + P3: the Fellowship Phase recap names the Hope that came back, and a song with no title is asked for one (${JSON.stringify(fx2)})` });
+    checks.push({ ok: !fx2.err && fx2.s2, msg: 'S2: beginning the story when the phone already knows you play alone says so, and where to change it' });
+    checks.push({ ok: !fx2.err && fx2.oneArrow, msg: `One fold arrow beside a card title (the title's own arrow and the fold button's used to show together) (${fx2.arrows})` });
+
     // On a phone, every text box is at least 16px, even one with an inline font-size: iPhone zooms in on
     // a smaller box, and with pinch-zoom off the page stayed zoomed and pushed sideways (2026-12-27).
     const tctx = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
