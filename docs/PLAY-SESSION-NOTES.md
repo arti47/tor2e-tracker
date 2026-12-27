@@ -61,6 +61,10 @@ Each entry also says whether a bot could have caught it, and what kind of test w
 
 | S35 | Same chapter, the last fight line | — (noticed by Claude) | The journal line reads *Slain!: The Barrow-wight falls…*: a word and a colon stuck together | Logged | **Fixed (v236):** a word ending in ! or ? takes no colon (*Slain! The Barrow-wight falls*) | Yes: a check that no journal line contains `!:` |
 
+| S36 | Interpreting the Oracle's words at Fornost | "But it doesn't make sense for the PC to figure this out right?" · "How did u get the three readings" · "How would I use Words" | The app hands out three Oracle words and says *decide what they describe*, but nothing says the player decides the world's truth while the hero only knows what he can see, or how to turn words into clues (see / hear / remember). My three-readings habit also blurred the two | Explained the method (why would that be true? → three different answers) and the see/hear/remember turn; the owner then wrote a clue-only line | Open: one line under *Look around* / *Words*, e.g. *"Turn each word into something your hero sees, hears or remembers."* | Yes: a beginner reading the Look-around screen (understanding bots) |
+
+| S37 | Coaching: next question after the hidden camp | "The question doesn't make sense" | I suggested *"Is the Ranger still alive?"*, a question Duinhir cannot observe from where he stands, right after the owner raised that very point. Coach error, not the app | Owned it; switched to acting on the map, then Look around | Coaching note: ask the Oracle about what is in front of the hero | No: coaching |
+
 ## From the fresh beginners after the spark fix (2 readers, 2 screens: road event, long-task set-up; 0 stuck)
 
 - B1 The feather beside a roll has no words on it, while the new *Words* / *Name* pills do. **Fixed (v231):** the feather reads *Write*.
