@@ -3227,6 +3227,7 @@ module.exports = {
       msg: `A Piercing Blow left unanswered by a reload is kept, offered again on the battle board, and taken as a Wound when answered (${JSON.stringify(pierce)})` });
 
     // ---- "Fix everything" from the play-together session (2026-12-27): each a player-visible check ----
+    await page.setViewportSize({ width: 340, height: 800 });
     const fx = await safe(reset + `
       const out = {}; const wait = ms => new Promise(r => setTimeout(r, ms));
       const realRand = Math.random, realModal = window.showModal, realPrompt = window.promptStyled, realAlert = window.alertStyled;
@@ -3247,11 +3248,12 @@ module.exports = {
         out.p5easier = !!(easier && !easier.hidden);
         if (easier) easier.click(); await wait(50);
         out.p5alone = window._foeSug && window._foeSug.minions.length === 0;
-        // S24 — "Something else" never breaks inside a word
+        // S24 — "Something else" never breaks inside a word (all three buttons shown, on a narrow phone)
+        renderFoeSuggest({ pool: 'bandits', tier: 1 }); await wait(50);
         const se = [...document.querySelectorAll('#foe-suggest .foe-sug-row button')].find(b => /Something/.test(b.textContent));
         const tn = [...se.childNodes].find(n => n.nodeType === 3 && /Something/.test(n.textContent));
         const rg = document.createRange(); const i0 = tn.textContent.indexOf('Something'); rg.setStart(tn, i0); rg.setEnd(tn, i0 + 9);
-        out.s24 = rg.getClientRects().length === 1;
+        out.s24 = rg.getClientRects().length === 1; out.s24w = se.getBoundingClientRect().width;
         Math.random = realRand;
         logTimeline('combat', 'Won the fight after 2 rounds — Orc Soldier (1 slain).');
         out.p5later = !suggestFoes({ pool: 'bandits', tier: 1 }).why.some(x => /first fight/i.test(x));
@@ -3312,6 +3314,7 @@ module.exports = {
       Math.random = realRand; window.showModal = realModal; window.promptStyled = realPrompt; window.alertStyled = realAlert;
       document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
       return out;`);
+    await page.setViewportSize({ width: 390, height: 844 });
     const fxk = k => !fx.err && fx[k] === true;
     checks.push({ ok: fxk('s25'), msg: `S25: the foe suggester reads the story's own words — a crypt and a curse point to the restless dead (${JSON.stringify(fx)})` });
     checks.push({ ok: fxk('p5warn') && fxk('p5easier') && fxk('p5alone') && fxk('p5later'), msg: 'P5: a first fight warns, and Easier (even on an ordinary fight with followers) brings one foe; later fights do not warn' });
