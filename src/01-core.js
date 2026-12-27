@@ -2018,7 +2018,7 @@ const ROLL_MEANING = {
   Awe:       ['You impress them — or cow them.', 'They are not moved.'],
   Athletics: ['You manage it — the climb, the leap, the heave.', 'It is too much for you, or you slip.'],
   Awareness: ['You notice what there is to notice.', 'You miss it.'],
-  Hunting:   ['You find game, or pick up the trail.', 'The trail goes cold; you find nothing to eat.'],
+  Hunting:   ['You pick up the trail, or find game.', 'The trail goes cold.'],   // tracking or hunting; "nothing to eat" assumed food (S38)
   Song:      ['Your song moves them.', 'Your song falls flat.'],
   Craft:     ['You make or mend it.', 'It will not come right.'],
   Enhearten: ['You lift their spirits.', 'Your words do not lift them.'],

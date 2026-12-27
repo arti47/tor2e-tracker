@@ -6118,6 +6118,31 @@ const PLAY_ATTEMPTS = [
   { label: '🩹 Tend someone else',       skill: 'Healing',   ok: 'You ease their hurt — they are better for your care.', fail: 'Your care does not help them this time.' }
 ];
 
+/* Every skill as something a hero does (play session S38: "I didn't know I need to use the Hunting
+   skill"). `act` is the choice in Try something → Something else…; `for` is the short line under the
+   skill on the hero's Skills page, so the list you roll from also says what each skill is for. Worded
+   after the Rules tool's skill lines (REFERENCE.skills). */
+const SKILL_ACTIONS = {
+  Awe:       { act: 'Impress or frighten someone',      for: 'impressing, frightening' },
+  Athletics: { act: 'Climb, run, jump or swim',          for: 'climbing, running, jumping' },
+  Awareness: { act: 'Watch for danger',                  for: 'noticing danger, ambushes' },
+  Hunting:   { act: 'Follow tracks, or hunt for food',   for: 'tracks, hunting, food' },
+  Song:      { act: 'Sing, play or recite',              for: 'music and verse' },
+  Craft:     { act: 'Make or mend something',            for: 'making, mending' },
+  Enhearten: { act: 'Cheer or rally someone',            for: 'cheering, rallying' },
+  Travel:    { act: 'Endure a hard road',                for: 'long roads, the journey' },
+  Insight:   { act: 'Read someone, sense their purpose', for: 'reading people' },
+  Healing:   { act: 'Tend someone else\u2019s hurts',     for: 'treating wounds' },
+  Courtesy:  { act: 'Be polite, mind the customs',       for: 'manners, first impressions' },
+  Battle:    { act: 'Read a fight, plan an attack',      for: 'tactics, war' },
+  Persuade:  { act: 'Argue your case or bargain',        for: 'convincing, bargaining' },
+  Stealth:   { act: 'Sneak or hide',                     for: 'moving unseen' },
+  Scan:      { act: 'Search for something hidden',       for: 'searching for details' },
+  Explore:   { act: 'Find the way',                      for: 'finding the way' },
+  Riddle:    { act: 'Solve a puzzle, or outwit someone', for: 'puzzles, wits, rumours' },
+  Lore:      { act: 'Remember what is known of it',      for: 'history and legends' }
+};
+
 /* One line of colour after an attempt's result, so ten searches do not read the same (panel
    2026-12-26: "Search the place" ×10 gave two sentences). The result itself does not change.
    Every line is about the hero's own senses, effort or feeling, never a thing in the place: the app
@@ -6148,14 +6173,28 @@ function _attemptColour(skill, ok) {
 }
 async function playAttempt() {
   if (_playDownGuard()) return;
-  const pick = await showModal({
+  let pick = await showModal({
     title: '🎯 What do you do?',
     message: 'Pick the closest thing. The app works out which dice to roll.',
     buttons: PLAY_ATTEMPTS.map(a => ({ label: a.label, value: a.skill })).concat([
+      { label: 'Something else…', value: '_more', secondary: true },
       { label: 'Never mind', value: null, style: 'background:var(--btn-secondary-bg);color:white;border:1px solid var(--btn-secondary-bg);border-radius:var(--r-sm);padding:10px;font-size:var(--fs-md);cursor:pointer' }
     ])
   });
   if (!pick) return;
+  // Something else…: every skill, as something a hero does (S38). The common eight stay first.
+  if (pick === '_more') {
+    const order = ['Hunting', 'Craft', 'Insight', 'Riddle', 'Courtesy', 'Enhearten', 'Awe', 'Song', 'Battle', 'Travel',
+      'Scan', 'Awareness', 'Athletics', 'Stealth', 'Persuade', 'Lore', 'Explore', 'Healing'];
+    const more = await showModal({
+      title: 'What do you do?',
+      message: 'Every skill, as something a hero does. The skill it rolls is after the dot.',
+      buttons: order.map(k => ({ label: `${SKILL_ACTIONS[k].act} · ${k}`, value: k, secondary: true }))
+        .concat([{ label: 'Never mind', value: null }])
+    });
+    if (!more) return;
+    pick = more;
+  }
   // A failed attempt is not simply tried again: Core Rules — a roll is repeated only when the
   // circumstances change. Until something else happens (another action, a rest, a new place),
   // the same attempt here waits (owner's choice 2026-12-26).
@@ -6167,10 +6206,11 @@ async function playAttempt() {
   }
   const sk = _heroSkill(pick);
   await storyHope(pick);
-  const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${pick} · ${(PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || pick}`);
+  const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${pick} · ${(PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || (SKILL_ACTIONS[pick] || {}).act || pick}`);
   const ok = String(r.outcome).startsWith('SUCCESS');
   // A roll that went your way at the place: the next hint offers the road home (understand 2026-12-24).
-  const entry = PLAY_ATTEMPTS.find(a => a.skill === pick) || { label: pick };
+  const entry = PLAY_ATTEMPTS.find(a => a.skill === pick)
+    || { label: '· ' + ((SKILL_ACTIONS[pick] || {}).act || pick), ok: (ROLL_MEANING[pick] || [])[0], fail: (ROLL_MEANING[pick] || [])[1] };
   // What happened, in words about this attempt; the dice as a pill after it.
   const said = ok ? (entry.ok || 'You succeed.') : (entry.fail || 'You fail.');
   const great = ok && r.icons ? ` ${r.icons >= 2 ? 'An extraordinary success' : 'A great success'} (${r.icons} ✦).` : '';
@@ -7151,7 +7191,8 @@ function heroSheetHtml() {
     : `<div class="s-stat"><strong>${v}</strong><span>${label}</span></div>`;
   const skillCol = (k, title) => `<div class="s-skillcol"><div class="s-h">${typeof ATTR_GLYPH !== 'undefined' ? `<svg class="ic a-ic" aria-hidden="true"><use href="#${ATTR_GLYPH[k]}"/></svg>` : ''}${title}</div>` + SKILLS[k].map(sk => {
     const d = (char.skills || {})[sk] || {}; const r = n(d.rating);
-    return `<button type="button" class="s-skill${r ? '' : ' zero'}" onclick="rollFromSheet('${sk}')" aria-label="Roll ${escapeHtml(sk)}"><span>${d.favoured ? '<b class="fav" title="Favoured">★</b>' : ''}${escapeHtml(sk)}</span>${_pips(r)}</button>`;
+    const forLine = (SKILL_ACTIONS[sk] || {}).for;   // what the skill is for, under its name (S38)
+    return `<button type="button" class="s-skill${r ? '' : ' zero'}" onclick="rollFromSheet('${sk}')" aria-label="Roll ${escapeHtml(sk)}${forLine ? ' (' + escapeHtml(forLine) + ')' : ''}"><span class="s-nm">${d.favoured ? '<b class="fav" title="Favoured">★</b>' : ''}${escapeHtml(sk)}${forLine ? `<small class="s-for">${escapeHtml(forLine)}</small>` : ''}</span>${_pips(r)}</button>`;
   }).join('') + '</div>';
   const profs = ['Axes', 'Bows', 'Spears', 'Swords'].map(pn => `<button type="button" class="s-skill${n((char.profs || {})[pn]) ? '' : ' zero'}" onclick="rollFromSheet('${pn}')" aria-label="Roll ${pn}"><span>${pn}</span>${_pips(n((char.profs || {})[pn]))}</button>`).join('');
   const weapons = (char.weapons || []).filter(w => w && w.name).map(w =>

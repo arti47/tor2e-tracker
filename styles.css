@@ -3706,3 +3706,7 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 /* The folded fight heading in the Journal: inside a sheet, `.menu button` made the rename pencil a full-width
    block and squeezed the title to nothing, so it ran over its summary (play session S34). */
 .cg-rename, .menu button.cg-rename { flex: 0 0 auto; width: auto; margin: 0 0 0 auto; min-height: 32px; min-width: 32px; padding: 4px 8px; background: none; border: 0; color: var(--text-muted); font-size: var(--fs-xs); cursor: pointer; text-align: center; }
+
+/* What each skill is for, under its name on the Skills page (play session S38). */
+.s-skill > span.s-nm:first-child { display: block; min-width: 0; line-height: 1.25; }
+.s-skill .s-for { display: block; font-size: var(--fs-tiny); color: var(--text-muted); font-weight: 400; line-height: 1.2; margin-top: 1px; }

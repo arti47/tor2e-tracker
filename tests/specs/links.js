@@ -3509,6 +3509,38 @@ module.exports = {
     checks.push({ ok: colour.n === 48 && colour.march === 8 && !colour.bad.length,
       msg: `Colour lines after a roll name no thing in the place (48 attempt lines, 8 march lines) (${JSON.stringify(colour)})` });
 
+    // Try something → Something else… lists every skill as something a hero does, and the Skills page says
+    // what each skill is for (play session S38: "I didn't know I need to use the Hunting skill").
+    const skillHelp = await page.evaluate(async () => {
+      const out = {}; try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        loadPregen(4); setStriderMode(true); const s = sagaState(); s.started = true; s.step = 'location'; s.failedAt = null; saveCharacter(); render();
+        openNavGroup('play'); renderPlay();
+        playAttempt(); await new Promise(r => setTimeout(r, 250));
+        const btns = () => [...document.querySelectorAll('.menu-overlay.show button')];
+        const more = btns().find(b => /Something else/.test(b.textContent));
+        out.more = !!more; if (!more) return out;
+        more.click(); await new Promise(r => setTimeout(r, 250));
+        const labels = btns().map(b => b.textContent.trim());
+        out.n = labels.filter(t => / · [A-Z]/.test(t)).length;
+        const hunt = btns().find(b => /Follow tracks.* · Hunting/.test(b.textContent));
+        out.hunt = !!hunt; if (!hunt) return out;
+        hunt.click(); await new Promise(r => setTimeout(r, 400));
+        while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await new Promise(r => setTimeout(r, 30)); }
+        const line = [...document.querySelectorAll('#play-body .play-feed > *')].map(e => e.innerText).filter(t => /Follow tracks/.test(t)).pop() || '';
+        out.line = line.slice(0, 120);
+        out.meaning = /pick up the trail|trail goes cold/.test(line);
+        out.food = /nothing to eat/.test(line);
+        openPeek('hero', 'skills'); await new Promise(r => setTimeout(r, 400));
+        const rows = [...document.querySelectorAll('.menu-overlay.show button.s-skill')].filter(b => !/^(Axes|Bows|Spears|Swords)/.test(b.textContent.trim()));
+        out.rows = rows.length;
+        out.withFor = rows.filter(b => { const f = b.querySelector('.s-for'); return f && f.textContent.trim().length > 3 && f.getBoundingClientRect().top > b.querySelector('.s-nm').getBoundingClientRect().top + 4; }).length;
+        out.huntFor = (rows.find(b => /Hunting/.test(b.textContent)) || {}).textContent || '';
+        if (typeof closePeek === 'function') closePeek();
+      } catch (e) { out.err = String(e && e.message || e); } return out; });
+    checks.push({ ok: !skillHelp.err && skillHelp.more && skillHelp.n === 18 && skillHelp.hunt && skillHelp.meaning && !skillHelp.food && skillHelp.rows === 18 && skillHelp.withFor === 18 && /track/.test(skillHelp.huntFor),
+      msg: `Try something → Something else… lists all 18 skills as actions, the roll says what it means, and every skill on the Skills page says what it is for, under its name (${JSON.stringify(skillHelp)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
