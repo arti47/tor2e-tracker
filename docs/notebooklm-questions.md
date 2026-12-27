@@ -72,3 +72,7 @@ Send one per message. Each asks for the page so the bots can cite it ("Rulebook 
 53. Strider Mode: does Eye Awareness rise when a solo hero gains Shadow points, or only on an Eye result and on displays of magic? Give the page.
 54. Core Rules, Fellowship Phase: does each Calling get one undertaking free of charge? Give the page.
 55. Core Rules, Skill Endeavours: what does a failed roll on a Hazardous endeavour cost — a fixed amount, or a consequence the Loremaster chooses? Give the page.
+
+## From the play-together session (2026-12-27) — ask one per message
+
+56. Strider Mode, the Lore Table: to get an Action, an Aspect and a Focus, do you roll the Feat die and a Success die once and read all three words from that one row, or roll separately for each word? Give the page.

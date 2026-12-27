@@ -70,7 +70,7 @@ module.exports = {
     // Beats: several things at once are told one at a time; the choices wait for the last.
     const bt = await safe(`
       playSay('First thing.'); playSay('Second thing.'); playSay('Third thing.'); renderPlay();
-      const vis = () => [...document.querySelectorAll('#play-body .story-beat p')].filter(p => p.checkVisibility()).map(p => p.textContent);
+      const vis = () => [...document.querySelectorAll('#play-body .story-beat p')].filter(p => p.checkVisibility()).map(p => { const c = p.cloneNode(true); c.querySelectorAll('button').forEach(b => b.remove()); return c.textContent; });   // the line's words, not its buttons
       const choicesShown = () => { const c = document.querySelector('#play-body .play-choices'); return !!c && c.checkVisibility(); };
       const r = { a: vis(), more: (document.querySelector('.beat-next') || {}).textContent, choicesA: choicesShown() };
       document.querySelector('#play-body .story-beat').click(); await new Promise(x => setTimeout(x, 20));

@@ -1,0 +1,34 @@
+# Play-together session notes (started 2026-12-27)
+
+The owner played a new game on an iPhone with Claude coaching one step at a time. Every problem, confusion or question is written down here as it happens: what the owner was doing, what they said, what happened, the way around it, and whether it is fixed. At the end these feed the comprehensive list (`docs/lessons-for-game-apps.md`).
+
+Each entry also says whether a bot could have caught it, and what kind of test would have.
+
+## Found by Claude's own test game before coaching (not seen by the owner)
+
+| # | What happened | Fixed? |
+|---|---|---|
+| P1 | Reloading while a Piercing Blow's question was open dropped the blow: no Protection roll, no Wound. | No |
+| P2 | Bree's hex reads as Wild Land, so the foe suggester offered a Hill-troll "in the Wild Lands" at Bree. | No (map data; owner earlier kept Bree as Wild) |
+| P3 | Write a Song with an empty title saves the song as "Untitled" without saying so. | Partly: the title box now has *Give me words* |
+| P4 | The Fellowship Phase summary lists Fatigue and Endurance but not the Hope that came back. | No |
+| P5 | A first fight against two Highway Robbers took a fresh Hobbit from 20 Endurance to 0 in two rounds. | No (rules are right; a first game needs a warning or an easier suggestion) |
+| P6 | The battle board's heading reads "Stance?". | No |
+
+## Surfaced by the owner
+
+| # | Doing | Owner said / saw | What happened | Way around / fix | Fixed? | Bot could catch? |
+|---|---|---|---|---|---|---|
+| S1 | Starting a fresh practice game | Tapped Menu → Heroes → Ready-made heroes and got the first-run "Who will you play?" screen | Probably tapped *New blank hero* (next to it); the first-run screen does the same job | Picked a hero there | n/a (likely a mis-tap; the two rows sit together) | Partly: a UX bot can flag look-alike neighbouring rows |
+| S2 | Picking Fimbrethil | *How will you play?* never appeared | The question is skipped once the phone has answered it before; Strider Mode was already on | Checked Menu → Play on your own | Not a bug (setting remembered), but nothing says it was remembered | No: needs a returning-device test |
+| S3 | New hero's first Story screen | "Fix to allow me erase the previous journey" — the screen said *Welcome back… you are on the road to Hall 8* (another hero's Moria game) | The Story screen's lines lived in memory and were not cleared when the hero changed | **Fixed (v225):** the lines belong to one hero (`_playFeedOwn`) | Yes | Yes, with a test that switches heroes and reads the Story screen; no existing test switched heroes mid-session |
+| S4 | Scrolling the Story screen on iPhone | (screenshots) the folded header sat under the clock: portrait over "08:59", name hidden | The folded header ignores the iPhone status bar in home-screen app mode | Scroll up to unfold it | No | No: headless browsers have no status bar / safe area; needs a real phone or a safe-area emulation |
+| S5 | *How far is it?* | (screenshot) five identical red buttons | The usual answer (*By the map*) does not stand out | Coached: pick By the map | No | Yes: a "one primary per screen" check on dialogs |
+| S6 | Setting out | Dialog said "5 stretches", the map caption "0 of 5 hexes" | Two words for one thing | Coached: same thing | No | Yes: a vocabulary check (one term per concept) |
+| S7 | After the Travel roll | "Why need to tap something happens after the travel roll? Is this correct" | It is the rule (the Travel roll decides how far you get before the next event), but the app never says so | Explained | No | No: needs a first-time reader (understanding bots) |
+| S8 | At a road event | "There is no spark I can roll on to get ideas on what happened?" | A road event had only the feather; no Oracle words | **Fixed (v226):** *Words* / *Name* on every Story line, and *Give me words / a name* on council, task, battle objective, History, Journey tool, Fellowship undertakings, saga-end prompts and the Loremaster console | Yes | No: a bot cannot want an idea; needs a human or an AI player asked to imagine the scene |
+
+## Follow-up questions the owner asked (answers, for the list)
+
+- "Where do the words come from" — the Lore Table in Strider Mode (Feat die → section, Success die → row, Action · Aspect · Focus). Open rule question 56: one row, or a roll per word?
+- "Are there other parts of the app where such a function is needed" — 15 places found; all but three minor ones now have it.
