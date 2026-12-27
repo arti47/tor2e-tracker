@@ -27,7 +27,6 @@ Each entry also says whether a bot could have caught it, and what kind of test w
 | S6 | Setting out | Dialog said "5 stretches", the map caption "0 of 5 hexes" | Two words for one thing | Coached: same thing | No | Yes: a vocabulary check (one term per concept) |
 | S7 | After the Travel roll | "Why need to tap something happens after the travel roll? Is this correct" | It is the rule (the Travel roll decides how far you get before the next event), but the app never says so | Explained | No | No: needs a first-time reader (understanding bots) |
 | S8 | At a road event | "There is no spark I can roll on to get ideas on what happened?" | A road event had only the feather; no Oracle words | **Fixed (v226):** *Words* / *Name* on every Story line, and *Give me words / a name* on council, task, battle objective, History, Journey tool, Fellowship undertakings, saga-end prompts and the Loremaster console | Yes | No: a bot cannot want an idea; needs a human or an AI player asked to imagine the scene |
-
 | S9 | (found while preparing the fix for S8) | — | Reopening the app at an unanswered road event showed only *Welcome back*; the event's card and its buttons were gone | **Fixed (v227):** the card is shown again on return | Yes | Yes, with a reload-mid-moment test; no test reloaded at a pending event |
 
 ## From the fresh beginners after the spark fix (2 readers, 2 screens: road event, long-task set-up; 0 stuck)
