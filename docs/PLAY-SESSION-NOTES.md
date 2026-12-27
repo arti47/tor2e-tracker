@@ -57,6 +57,10 @@ Each entry also says whether a bot could have caught it, and what kind of test w
 
 | S33 | Reopening the app after the update (v234), to write the door opening | "Where to write" | The Story screen came back as *Welcome back* with no line carrying **Write**, so there was nowhere on it to write until the next move. *Last time* quoted the spear line, not the newer line about Jóra: the *Welcome back* had been made when the app reopened, before the Jóra line was written in the Journal, so it was stale rather than wrong | Pointed the owner at the Journal's **Write** button | **Fixed (v235):** *Welcome back* carries **Write** (with *Words* / *Name*); its words go to the end of the open chapter | Yes: a check that reopens, presses Write on *Welcome back* and reads the journal |
 
+| S34 | *The story so far* (Journal in a sheet), the Barrow-wight fight's chapter | Circled the fight heading (screenshot) | The folded fight's heading *Combat vs Barrow-wight* is squeezed into a narrow column and runs over its summary *1 foe · 1 slain · 3 rounds*; the rename pencil takes the middle of the row. Built in `renderChronicleTimeline` (src/03-state.js ~1860) | Logged; asked the owner whether to fix now | Open | Yes: a check that measures the fight heading against its summary (no overlap) inside the story sheet at 390 px |
+
+| S35 | Same chapter, the last fight line | — (noticed by Claude) | The journal line reads *Slain!: The Barrow-wight falls…*: a word and a colon stuck together | Logged | Open | Yes: a check that no journal line contains `!:` |
+
 ## From the fresh beginners after the spark fix (2 readers, 2 screens: road event, long-task set-up; 0 stuck)
 
 - B1 The feather beside a roll has no words on it, while the new *Words* / *Name* pills do. **Fixed (v231):** the feather reads *Write*.
