@@ -161,13 +161,14 @@ module.exports = {
       renderPlay();
       const first = document.querySelector('#play-body button.ccard');
       const hint = (document.querySelector('#play-body [data-bot="next-hint"]') || {}).textContent || '';
-      const out = { first: first ? first.getAttribute('aria-label') : null, hint };
-      first && first.click(); await new Promise(r => setTimeout(r, 80));
+      const homeBtn = document.querySelector('#play-body button.ccard[onclick^="playHeadHome"]');
+      const out = { first: first ? first.getAttribute('aria-label') : null, hint, home: homeBtn ? homeBtn.getAttribute('aria-label') : null };
+      homeBtn && homeBtn.click(); await new Promise(r => setTimeout(r, 80));
       window.showModal = realM; ${shut}
       out.asked = asked;
       return out;`);
-    checks.push({ ok: !home.err && /^Head home|business here is done/.test(home.first || '') && /business here is done/.test(home.hint) && home.asked === 'The road home',
-      msg: `after a roll goes your way at the place, "Head home" leads with a hint, and one press asks the way home (${JSON.stringify(home)})` });
+    checks.push({ ok: !home.err && !/Head home|business/i.test(home.first || '') && !/business|went your way/i.test(home.hint) && /Head home/.test(home.home || '') && home.asked === 'The road home',
+      msg: `after a roll goes your way at the place, "Head home" is offered but does not lead or claim the errand is done, and one press asks the way home (owner's choice 2026-12-27) (${JSON.stringify(home)})` });
 
     // ---- 11. The Hope question: the two answers look different ("Roll without it" leads, owner's choice 2026-12-26), and +2 on the road is explained ----
     const hope = await safe(reset + `

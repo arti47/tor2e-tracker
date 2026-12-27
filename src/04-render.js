@@ -5247,7 +5247,7 @@ const ADVENTURE_STEPS = [
     what: 'This is where the adventure actually happens: search the ruin, meet the people, find the thing. Talking your way through something formal — a plea, a bargain, a warning — is a <strong>Council</strong>. Everything else is a skill roll.',
     doNow: 'Play out scenes in the Chronicle. Use the Dice tab for anything that could fail; the Council tab when the stakes are social and the outcome is in doubt.',
     tab: 'chronicle', tabLabel: 'Chronicle',
-    next: 'location → home', nextLabel: '▶ Our business here is done' },
+    next: 'location → home', nextLabel: '▶ Head home' },
   { id: 'home', n: 4, name: 'The road home',
     what: 'Another Journey, back the way you came or onward to the next place. Same subsystem, and the Shadow you picked up travels with you.',
     doNow: 'Journey tab again — new origin and destination.',
@@ -5890,21 +5890,23 @@ function _playStepChoices() {
       // Look around first at a new place; once you have, the hint and the gold card move to Try something.
       const look = C('👀 Look around', 'playLookAround()', 'What is here? The dice suggest an answer.'),
         tryIt = C('🎯 Try something', 'playAttempt()', 'Search, climb, persuade, sneak — anything that could fail.');
-      const homeCard = C('✅ Our business here is done', 'playHeadHome()', '');
-      const won = s.wonAt && s.wonAt === _playPlaceKey();
+      // Head home is an ordinary choice, never gold and never first: the app cannot know when the
+      // errand is done. It led after any one good roll ("Our business here is done") and kept saying
+      // "It went your way" after the story had turned against the hero (play-together 2026-12-27;
+      // owner's choice). Pressing it asks "Did you do what you set out to do?".
+      const homeCard = C('✅ Head home', 'playHeadHome()', 'When your errand is done, or you give it up.');
       return [
       ..._playMoriaChamberChoices(C),
-      ...(won ? [homeCard] : []),
       ...(s.lookedAt && s.lookedAt === _playPlaceKey() ? [tryIt, look] : [look, tryIt]),
       C('🔮 Ask a yes/no question', 'playAsk()', 'When you need the world to decide something.'),
+      homeCard,
       C('🗣 Win someone over', "playCouncil('council')", 'A Council — when the stakes are social.'),
       C('🛠 A long, hard task', "playCouncil('endeavour')", 'A Skill Endeavour — search, build, mend over several tries.'),
       Object.assign(C('⚔️ Something attacks!', 'playFight()', 'Pick the foe; the fight is fought right here.'), { more: true }),
       // The Fatigue rule promises a sheltered night lifts 1, but a town offered no way to rest (panel 2026-12-26).
       C('🛏 Rest the night here', 'playRest()', 'Your Endurance comes back. A night somewhere sheltered and safe also lifts 1 Fatigue.'),
       // An errand can lead on from here: Bree → Sarn Ford used to mean going home first (playtest 7, L20).
-      C('🥾 Travel on elsewhere', 'playSetOut()', 'Set out for another place before you go home.'),
-      ...(won ? [] : [homeCard])
+      C('🥾 Travel on elsewhere', 'playSetOut()', 'Set out for another place before you go home.')
     ]; }
     case 'home': return (char.journey && char.journey.active)
       ? _playRoadChoices(C, true)
@@ -6136,7 +6138,6 @@ async function playAttempt() {
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${pick} · ${(PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || pick}`);
   const ok = String(r.outcome).startsWith('SUCCESS');
   // A roll that went your way at the place: the next hint offers the road home (understand 2026-12-24).
-  if (ok) try { const sg = sagaState(); if (sg.step === 'location') { sg.wonAt = _playPlaceKey(); saveCharacter(); } } catch (e) {}
   const entry = PLAY_ATTEMPTS.find(a => a.skill === pick) || { label: pick };
   // What happened, in words about this attempt; the dice as a pill after it.
   const said = ok ? (entry.ok || 'You succeed.') : (entry.fail || 'You fail.');
@@ -6939,7 +6940,7 @@ async function playNextAdventure() {
   renderPlay();
 }
 
-/** "Our business here is done": one press goes straight to the way home. It used to open the
+/** "Head home": one press goes straight to the way home. It used to open the
     road-home step, which then showed a second "Head home" card (understand 2026-12-24). */
 async function playHeadHome() {
   if (_playDownGuard()) return;
@@ -7613,8 +7614,7 @@ const NEXT_HINT = {
   playAskAround: ['Try this first', 'You get three words. Read them as a rumour about your errand.'],
   playSetOut: ['Next', 'Head for the place your errand points to.'],
   playLookAround: ['Try this first', 'See what is here before you act.'],
-  playAttempt: ['Next', 'Search, climb, sneak or persuade: anything that could fail is a roll.'],
-  playHeadHome: ['Our business here is done', 'It went your way. If your errand is done, head home — or stay and keep trying.']
+  playAttempt: ['Next', 'Search, climb, sneak or persuade: anything that could fail is a roll.']
 };
 function _playPlaceKey() { return String((char.journey || {}).destination || 'here'); }
 function playNextHint(s, choices) {
@@ -7635,7 +7635,7 @@ function playNextHint(s, choices) {
 const CHOICE_SHORT = [
   [/^Go back to the haven/, 'Back to haven'], [/^Begin the next adventure/, 'Next adventure'], [/^Back to the fight/, 'Back to the fight'],
   [/^Fight the orc-band/, 'Fight them'], [/^Fight it as a Battle/, 'A Battle'], [/^Something attacks/, 'Attacked!'], [/^Something happens on the road/, 'Something happens'],
-  [/^Go on to the next chamber/, 'Next chamber'], [/^Our business here is done/, 'Head home'], [/^They do not survive/, 'They fall'],
+  [/^Go on to the next chamber/, 'Next chamber'], [/^They do not survive/, 'They fall'],
   [/^Face the Bout of Madness/, 'Face madness'], [/^Rest here a while/, 'Rest'], [/^Take a Fellowship Phase/, 'Fellowship'],
   [/^We have arrived/, 'Arrive'], [/^We are safe again/, 'Home safe'], [/^The Eye finds you/, 'The Eye'], [/^Ask around for news/, 'Hear the news'],
   [/^Play someone else/, 'Switch hero'], [/^Read the ending/, 'The ending'], [/^Make camp/, 'Camp'], [/^Rest the night/, 'Rest'], [/^Ask (?:a yes\/no question|the Oracle)/, 'Yes or no?'],
