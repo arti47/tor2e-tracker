@@ -3139,6 +3139,31 @@ module.exports = {
     checks.push({ ok: !jsheet.err && jsheet.fit && jsheet.box && jsheet.after === 'My own words.' && jsheet.labels.every(l => /[a-z]{2}/i.test(l)),
       msg: `In The story so far, a line's tools fit a phone, each says what it does, and "Add a line after" puts your words straight after that line (${JSON.stringify(jsheet)})` });
 
+    // On a phone, every text box is at least 16px, even one with an inline font-size: iPhone zooms in on
+    // a smaller box, and with pinch-zoom off the page stayed zoomed and pushed sideways (2026-12-27).
+    const tctx = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    await tctx.addInitScript(() => { try { localStorage.setItem('tor2e-tutorial', JSON.stringify({ offered: true })); } catch (e) {} window._storyHopeOff = true; window._knockOff = true; });
+    await tctx.route('**/sw.js', r => r.abort()); await tctx.route(/firebasejs/, r => r.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+    const tp = await tctx.newPage();
+    await tp.goto(baseUrl + '/character-tracker.html', { waitUntil: 'load' });
+    await tp.waitForFunction(() => typeof window.renderReference === 'function', { timeout: 8000 }).catch(() => {});
+    const touchFont = await tp.evaluate(async () => {
+      const out = {}; try {
+        out.coarse = matchMedia('(pointer: coarse)').matches;
+        loadPregen(4); setStriderMode(true); const s = sagaState(); s.started = true; s.step = 'location'; saveCharacter(); openNavGroup('play');
+        playSay('A line to write about.'); renderPlay(); openNavGroup('journal'); await new Promise(r => setTimeout(r, 400));
+        const row = [...document.querySelectorAll('#ch-timeline .ch-row')].filter(r => r.checkVisibility()).pop();
+        row.querySelector('.blk-more').click();
+        [...row.querySelectorAll('.blk-tools button')].find(b => /Add a line/.test(b.textContent)).click();
+        await new Promise(r => setTimeout(r, 200));
+        const ta = document.querySelector('#ch-timeline textarea[id^="ch-desc-"]');
+        out.inline = ta.style.fontSize; out.px = parseFloat(getComputedStyle(ta).fontSize);
+        out.small = [...document.querySelectorAll('input, textarea, select')].filter(e => e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.className).slice(0, 5);
+      } catch (e) { out.err = String(e && e.message || e); } return out; });
+    await tctx.close();
+    checks.push({ ok: !touchFont.err && touchFont.coarse && touchFont.px >= 16 && !touchFont.small.length,
+      msg: `On a phone the journal's writing box (and every visible text box) is at least 16px, so iPhone does not zoom in on it (${JSON.stringify(touchFont)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };
