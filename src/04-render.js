@@ -5412,8 +5412,7 @@ function playQuillSave(n) {
   if (text && f) {
     journalWriteAfter(f.bid, text);
     (f.notes = f.notes || []).push(text);
-    // A written line closes the turn (the turn line goes back to Want); five teach it.
-    window._turnWrote = _playFeedN;
+    // A written line closes the turn (its note sends the turn line back to Want); five teach it.
     try { const sg = sagaState(); sg.turns = (parseInt(sg.turns) || 0) + 1; saveCharacter(); } catch (e) {}
     if (typeof sfx === 'function') try { sfx('page'); } catch (e) {}
   }
@@ -7749,35 +7748,43 @@ function refreshTurnLineLabel() {
   b.innerHTML = `<span>Turn guide on the Story screen</span><span class="m-state">${turnLineOn() ? 'On' : 'Off'}</span>`;
 }
 /** Which step of the turn the player is on, read from the story on screen. */
-function turnState(beats) {
+function turnState(beats, s) {
+  // A new place starts a new turn: arriving (or coming back to the app) is not a result to write
+  // about — "I do not know what to write when nothing has happened" (beginners 2026-12-27).
+  const key = (s && s.step || '') + '|' + _playPlaceKey();
+  if (window._turnKey !== key) { window._turnKey = key; window._turnBase = _playFeedN; }
   if (beats && beats.waiting > 0) return 'read';
   const last = [..._playFeed].reverse().find(f => f.n && f.kind !== 'aside');
-  if (last && !(last.notes || []).length && last.n > (window._turnWrote || 0)) return 'write';
+  if (last && last.n > (window._turnBase || 0) && !(last.notes || []).length) return 'write';
   return 'want';
 }
-function _turnTip(step, s, hinted) {
+function _turnTip(step, s, hint) {
   const who = escapeHtml(shortHeroName(char.name || 'your hero'));
-  if (step === 'want') return `What does ${who} want right now?${hinted ? '' : ' Think of it in a few words, then pick a card.'}`;
+  // One instruction, not two: the gold card's line ends the tip instead of sitting under it
+  // ("Next: Set out together with a lit Write step: two different next steps", beginners 2026-12-27).
+  if (step === 'want') return `What does ${who} want right now? ${hint || 'Think of it, then pick a card.'}`;
   if (step === 'do') return '<strong>Yes or no?</strong> asks the world about something your hero could check here. <strong>Try something</strong> when it could fail (a roll). <strong>Look around</strong> for ideas.';
   if (step === 'read') return 'Tap the story above to read what happened.';
-  return `Tap <strong>Write</strong> under the newest line: what does it mean for ${who}? Stuck? Tap <strong>Words</strong>.${hinted ? '' : ' Or pick a card to go on.'}`;
+  return `If you like, tap the small <strong>Write</strong> beside the newest line and say what it means for ${who} (stuck? <strong>Words</strong>). ${hint || 'Then pick a card.'}`;
 }
 function turnTap(step) { window._turnTipShown = { step, n: _playFeedN }; renderPlay(); }
 function playTurnLine(s, choices, beats) {
-  const hint = playNextHint(s, choices);
   if (!turnLineOn() || !s || !['haven', 'location'].includes(s.step) || char.retired || !choices || !choices.length ||
-      (typeof tableActive === 'function' && tableActive()) || (typeof heroDown === 'function' && heroDown())) return hint;
-  const now = turnState(beats);
+      (typeof tableActive === 'function' && tableActive()) || (typeof heroDown === 'function' && heroDown())) return playNextHint(s, choices);
+  const now = turnState(beats, s);
   const pick = window._turnTipShown && window._turnTipShown.n === _playFeedN ? window._turnTipShown.step : null;
   const tipStep = pick || now;
   const learned = (parseInt(sagaState().turns) || 0) >= 5 && !pick;
-  const steps = TURN_STEPS.map(([k, w]) =>
-    `<li><button type="button" class="pt-step${k === now ? ' on' : ''}${k === pick ? ' picked' : ''}"${k === now ? ' aria-current="step"' : ''} onclick="turnTap('${k}')" aria-label="${w}${k === now ? ' (you are here)' : ''}: what this step means">${w}</button></li>`).join('<li class="pt-sep" aria-hidden="true">·</li>');
-  // The "Try this first" line still names the gold card while you are choosing what to do,
-  // shortened to the card when the turn line's tip is above it.
-  const brief = now === 'read' ? '' : playNextHint(s, choices, !learned);
-  const tip = learned ? '' : `<p class="pt-tip">${_turnTip(tipStep, s, !!brief && !pick)}</p>`;
-  return `<div class="play-turn" data-bot="turn-line" data-turn="${now}" role="group" aria-label="This turn: Want, Do, Read, Write"><ol class="pt-steps">${steps}</ol>${tip}</div>` + brief;
+  // Steps already behind you carry a tick, so the line reads as progress, not as tabs (beginners 2026-12-27).
+  const at = TURN_STEPS.findIndex(([k]) => k === now);
+  const steps = TURN_STEPS.map(([k, w], i) =>
+    `<li><button type="button" class="pt-step${k === now ? ' on' : ''}${i < at ? ' done' : ''}${k === pick ? ' picked' : ''}"${k === now ? ' aria-current="step"' : ''} onclick="turnTap('${k}')" aria-label="${w}${k === now ? ' (you are here)' : i < at ? ' (done)' : ''}: tap to see what this step means">${i < at ? '<span class="pt-tick" aria-hidden="true">✓</span>' : ''}${w}</button></li>`).join('');
+  // The "Try this first" line still names the gold card while you are choosing what to do: inside the
+  // tip as its last words when the tip shows, on its own line once the tip has faded.
+  const hint = now === 'read' ? '' : playNextHint(s, choices, true).replace(/^<p /, '<span ').replace(/<\/p>$/, '</span>');
+  const tip = learned ? '' : `<p class="pt-tip">${_turnTip(tipStep, s, pick ? '' : hint)}</p>`;
+  const below = learned && now !== 'read' ? playNextHint(s, choices, true) : '';
+  return `<div class="play-turn" data-bot="turn-line" data-turn="${now}" role="group" aria-label="Your turn: Want, Do, Read, Write"><ol class="pt-steps"><li class="pt-lead" aria-hidden="true">Your turn</li>${steps}</ol>${tip}</div>` + below;
 }
 /* ---------- Choice cards (storybook stage 2) ----------
    Two to four big picture cards with a few words each; anything beyond goes behind "More". The

@@ -3733,3 +3733,15 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .ask-help .ask-chip, .menu .ask-help button.ask-chip { width: auto; display: inline-flex; align-items: center; margin: 0; text-align: left; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line, var(--border)); background: var(--card-bg); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; }
 .ask-help .ask-words, .menu .ask-help button.ask-words { width: auto; display: inline-flex; margin: 8px 0 0; min-height: 36px; }
 .ask-help .ask-words-out { margin-top: 4px; font-size: var(--fs-sm); }
+.play-turn .pt-lead { font-size: var(--fs-tiny); text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); margin-right: 4px; }
+.play-turn .pt-step.done { color: var(--text-muted); }
+.play-turn .pt-tick { font-size: .8em; margin-right: 2px; color: var(--label, var(--gold)); }
+.play-turn .pt-tip .play-next { display: inline; margin: 0; font-size: inherit; }
+@media (max-width: 360px) { .play-turn .pt-step, .menu button.pt-step { padding: 4px 6px; } }
+/* A short phone keeps the first card on the first screen: the turn line tightens */
+@media (max-height: 600px) {
+  .play-turn { margin: 4px 2px 2px; }
+  .play-turn .pt-lead { display: none; }
+  .play-turn .pt-step, .menu button.pt-step { min-height: 28px; padding: 2px 6px; }
+  .play-turn .pt-tip { font-size: var(--fs-sm); margin-top: 2px; line-height: 1.35; }
+}

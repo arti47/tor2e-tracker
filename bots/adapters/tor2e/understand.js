@@ -154,13 +154,16 @@ module.exports = {
     { name: "Begin your saga", storage: false, async open(u) { await u.waitFor("first-hero", null, 4000); await u.tap("first-hero", { where: { i: "0" } }); await u.wait(500); await press(u, "On my own"); await u.wait(500); },
       truth: "The box holds the hero's reason to leave home, already filled in. Keep it or write your own, then press 'Begin the saga' to start the story." },
     { name: "Story · first time", storage: false, async open(u) { await begin(u); await top(u); },
-      truth: "The story has begun at home. Read the lines, then tap one of the picture cards to choose what the hero does; 'Hear the news' is the suggested first step. The two rings around the portrait are Endurance (outer) and Hope (inner)." },
+      truth: "The story has begun at home. Read the lines, then tap one of the picture cards to choose what the hero does; 'Hear the news' is the suggested first step. The two rings around the portrait are Endurance (outer) and Hope (inner). The line of four words above the cards (Want · Do · Read · Write) is a guide to the turn: the lit word is the step you are on (Want: think what the hero wants, then pick a card; Read: tap the story to read on; Write: you may write a line about the newest result, or just pick a card). Tapping a word explains it; nothing is required." },
 
     // ---- the story at home ----
     { name: "Story · at home", async open(u) { await group(u, "play"); await readOn(u); await top(u); },
-      truth: "The hero is safe at home. Tap a card: 'Hear the news' gives three words to imagine what people are saying; 'Set out' starts the journey of the errand." },
+      truth: "The hero is safe at home. Tap a card: 'Hear the news' gives three words to imagine what people are saying; 'Set out' starts the journey of the errand. The line of four words above the cards (Want · Do · Read · Write) is a guide to the turn: the lit word is the step you are on (Want: think what the hero wants, then pick a card; Read: tap the story to read on; Write: you may write a line about the newest result, or just pick a card). Tapping a word explains it; nothing is required." },
     { name: "Story · after the news", async open(u) { await group(u, "play"); await readOn(u); await press(u, "Hear the news"); await readOn(u); await toStory(u); },
-      truth: "The three words are only a prompt to imagine the rumour; nothing needs doing with them. The next step is 'Set out' (now the gold card). The feather lets you write a line in your journal if you want." },
+      truth: "The three words are only a prompt to imagine the rumour; nothing needs doing with them. The next step is 'Set out' (now the gold card). The feather lets you write a line in your journal if you want. The line of four words above the cards (Want · Do · Read · Write) is a guide to the turn: the lit word is the step you are on (Want: think what the hero wants, then pick a card; Read: tap the story to read on; Write: you may write a line about the newest result, or just pick a card). Tapping a word explains it; nothing is required." },
+
+    { name: "Yes or no · the question", async open(u) { await group(u, "play"); await readOn(u); await press(u, "Yes or no?"); await u.wait(500); },
+      truth: "Type a yes-or-no question about something the hero could check where they are (not something they cannot know). Tapping an opener ('Is there…', 'Did … happen here?') starts the question in the box; 'Words for an idea' gives three words to inspire one. Then press Continue to say how likely it is; Cancel goes back." },
 
     // ---- setting out ----
     { name: "Set out · where to", async open(u) { await setOut(u, "where"); },
@@ -188,9 +191,9 @@ module.exports = {
 
     // ---- after each kind of result ----
     { name: "Result · success", async open(u) { await rollWith(u, [[12, 8], [6, 4], [6, 3], [6, 2], [6, 1], [6, 2]]); },
-      truth: "The roll succeeded: the story line says what that means for the hero. Nothing else is owed; tap a card to carry on." },
+      truth: "The roll succeeded: the story line says what that means for the hero. Nothing else is owed; tap a card to carry on. The line of four words above the cards (Want · Do · Read · Write) is a guide to the turn: the lit word is the step you are on (Want: think what the hero wants, then pick a card; Read: tap the story to read on; Write: you may write a line about the newest result, or just pick a card). Tapping a word explains it; nothing is required." },
     { name: "Result · failure", async open(u) { await rollWith(u, [[12, 1], [6, 1], [6, 1], [6, 2], [6, 1], [6, 1]]); },
-      truth: "The roll failed: the line says what went wrong. Play goes on; tap a card to carry on. Nothing is lost for good." },
+      truth: "The roll failed: the line says what went wrong. Play goes on; tap a card to carry on. Nothing is lost for good. The line of four words above the cards (Want · Do · Read · Write) is a guide to the turn: the lit word is the step you are on (Want: think what the hero wants, then pick a card; Read: tap the story to read on; Write: you may write a line about the newest result, or just pick a card). Tapping a word explains it; nothing is required." },
     { name: "Result · great success", async open(u) { await rollWith(u, [[12, 10], [6, 6], [6, 6], [6, 6], [6, 6], [6, 6]]); },
       truth: "A great success: the six on a die (shown as ✦) makes the result better than an ordinary success. Tap a card to carry on." },
     { name: "Result · the Eye", async open(u) { await rollWith(u, [[12, 11], [6, 2], [6, 3], [6, 1], [6, 2], [6, 2]]); },
@@ -202,7 +205,7 @@ module.exports = {
 
     // ---- arriving, and the place itself ----
     { name: "Story · arrived", async open(u) { await setOut(u); await toArrival(u); await readOn(u); await top(u); },
-      truth: "The hero has arrived at the place of the errand. Tap a card: look around, try something, win someone over, or take on a long task. 'Head home' when the business here is done. A milestone waiting under the cards can be claimed or let go." },
+      truth: "The hero has arrived at the place of the errand. Tap a card: look around, try something, win someone over, or take on a long task. 'Head home' when the business here is done. A milestone waiting under the cards can be claimed or let go. The line of four words above the cards (Want · Do · Read · Write) is a guide to the turn: the lit word is the step you are on (Want: think what the hero wants, then pick a card; Read: tap the story to read on; Write: you may write a line about the newest result, or just pick a card). Tapping a word explains it; nothing is required." },
 
     // ---- a fight ----
     { name: "Fight · your turn", async open(u) { await fight(u); },

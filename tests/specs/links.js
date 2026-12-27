@@ -3549,7 +3549,7 @@ module.exports = {
         try { localStorage.removeItem('tor2e-turnline'); } catch (e) {}
         const s = sagaState(); s.started = true; s.step = 'location'; s.scene = null; s.turns = 0; s.lookedAt = '';
         char.journey = { active: false, destination: 'Bree' }; saveCharacter();
-        _playFeed.length = 0; window._beatSeen = 0; window._turnWrote = 0; openNavGroup('play'); renderPlay();
+        _playFeed.length = 0; window._beatSeen = 0; openNavGroup('play'); renderPlay();
         const line = () => document.querySelector('#play-body [data-bot="turn-line"]');
         const lit = () => { const l = line(); return l ? l.dataset.turn + ':' + ((l.querySelector('.pt-step.on') || {}).textContent || '') : 'none'; };
         const tip = () => ((line() || document).querySelector('.pt-tip') || {}).textContent || '';
@@ -3557,7 +3557,7 @@ module.exports = {
         out.hintKept = /Try this first: Look around\.$/.test(((document.querySelector('#play-body .play-next') || {}).textContent || '').trim());
         // a result lights Write; two lines still to read light Read
         playSay('You search the hall: you find a hidden door.'); renderPlay();
-        out.write = lit(); out.writeTip = /Tap Write/.test(tip()) && /Words/.test(tip());
+        out.write = lit(); out.writeTip = /small Write beside the newest line/.test(tip()) && /Words/.test(tip()) && /If you like/.test(tip());
         playSay('One.'); playSay('Two.'); window._beatSeen = _playFeedN - 2; renderPlay();
         out.read = lit(); out.readHint = !document.querySelector('#play-body .play-next') || getComputedStyle(document.querySelector('#play-body .play-next')).display === 'none';
         // writing closes the turn: back to Want, one turn counted
@@ -3574,6 +3574,9 @@ module.exports = {
         s.turns = 0; s.step = 'journey'; char.journey = { active: true, destination: 'Bree', totalHexes: 4, currentHex: 1 }; saveCharacter(); renderPlay();
         out.road = !line();
         s.step = 'location'; char.journey = { active: false, destination: 'Bree' }; s.lookedAt = ''; saveCharacter();
+        // arriving at a new place is not a result to write about: the turn starts at Want
+        s.step = 'haven'; renderPlay(); playSay('You make your way to Bree.'); s.step = 'location'; saveCharacter(); renderPlay();
+        out.arrive = lit();
         toggleTurnLine(); out.off = !line() && /Try this first: Look around\. See what/.test((document.querySelector('#play-body .play-next') || {}).textContent || '');
         toggleTurnLine(); out.on = !!line();
         out.teach = /four steps/.test(TEACH.start[2]) && /Want/.test(TEACH.start[2]) && /Write/.test(TEACH.start[2]);
@@ -3596,8 +3599,8 @@ module.exports = {
     const tk = !tline.err;
     checks.push({ ok: tk && tline.want === 'want:Want' && tline.wantTip && tline.hintKept && tline.write === 'write:Write' && tline.writeTip && tline.read === 'read:Read' && tline.readHint && tline.after === 'want:Want' && tline.turns === 1,
       msg: `The turn line lights the step you are on: Want, then Write after a result, Read while lines wait, and Want again once you write (${JSON.stringify(tline)})` });
-    checks.push({ ok: tk && tline.doTip && tline.cards >= 2 && tline.learned && tline.road && tline.off && tline.on && tline.teach,
-      msg: `The turn line explains a step when tapped, never hides the cards, drops its tip after five turns, stays off the road, can be switched off, and the first lesson names the four steps (${JSON.stringify(tline)})` });
+    checks.push({ ok: tk && tline.doTip && tline.cards >= 2 && tline.learned && tline.road && tline.arrive === 'want:Want' && tline.off && tline.on && tline.teach,
+      msg: `The turn line explains a step when tapped, never hides the cards, drops its tip after five turns, stays off the road, starts at Want on arriving, can be switched off, and the first lesson names the four steps (${JSON.stringify(tline)})` });
     checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
       msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
 
