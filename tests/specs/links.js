@@ -3557,7 +3557,7 @@ module.exports = {
         out.hintKept = /Try this first: Look around\.$/.test(((document.querySelector('#play-body .play-next') || {}).textContent || '').trim());
         // a result lights Write; two lines still to read light Read
         playSay('You search the hall: you find a hidden door.'); renderPlay();
-        out.write = lit(); out.writeTip = /small Write beside the newest line/.test(tip()) && /Words/.test(tip()) && /If you like/.test(tip());
+        out.write = lit(); out.writeTip = /small Write beside the newest line/.test(tip()) && /Words/.test(tip()) && /Optional/.test(tip());
         playSay('One.'); playSay('Two.'); window._beatSeen = _playFeedN - 2; renderPlay();
         out.read = lit(); out.readHint = !document.querySelector('#play-body .play-next') || getComputedStyle(document.querySelector('#play-body .play-next')).display === 'none';
         // writing closes the turn: back to Want, one turn counted

@@ -7765,7 +7765,7 @@ function _turnTip(step, s, hint) {
   if (step === 'want') return `What does ${who} want right now? ${hint || 'Think of it, then pick a card.'}`;
   if (step === 'do') return '<strong>Yes or no?</strong> asks the world about something your hero could check here. <strong>Try something</strong> when it could fail (a roll). <strong>Look around</strong> for ideas.';
   if (step === 'read') return 'Tap the story above to read what happened.';
-  return `If you like, tap the small <strong>Write</strong> beside the newest line and say what it means for ${who} (stuck? <strong>Words</strong>). ${hint || 'Then pick a card.'}`;
+  return `<em>Optional:</em> tap the small <strong>Write</strong> beside the newest line and say what it means for ${who} (stuck? <strong>Words</strong>). Or skip it. ${hint || 'Pick a card.'}`;
 }
 function turnTap(step) { window._turnTipShown = { step, n: _playFeedN }; renderPlay(); }
 function playTurnLine(s, choices, beats) {
