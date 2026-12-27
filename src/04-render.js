@@ -837,6 +837,7 @@ function fpRenderFollowup() {
           <input id="fp-song-title" placeholder="Title" style="flex:1;padding:4px;font-size:var(--fs-xs)">
         </div>
         <input id="fp-song-lyrics" placeholder="Lyrics or theme (optional)" style="width:100%;margin-top:6px;padding:4px;font-size:var(--fs-xs)">
+        ${sparkRowHtml('words')}
       </div>`;
   }
   if (has('raise-heir')) {
@@ -849,6 +850,23 @@ function fpRenderFollowup() {
           <input id="fp-heir-ap" type="number" min="0" max="5" value="${fpState.heirInput.ap || 0}" style="width:50px;padding:4px;font-size:var(--fs-xs)">
         </div>
         <p class="hint" style="text-align:left;margin:6px 0 0 0">Equal Treasure + AP. Each AP grants +1 PE to heir (current: ${(char.heir && char.heir.pe) || 0}).</p>
+        ${sparkRowHtml('name')}
+      </div>`;
+  }
+  // Gather Rumours and Meet Patron told you to go and ask the Oracle elsewhere; the answer is here now.
+  if (has('gather-rumours')) {
+    wrap.innerHTML += `
+      <div style="padding:10px;background:var(--bg-deep);border-radius:var(--r-sm);margin-top:6px">
+        <strong style="font-size:var(--fs-xs);color:var(--red-dark)">Gather Rumours — what you hear</strong>
+        <p class="hint" style="text-align:left;margin:4px 0 0 0">Read the words as a rumour, and write it down with the feather when the phase is done.</p>
+        ${sparkRowHtml('words name')}
+      </div>`;
+  }
+  if (has('meet-patron')) {
+    wrap.innerHTML += `
+      <div style="padding:10px;background:var(--bg-deep);border-radius:var(--r-sm);margin-top:6px">
+        <strong style="font-size:var(--fs-xs);color:var(--red-dark)">Meet your Patron</strong>
+        ${sparkRowHtml('patron words')}
       </div>`;
   }
   if (has('recount-story')) {
@@ -2045,7 +2063,7 @@ function renderJourneyEventRoll() {
   if (j.active && j.pendingScene) {
     row.style.display = 'block';
     row.innerHTML = `<div style="font-size:var(--fs-xs);font-weight:600;color:var(--red-dark);margin-bottom:4px">▶ ${escapeHtml(j.pendingScene.detail || j.pendingScene.name)}</div>` +
-      `<p class="hint" style="text-align:left;margin:0 0 6px;font-size:var(--fs-xs)">A noteworthy encounter — how do you meet it?</p>` + _sceneButtons();
+      `<p class="hint" style="text-align:left;margin:0 0 6px;font-size:var(--fs-xs)">A noteworthy encounter — how do you meet it?</p>` + _sceneButtons() + sparkRowHtml('words name');
     return;
   }
   const chm = j.pendingChamber;
@@ -2071,7 +2089,7 @@ function renderJourneyEventRoll() {
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">` +
     `<button class="add-row-btn" style="font-size:var(--fs-xs);background:var(--red)" onclick="rollJourneyEvent()">🎲 Roll ${escapeHtml(pend.skill)}</button>` +
     `<button class="add-row-btn" style="font-size:var(--fs-xs);background:var(--btn-secondary-bg);color:white" onclick="skipJourneyEventRoll()">Skip this roll</button>` +
-    `</div>`;
+    `</div>` + sparkRowHtml('words name');
 }
 
 /* What a successful event roll actually does. Only the mechanical ones are automated; the
@@ -5102,14 +5120,14 @@ async function sagaEnd() {
   const fell = typeof heroDying === 'function' && heroDying();
   const how = fell
     ? await promptStyled(
-      `${escapeHtml(char.name || 'Your hero')} does not survive.<br><br>Write the last line — how they fell, or how they are remembered.`,
+      `${escapeHtml(char.name || 'Your hero')} does not survive.<br><br>Write the last line — how they fell, or how they are remembered.` + sparkRowHtml('words'),
       '', '✝ The last line', 'e.g. They laid her under the hill, facing home.')
     : await promptStyled(
     'How does your hero\'s story end?<br><br>' +
     'There is no wrong answer. Common endings: they <em>retire</em> to the safe haven they fought for; ' +
     'they <em>fall</em>, and your journal becomes their memorial; they <em>pass on</em> — sailing West, ' +
     'or going under the Mountain; or they simply <em>stop</em>, because the tale you wanted to tell is told.<br><br>' +
-    'Write the last line. (You can reopen the story later if you change your mind.)',
+    'Write the last line. (You can reopen the story later if you change your mind.)' + sparkRowHtml('words'),
     '', '🏁 End your saga', 'e.g. They went home, and did not travel again.');
   if (how === null) return;
   s.ended = true;
@@ -5339,8 +5357,13 @@ function _beatHtml(f, cls) {
   const notes = f.notes || [];
   const q = (f.kind === 'aside' || !f.n) ? '' :
     `<button type="button" class="beat-quill${notes.length ? ' has' : ''}" onclick="event.stopPropagation();playQuill(${f.n})" aria-label="Write in your journal about: ${escapeHtml(_playPlainText(f.text).slice(0, 40))}" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg></button>`;
-  const line = block ? `<div class="${cls || ''}">${body}${q}</div>` : `<p class="${cls || ''}">${body}${q}</p>`;
-  const nhtml = notes.map(t => `<div class="beat-note${old ? ' nb-old' : ''}">${escapeHtml(t)}</div>`).join('');
+  // A spark beside the feather, on the lines on screen: three words, or a name (play-together 2026-12-27).
+  const sk = (old || f.kind === 'aside' || !f.n) ? '' :
+    `<button type="button" class="beat-quill beat-spark" data-spark-kind="words" onclick="event.stopPropagation();playSpark(${f.n},'words')" aria-label="Give me words for this moment" title="Three words from the Lore Table to spark an idea"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span>Words</span></button>` +
+    `<button type="button" class="beat-quill beat-spark" data-spark-kind="name" onclick="event.stopPropagation();playSpark(${f.n},'name')" aria-label="Give me a name for someone here" title="A name from the books' lists"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Name</span></button>`;
+  const line = block ? `<div class="${cls || ''}">${body}${q}${sk}</div>` : `<p class="${cls || ''}">${body}${q}${sk}</p>`;
+  const nhtml = notes.map(t => `<div class="beat-note${old ? ' nb-old' : ''}">${escapeHtml(t)}</div>`).join('') +
+    (f.sparks || []).map(t => `<div class="beat-spark-out${old ? ' nb-old' : ''}">${t}</div>`).join('');
   const box = (!old && window._playQuillN === f.n) ?
     `<div class="quill-box" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
        <textarea id="play-quill-ta" rows="2" placeholder="${escapeHtml(_quillPrompt(f))}" aria-label="Write about this moment" oninput="window._playQuillDraft=this.value"></textarea>
@@ -5955,6 +5978,85 @@ function playOracleCost() {
   playSay(`<strong>What it costs:</strong> the Oracle gives <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong>. Decide what those words take from you here.`);
   renderPlay();
 }
+/* ---------- SPARKS — words and names wherever you are asked to imagine something ----------
+   The owner, at a road event: "There is no spark I can roll on to get ideas on what happened?"
+   (play-together 2026-12-27). One source each, so every place gives the same kind of answer:
+   words come from the Lore Table (_randomLoreRow, Strider Mode / the Moria book), names from the
+   books' lists for each people (NAMES). A spark is a prompt, never a rule, and is not journalled:
+   the player's own line (the feather) is what goes into the journal. */
+function sparkWordsText() {
+  const r = typeof _randomLoreRow === 'function' ? _randomLoreRow() : null;
+  return r ? [r.action, r.aspect, r.focus].filter(Boolean).join(' · ') : '';
+}
+/** A name from one people's list, built the way that people names itself (family name, or a
+    Barding patronymic). generateRandomName uses the same builder for the hero's own name. */
+function nameFromPeople(people, gender) {
+  const data = (typeof NAMES !== 'undefined') && NAMES[people]; if (!data) return '';
+  const g = (gender === 'female' || gender === 'male') ? gender : (Math.random() < 0.5 ? 'male' : 'female');
+  let name = pickRandom(g === 'female' ? data.female : data.male);
+  if (data.family) name += ' ' + pickRandom(data.family);
+  else if (people === 'Bardings') name += ', ' + (g === 'female' ? 'daughter' : 'son') + ' of ' + pickRandom(data.male);
+  return name;
+}
+/** Which people the name should come from; the last choice is offered first next time. */
+async function askNamePeople() {
+  const peoples = Object.keys(NAMES || {});
+  const last = window._sparkPeople;
+  const order = last && peoples.includes(last) ? [last].concat(peoples.filter(p => p !== last)) : peoples;
+  const v = await showModal({ title: 'A name from which people?',
+    message: 'Names come from the books\' own lists for each people. Pick the folk this person belongs to.',
+    buttons: order.map((p, i) => ({ label: p, value: p, secondary: i > 0 })).concat([{ label: 'Cancel', value: null, cancel: true }]) });
+  if (!v) return null;
+  window._sparkPeople = v;
+  return v;
+}
+/** Buttons for a form field or a card: the answer appears beside them, for the player to use. */
+function sparkRowHtml(kinds) {
+  const k = String(kinds || 'words').split(/\s+/);
+  const b = (kind, icon, label, aria) => `<button type="button" class="btn btn-quiet spark-btn" data-spark-kind="${kind}" onclick="sparkInto(this,'${kind}')" aria-label="${aria}"><svg class="ic" aria-hidden="true"><use href="#${icon}"/></svg>${label}</button>`;
+  return `<div class="spark-row">` +
+    (k.includes('words') ? b('words', 'i-sparkles', 'Give me words', 'Give me words — three words from the Lore Table to spark an idea') : '') +
+    (k.includes('name') ? b('name', 'i-users', 'Give me a name', 'Give me a name from one of the peoples of Middle-earth') : '') +
+    (k.includes('patron') ? b('patron', 'i-scroll', 'What does my patron want?', 'What does my patron want? Rolls a Patron Quest') : '') +
+    `<span class="spark-out" aria-live="polite"></span></div>`;
+}
+async function sparkInto(btn, kind) {
+  const row = btn && btn.closest('.spark-row'); const out = row && row.querySelector('.spark-out'); if (!out) return;
+  if (kind === 'name') {
+    const p = await askNamePeople(); if (!p) return;
+    out.innerHTML = `A name: <strong>${escapeHtml(nameFromPeople(p))}</strong> <small>(${escapeHtml(p)})</small>`;
+  } else if (kind === 'patron') {
+    const pk = (typeof patronKey === 'function') ? patronKey(char.patron) : char.patron;
+    const qs = (typeof PATRON_QUESTS !== 'undefined') && pk && PATRON_QUESTS[pk];
+    out.innerHTML = qs ? `${escapeHtml(char.patron)} wants: <strong>${escapeHtml(qs[Math.floor(Math.random() * 6)])}</strong>`
+      : 'Your hero has no patron with a list of errands.';
+  } else {
+    out.innerHTML = `Words: <strong>${escapeHtml(sparkWordsText())}</strong> <small>— read them as you like; tap again for others.</small>`;
+  }
+  if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
+}
+/** Rows written into the page shell as <div class="spark-row" data-spark="words name"></div>. */
+function initSparkRows(root) {
+  (root || document).querySelectorAll('.spark-row[data-spark]').forEach(el => {
+    const kinds = el.getAttribute('data-spark');
+    const tmp = document.createElement('div'); tmp.innerHTML = sparkRowHtml(kinds);
+    el.replaceWith(tmp.firstChild);
+  });
+}
+/** On the Story screen a spark belongs to the line it is about, under it, like your own notes. */
+function playSpark(n, kind) {
+  const f = _playFeed.find(x => x.n === n); if (!f) return;
+  const go = async () => {
+    let t = '';
+    if (kind === 'name') { const p = await askNamePeople(); if (!p) return; t = `A name: <strong>${escapeHtml(nameFromPeople(p))}</strong> <small>(${escapeHtml(p)})</small>`; }
+    else t = `Words: <strong>${escapeHtml(sparkWordsText())}</strong>`;
+    (f.sparks = f.sparks || []).push(t);
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
+    renderPlay();
+  };
+  go();
+}
+
 async function playLookAround() {
   if (_playDownGuard()) return;
   const row = _randomLoreRow();

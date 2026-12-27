@@ -504,17 +504,8 @@ async function generateRandomName() {
   if (!gender || (gender !== 'male' && gender !== 'female')) {
     if (!await confirmStyled('No Gender set — pick a random name from either list?', undefined, {yes:'Pick from either'})) return;
   }
-  const pool = (gender === 'female') ? data.female : (gender === 'male') ? data.male
-              : (Math.random() < 0.5 ? data.male : data.female);
-  let name = pickRandom(pool);
-  if (data.family) name = name + ' ' + pickRandom(data.family);
-  else if (char.culture === 'Bardings') {
-    // Patronymic: "X, son/daughter of Y" using random male name as parent
-    const parent = pickRandom(data.male);
-    const lineage = (gender === 'female') ? 'daughter of' : 'son of';
-    name = name + ', ' + lineage + ' ' + parent;
-  }
-  char.name = name;
+  // One builder for every name the app gives (the hero's, and Give me a name — play-together 2026-12-27).
+  char.name = nameFromPeople(char.culture, gender);
   saveCharacter();
   render();
 }

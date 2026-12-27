@@ -230,6 +230,7 @@ function _tblConsoleShell() {
       <p class="tbl-gm-hint" id="tbl-gm-hint"></p>
       <div class="tbl-say"><label for="tbl-note" class="sr-only">Tell the table</label><input type="text" id="tbl-note" data-bot="gm-note" placeholder="Say something to every phone — e.g. Night falls on the road">
         <button type="button" class="btn btn-secondary" data-bot="gm-note-send" onclick="tableSetNote()">Show it on every phone</button></div>
+      ${typeof sparkRowHtml === 'function' ? sparkRowHtml('words name') : ''}
       <p class="tbl-lastnote" id="tbl-lastnote"></p>
     </div>
     <div class="card tbl-fight" id="tbl-fight"><h3 class="card-title">The fight</h3>

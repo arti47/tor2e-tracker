@@ -79,6 +79,10 @@ module.exports = {
     const gmClick = (sel, text) => gm.page.evaluate(([q, t]) => { const b = [...document.querySelectorAll(q)].find(x => x.textContent.trim().startsWith(t)); if (b) b.click(); return !!b; }, [sel, text]);
     const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 6000 }).then(() => true, () => false);
     await gmClick('#tbl-phases button', 'Combat');
+    // Sparks for the Loremaster too: words or a name when the table asks "what's there?"
+    const gmSpark = await gm.page.evaluate(async () => { const r = document.querySelector('#panel-play .spark-row'); if (!r) return 'none';
+      r.querySelector('.spark-btn[data-spark-kind=words]').click(); await new Promise(z => setTimeout(z, 60)); return r.querySelector('.spark-out').textContent; });
+    checks.push({ ok: /^Words: \S/.test(gmSpark), msg: `the Loremaster's console offers Give me words beside the note box (${gmSpark.slice(0, 60)})` });
     await gm.page.evaluate(() => { document.getElementById('tbl-note').value = 'Orcs at the ford'; });
     await gmClick('#panel-play button', 'Show it on every phone');
     const phaseSeen = await until(pl.page, () => { const c = document.querySelector('#panel-play .tbl-phase'); return c && /Combat/.test(c.textContent) && /Orcs at the ford/.test(c.textContent); });

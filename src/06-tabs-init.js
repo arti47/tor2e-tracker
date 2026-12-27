@@ -2298,6 +2298,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initA11y();                                      // P8: dialog/focus/keyboard accessibility
   if (typeof initTaplog === 'function') initTaplog();   // Record my taps (off until switched on)
   initNoZoom();                                    // the page does not pinch-zoom (Menu → Text size instead)
+  if (typeof initSparkRows === 'function') initSparkRows();   // Give me words / a name under the form fields
   if (typeof pruneEmptyHeroes === 'function') pruneEmptyHeroes(activeCharId);   // blank heroes nobody started
   bindInputs();
   bindTabs();

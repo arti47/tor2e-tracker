@@ -3657,3 +3657,15 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .fr-sound .btn { min-height: 40px; padding: 6px 16px; }
 /* "Change weapon" is a quiet text link: as a bright pill it was taken for the attack (beginners, 2026-12-26). */
 .bb-weapon { background: none !important; border: none !important; color: rgba(243, 212, 138, .8) !important; font-weight: 500 !important; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Sparks: words and names to imagine a moment (play-together 2026-12-27) ---------- */
+.beat-quill.beat-spark { margin-left: 4px; width: auto; padding: 0 10px; gap: 4px; border-radius: 999px; font-family: var(--font-body); font-size: var(--fs-xs); }
+.beat-quill.beat-spark span { line-height: 1; }
+.beat-spark-out { font-family: var(--font-body); font-size: var(--fs-sm); color: var(--ink-soft, var(--ink)); margin: 0 0 8px; padding: 6px 10px;
+  border-left: 2px dashed var(--gold, var(--border)); background: var(--bg-deep, transparent); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.story-beat .beat-spark-out.nb-old { display: none; }
+.spark-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.spark-row .spark-btn { min-height: 36px; padding: 4px 10px; font-size: var(--fs-xs); display: inline-flex; align-items: center; gap: 6px; width: auto; }
+.spark-row .spark-btn .ic { width: 14px; height: 14px; }
+.spark-row .spark-out { flex: 1 1 100%; font-size: var(--fs-sm); color: var(--ink-soft, var(--ink)); }
+.spark-row .spark-out:empty { display: none; }

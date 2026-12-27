@@ -3017,6 +3017,61 @@ module.exports = {
     checks.push({ ok: !feedSwitch.err && feedSwitch.before && !feedSwitch.afterPregen && !feedSwitch.afterSwitch,
       msg: `A new or switched-to hero's Story screen shows none of the last hero's lines (${JSON.stringify(feedSwitch)})` });
 
+    // Sparks: words and names wherever the player is asked to imagine something (play-together
+    // 2026-12-27: "There is no spark I can roll on to get ideas on what happened?").
+    const spark = await page.evaluate(async () => {
+      const out = {};
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const pickPeople = async (people) => { for (let i = 0; i < 20; i++) { const b = [...document.querySelectorAll('.menu-overlay.show button')].find(x => x.textContent.trim() === people); if (b) { b.click(); return true; } await wait(50); } return false; };
+      try {
+        loadPregen(4);
+        const s = sagaState(); s.started = true; s.premise = 'A Ranger has gone missing.'; s.step = 'home'; saveCharacter();
+        openNavGroup('play'); playSay('The first line.'); playSay('You leave Bree for Fornost.'); renderPlay();
+        while (document.querySelector('.story-beat.waiting')) playNextBeat();
+        const vis = el => el && el.checkVisibility();
+        const cur = [...document.querySelectorAll('#play-body .beat-spark')].filter(vis);
+        out.curButtons = cur.map(b => b.getAttribute('data-spark-kind')).join(',');
+        out.oldButtons = document.querySelectorAll('#play-body .beat-old .beat-spark').length;
+        const words = cur.find(b => b.getAttribute('data-spark-kind') === 'words');
+        words.click(); await wait(80);
+        const wl = [...document.querySelectorAll('#play-body .beat-spark-out')].filter(vis).map(x => x.textContent);
+        out.wordsLine = wl[0] || '';
+        const w3 = out.wordsLine.replace(/^Words:\s*/, '').split(' · ');
+        const inTable = (typeof LORE_TABLE !== 'undefined') && Object.values(LORE_TABLE).some(rows => rows.some(r => r.action === w3[0] && r.aspect === w3[1] && r.focus === w3[2]));
+        out.fromLore = inTable;
+        const name = [...document.querySelectorAll('#play-body .beat-spark')].filter(vis).find(b => b.getAttribute('data-spark-kind') === 'name');
+        name.click(); await wait(80);
+        out.picked = await pickPeople('Hobbits of the Shire'); await wait(80);
+        const nl = [...document.querySelectorAll('#play-body .beat-spark-out')].filter(vis).map(x => x.textContent).find(t => /^A name/.test(t)) || '';
+        out.nameLine = nl;
+        const first = (nl.match(/A name: (\S+)/) || [])[1] || '';
+        out.hobbitName = NAMES['Hobbits of the Shire'].male.concat(NAMES['Hobbits of the Shire'].female).includes(first);
+        // Form fields carry the same sparks, and they answer beside the field.
+        const rowOf = id => { const el = document.getElementById(id) || document.querySelector(id); const card = el && el.closest('.card'); return card && card.querySelector('.spark-row'); };
+        out.rows = ['c-topic', 'se-task', 'b-objective', '[data-field=history]'].map(id => { const r = rowOf(id); return r ? [...r.querySelectorAll('.spark-btn')].map(b => b.getAttribute('data-spark-kind')).join('+') : 'none'; }).join(' | ');
+        const tr = rowOf('se-task'); tr.querySelector('.spark-btn').click(); await wait(60);
+        out.taskOut = tr.querySelector('.spark-out').textContent;
+        // The Journey tool's event row, and the Fellowship Phase follow-ups.
+        out.jrowHas = typeof sparkRowHtml === 'function' && /spark-row/.test((() => { char.journey = Object.assign(char.journey || {}, { active: true, pendingEventRoll: { skill: 'Explore', eventName: 'Mishap', eventKey: 'mishap' } }); renderJourneyEventRoll(); return document.getElementById('j-event-roll-row').innerHTML; })());
+        char.journey.active = false; char.journey.pendingEventRoll = null; saveCharacter();
+        if (typeof openFPWizard === 'function') { await openFPWizard(); }
+        fpState.selectedUndertakings = ['gather-rumours', 'meet-patron']; fpRenderFollowup();
+        const fw = document.getElementById('fp-undertaking-followup');
+        out.fpKinds = [...fw.querySelectorAll('.spark-btn')].map(b => b.getAttribute('data-spark-kind')).join(',');
+        const pb = fw.querySelector('.spark-btn[data-spark-kind=patron]'); pb.click(); await wait(60);
+        out.patronOut = pb.closest('.spark-row').querySelector('.spark-out').textContent;
+        if (typeof fpClose === 'function') fpClose();
+        // The hero's own name comes from the same builder.
+        char.culture = 'Bardings'; char.gender = 'female'; await generateRandomName();
+        out.barding = char.name;
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;
+    });
+    checks.push({ ok: !spark.err && spark.curButtons === 'words,name' && spark.oldButtons === 0 && /^Words: /.test(spark.wordsLine) && spark.fromLore
+        && spark.picked && spark.hobbitName && spark.rows === 'words+name | words | words | words+name' && /^Words: /.test(spark.taskOut)
+        && spark.jrowHas && spark.fpKinds === 'words,name,words,patron' && /wants: /.test(spark.patronOut) && /, daughter of /.test(spark.barding),
+      msg: `Sparks: the line on screen offers Words (from the Lore Table) and a Name (from the chosen people's list), under that line; council, task, battle objective, history, the Journey tool and Gather Rumours / Meet Patron offer them too (${JSON.stringify(spark)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

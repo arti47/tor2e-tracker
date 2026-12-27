@@ -901,6 +901,7 @@
   <div class="card" data-sec="story">
     <h3 class="card-title">History</h3>
     <textarea class="full" data-field="history" style="min-height:120px"></textarea>
+    <div class="spark-row" data-spark="words name"></div>
   </div>
 
   <div id="skills-edit" data-sec="skills">
@@ -1155,6 +1156,7 @@
     <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5" data-solo-text="A council is a formal gathering where the stakes are high — a plea, a bargain, a warning. To win it you must accumulate successful rolls equal to the <strong>Resistance</strong>, within a <strong>Time Limit</strong> set by your opening roll.">A council is a formal gathering where the stakes are high. To win, the Company must accumulate successful rolls equal to the Resistance, within a Time Limit determined by the Introduction roll.</p>
     <p class="hint" style="text-align:left;margin:0 0 10px"><strong>Not sure?</strong> Leave these as they are and press <em>Begin Council</em> at the bottom.</p>
     <div class="field"><label>Topic / Goal</label><input id="c-topic" placeholder="e.g. Ask for safe passage"></div>
+    <div class="spark-row" data-spark="words name"></div>
     <div style="margin-top:10px">
       <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">Resistance</label>
       <div class="seg-btns" id="c-resistance-pick" style="margin-top:4px">
@@ -1267,6 +1269,7 @@
     <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5">A Skill Endeavour is a complicated task that requires multiple rolls — searching a wide area, fortifying a steading, deciphering a riddle. Players accumulate successes equal to Resistance within the Time Limit.</p>
     <p class="hint" style="text-align:left;margin:0 0 10px"><strong>Not sure?</strong> Leave these as they are and press <em>Begin Endeavour</em> at the bottom.</p>
     <div class="field"><label>Task</label><input id="se-task" placeholder="e.g. Search the ruins"></div>
+    <div class="spark-row" data-spark="words"></div>
     <div style="margin-top:10px">
       <label data-hint="Resistance" style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">How hard is it? (successes needed)</label>
       <div class="seg-btns" id="se-resistance-pick" style="margin-top:4px">
@@ -1977,6 +1980,7 @@
     </div>
     <button class="add-row-btn" onclick="rollArchfoe()" style="width:100%;font-size:var(--fs-xs);background:var(--btn-secondary-bg);margin-bottom:8px">🎲 Roll Archfoe (Success die)</button>
     <div class="field stack"><label for="b-objective">Objective</label><input id="b-objective" placeholder="optional goal beyond defeating the foe" title="optional goal beyond defeating the foe"></div>
+    <div class="spark-row" data-spark="words"></div>
     <div class="seg-btns" id="b-objres-pick" style="margin:4px 0 6px">
       <button class="seg-btn active" data-objres="">No Objective</button>
       <button class="seg-btn" data-objres="simple">Simple 3</button>
