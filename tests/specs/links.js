@@ -3072,6 +3072,33 @@ module.exports = {
         && spark.jrowHas && spark.fpKinds === 'words,name,words,patron' && /wants: /.test(spark.patronOut) && /, daughter of /.test(spark.barding),
       msg: `Sparks: the line on screen offers Words (from the Lore Table) and a Name (from the chosen people's list), under that line; council, task, battle objective, history, the Journey tool and Gather Rumours / Meet Patron offer them too (${JSON.stringify(spark)})` });
 
+    // Reopening the app at an unanswered road event shows the event again, with its Words / Name.
+    // Its own fresh page: earlier checks leave stubs and state behind.
+    const rp = await newPage(browser, baseUrl + '/character-tracker.html');
+    await rp.page.setViewportSize({ width: 390, height: 844 });
+    const rsetup = await rp.page.evaluate(async () => {
+      try { loadPregen(4); setStriderMode(true); const s = sagaState(); s.started = true; s.premise = 'A Ranger has gone missing.'; s.step = 'home'; saveCharacter(); openNavGroup('play');
+        document.getElementById('j-destination').value = 'Fornost'; document.getElementById('j-totalHexes').value = 5; await startJourney();
+        for (let i = 0; i < 12 && !(char.journey.pendingEventRoll && char.journey.pendingEventRoll.skill); i++) { char.journey.nextEventHex = char.journey.currentHex; char.journey.pendingEventRoll = null; char.journey.pendingScene = null; saveCharacter(); await playEvent(); }
+        return { pend: !!(char.journey.pendingEventRoll && char.journey.pendingEventRoll.skill) };
+      } catch (e) { return { err: String(e && e.message || e) }; }
+    });
+    await rp.page.reload({ waitUntil: 'load' });
+    await rp.page.waitForFunction(() => typeof window.renderReference === 'function', { timeout: 8000 }).catch(() => {});
+    await rp.page.waitForTimeout(800);
+    const reopen = await rp.page.evaluate(() => {
+      const out = {}; try {
+        out.pending = !!(char.journey && char.journey.pendingEventRoll && char.journey.pendingEventRoll.skill);
+        for (let i = 0; i < 6 && document.querySelector('.story-beat.waiting'); i++) playNextBeat();
+        const vis = el => el && el.checkVisibility();
+        out.card = !!vis(document.querySelector('#play-body .story-beat [class^=jev]'));
+        out.sparks = [...document.querySelectorAll('#play-body .beat-spark')].filter(vis).length;
+      } catch (e) { out.err = String(e && e.message || e); } return out; });
+    reopen.setup = rsetup;
+    await rp.context.close();
+    checks.push({ ok: !reopen.err && reopen.pending && reopen.card && reopen.sparks === 2,
+      msg: `Reopening the app at a road event you had not answered shows the event again, with Words and Name (${JSON.stringify(reopen)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

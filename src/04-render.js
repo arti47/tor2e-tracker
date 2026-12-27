@@ -7851,6 +7851,16 @@ function playWelcomeBack() {
   if ((sp || ap) && s.step === 'fellowship') waiting.push(`${sp} Skill and ${ap} Adventure points wait to be spent`);
   playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.` +
     (waiting.length ? ` <small>Waiting for you: ${escapeHtml(waiting.slice(0, 3).join('; '))}.</small>` : ''), 'aside');
+  // A road event you had not answered comes back with its card (and its Words / Name), not just a
+  // line of recap: reopening the app at a Short Cut showed only "Welcome back" (play-together 2026-12-27).
+  // It is shown again, not told again, so the journal does not get it twice.
+  try {
+    const j = char.journey || {};
+    if (j.active && ((j.pendingEventRoll && j.pendingEventRoll.skill) || j.pendingScene)) {
+      const ev = (j.events || []).slice().reverse().find(e => e && e.ev);
+      if (ev) _playFeed.push({ text: journeyEventCard(ev), kind: 'event', n: ++_playFeedN });
+    }
+  } catch (e) {}
   if (typeof openNavGroup === 'function') openNavGroup('play');
   if (typeof renderPlay === 'function') renderPlay();
   return true;
