@@ -964,11 +964,13 @@ async function fpComplete() {
         break;
       case 'write-a-song':
         const songType = document.getElementById('fp-song-type')?.value || 'Lay';
-        const songTitle = (document.getElementById('fp-song-title')?.value || 'Untitled').trim();
+        let songTitle = (document.getElementById('fp-song-title')?.value || '').trim();
+        // An empty title was saved as "Untitled" without a word (play-together P3): ask once.
+        if (!songTitle) { const t = await promptStyled('Your song has no title yet. What is it called? (Leave it empty to keep it untitled.)', '', 'Name your song', 'e.g. The Lay of the Lonely Hill', 'Save the name'); songTitle = String(t && t.cancel ? '' : (t || '')).trim(); }
         const songLyrics = (document.getElementById('fp-song-lyrics')?.value || '').trim();
         if (!Array.isArray(char.songs)) char.songs = [];
         char.songs.push({ type: songType, title: songTitle || 'Untitled', lyrics: songLyrics, used: false });
-        log.push(`✅ Write a Song: "${songTitle}" (${songType}) added to song list`);
+        log.push(`✅ Write a Song: "${songTitle || 'Untitled'}" (${songType}) added to song list`);
         break;
       case 'visiting-treasury':
         // Offer to unlock a dormant Famous Weapon/Armour quality (Core Rules p.165).
@@ -1033,6 +1035,8 @@ async function fpComplete() {
     log.forEach(l => { const t = l.replace(/✅|⚠️|📝/g, '').trim(); if (t && !/^Rested/.test(t)) parts.push(t.replace(/\.?$/, '.')); });
     journalAuto('advancement', 'milestone', `${fpState.phaseType === 'yule' ? 'A Yule ' : 'A '}Fellowship Phase ends.${parts.length ? ' ' + parts.join(' ') : ''}`);
   }
+  // The recap named Fatigue and Endurance but not the Hope that came back (play-together P4).
+  if (fpState && fpState.recoverySaid && !log.some(l => /Hope/.test(l))) log.unshift('Rest: ' + fpState.recoverySaid.replace(/^✅\s*/, '') + '.');
   // The phase is OVER. Drop the in-flight state before closing, and drop `fpState` too so the
   // `fpClose()` below cannot resurrect it — the next opening must start from a clean step 1.
   fpState = null;
@@ -1844,7 +1848,8 @@ function showRollMoment(h) {
   // A failed Marching Test still covers ground, only less of it: "Failure" read as "you went nowhere"
   // (understand 2026-12-24).
   const march = /Marching Test/.test(String(h.label || ''));
-  const word = !ok ? (march ? 'Slow going — you still move on' : 'Failure') : icons >= 2 ? 'Extraordinary success' : icons === 1 ? 'Great success' : 'Success';
+  // "Slow going — you still move on" read as failing and succeeding at once (play-together B2).
+  const word = !ok ? (march ? 'Slow going' : 'Failure') : icons >= 2 ? 'Extraordinary success' : icons === 1 ? 'Great success' : 'Success';
   const feat = h.feat === 'eye' ? `<span class="rm-die rm-feat eye">${DIE_GLYPH.eye}</span>`
     : h.feat === 'rune' ? `<span class="rm-die rm-feat rune">${DIE_GLYPH.rune}</span>`
     : `<span class="rm-die rm-feat">${escapeHtml(String(h.feat == null ? '?' : h.feat))}</span>`;
@@ -5335,11 +5340,29 @@ function playSay(text, kind, plain) {
 /* ---------- The quill on each beat (journal woven into play) ----------
    Tap the feather under a beat to write a line about it; it is saved in the Journal straight after
    that beat's own line and shown in the story in italics. The box suggests something to write about. */
+const QUILL_SKILL = {
+  Awareness: ['What did you notice?', 'What did you miss?'], Athletics: ['How did you manage it?', 'What went wrong — a slip, a fall?'],
+  Hunting: ['How did you track it down?', 'How did the trail go cold?'], Explore: ['What way did you find?', 'Where did you go astray?'],
+  Scan: ['What did you spot?', 'What slipped past your eyes?'], Lore: ['What did you remember?', 'What could you not recall?'],
+  Riddle: ['How did you work it out?', 'What puzzled you?'], Persuade: ['What did you say to win them?', 'Why did your words fail?'],
+  Courtesy: ['How did you show your respect?', 'What gave offence?'], Insight: ['What did you read in them?', 'What did they hide from you?'],
+  Healing: ['How did you tend it?', 'What went wrong with the healing?'], Craft: ['How did you make or mend it?', 'What broke or would not fit?'],
+  Song: ['What did you sing?', 'Why did the song fall flat?'], Enhearten: ['What did you say to lift their hearts?', 'Why did they lose heart?'],
+  Awe: ['How did you command them?', 'Why were they not impressed?'], Travel: ['What was the road like?', 'What slowed you on the road?'],
+  Battle: ['What did you see of the fight to come?', 'What did you misjudge?']
+};
 function _quillPrompt(f) {
   const t = _playPlainText(f.text);
   if (/wound/i.test(t)) return 'What did the wound cost you?';
   if (/slain|falls|you got away|flee/i.test(t)) return 'How did the fight end?';
   if (/\b(hit|miss|attacks? you|blow)\b/i.test(t)) return 'How did the blow land?';
+  // A roll names its skill: ask about that, not a generic "How did you do it?", which read oddly
+  // after tracking a lost quarry (play-together S12).
+  { const m = t.match(/\b(Awareness|Athletics|Hunting|Explore|Scan|Lore|Riddle|Persuade|Courtesy|Insight|Healing|Craft|Song|Enhearten|Awe|Travel|Battle)\b/);
+    if (m && !/\b(hit|miss|attacks? you|blow)\b/i.test(t)) {
+      const bad = /fail|goes against|no progress|not enough|falls short/i.test(t);
+      const Q = QUILL_SKILL[m[1]]; if (Q) return bad ? Q[1] : Q[0];
+    } }
   if (/unseen|noticed|stealth/i.test(t)) return /noticed/i.test(t) ? 'Who saw you, and what now?' : 'How did you slip by?';
   if (/arriv|you reach|safe again/i.test(t)) return 'What do you see as you arrive?';
   if (/night|rest|camp/i.test(t)) return 'What happened in the night?';
@@ -5356,7 +5379,7 @@ function _beatHtml(f, cls) {
   const old = /beat-old/.test(cls || '');
   const notes = f.notes || [];
   const q = (f.kind === 'aside' || !f.n) ? '' :
-    `<button type="button" class="beat-quill${notes.length ? ' has' : ''}" onclick="event.stopPropagation();playQuill(${f.n})" aria-label="Write in your journal about: ${escapeHtml(_playPlainText(f.text).slice(0, 40))}" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg></button>`;
+    `<button type="button" class="beat-quill${notes.length ? ' has' : ''}" onclick="event.stopPropagation();playQuill(${f.n})" aria-label="Write in your journal about: ${escapeHtml(_playPlainText(f.text).slice(0, 40))}" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg><span>Write</span></button>`;
   // A spark beside the feather, on the lines on screen: three words, or a name (play-together 2026-12-27).
   const sk = (old || f.kind === 'aside' || !f.n) ? '' :
     `<button type="button" class="beat-quill beat-spark" data-spark-kind="words" onclick="event.stopPropagation();playSpark(${f.n},'words')" aria-label="Give me words for this moment" title="Three words from the Lore Table to spark an idea"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span>Words</span></button>` +
@@ -5415,7 +5438,7 @@ function _playPlainText(html) {
   return out.replace(/[ \t]+/g, ' ').trim();
 }
 
-function playClearFeed() { _playFeed = []; }
+function playClearFeed() { const kept = _playFeed.filter(f => f.keep); kept.forEach(f => { delete f.keep; f.kind = 'story'; }); _playFeed = kept; }
 
 /** Open a fresh Chronicle scene at a natural break in the Play loop. A whole campaign played from
     ▶ Play used to land in one undifferentiated scene, because nothing here ever started a new one. */
@@ -5736,7 +5759,7 @@ function _placeFight() {
     if (!_fightHomes[id] && el.parentNode !== slot) { const m = document.createComment('home:' + id); el.parentNode.insertBefore(m, el); _fightHomes[id] = m; }
     // A scene card on Play is always open: the Moria Fellowship Phase arrived folded, and its title
     // (a help term) opened help instead of unfolding it (playtest 6, L5).
-    if (want[id]) { if (el.parentNode !== slot) slot.appendChild(el); el.classList.remove('collapsed'); const fb = el.querySelector(':scope > h3.card-title > .card-fold'); if (fb) fb.setAttribute('aria-expanded', 'true'); }
+    if (want[id]) { if (el.parentNode !== slot) slot.appendChild(el); el.classList.remove('collapsed'); const fb = el.querySelector(':scope > h3.card-title .card-fold'); if (fb) fb.setAttribute('aria-expanded', 'true'); }
     else if (el.parentNode === slot && _fightHomes[id]) _fightHomes[id].parentNode.insertBefore(el, _fightHomes[id]);
   });
   const on = !!kind;
@@ -6255,7 +6278,9 @@ function playEventSkip() {
   const applied = playTells(() => skipJourneyEventRoll());
   // A good event let go says what was missed: "Let it happen" on a Short Cut never said whether the
   // day was saved (panel 2026-12-26).
-  const missed = !applied && eff && eff.label ? ` Without the roll you do not get it (${escapeHtml(eff.label)}).` : '';
+  // "Without the roll you do not get it (−1 day off the journey)" read as a penalty (play-together
+  // S10): say plainly that a good thing was missed and nothing was lost.
+  const missed = !applied && eff && eff.label ? ` You miss what it offered (${escapeHtml(eff.label.replace(/^−1 day off the journey$/, 'a day saved on the journey'))}) — nothing is lost, you just do not gain it.` : '';
   playSay(pend ? `You let it pass without testing yourself against it — ${escapeHtml(/^the /i.test(pend.eventName || '') ? pend.eventName : 'the ' + (pend.eventName || 'event'))} takes its course${applied ? ': ' + _tidyApplied(applied) : ''}.${missed}`
                : 'You let it pass.');
   renderHud();
@@ -6332,7 +6357,7 @@ async function playSetOut() {
   // region, Forced March, mount and Peril — without a word. Never destroy a journey silently.
   const live = char.journey;
   if (live && live.active) {
-    const covered = `${parseInt(live.currentHex) || 0} / ${parseInt(live.totalHexes) || 0} hexes`;
+    const covered = `${parseInt(live.currentHex) || 0} / ${parseInt(live.totalHexes) || 0} stretches`;
     const go = await showModal({
       title: '🥾 You are already on the road',
       message: `A journey to <strong>${escapeHtml(live.destination || 'somewhere')}</strong> is under way — ${covered} covered.` +
@@ -6371,11 +6396,12 @@ async function playSetOut() {
     message: byMap ? `By the map, ${escapeHtml(dest)} is ${byMap} stretches from ${escapeHtml(here)}.` : 'Roughly. This only sets how many times you travel before you arrive.',
     buttons: [
       ...(byMap ? [{ label: `By the map — ${byMap} stretches`, value: byMap }] : []),
-      { label: 'Close by — a few days', value: 4 },
-      { label: 'A fair way — several days', value: 9 },
-      { label: 'Far — a long road', value: 18 },
+      // Only the usual answer stands out: five identical red buttons gave no lead (play-together S5).
+      { label: 'Close by — a few days', value: 4, secondary: !!byMap },
+      { label: 'A fair way — several days', value: 9, secondary: !!byMap },
+      { label: 'Far — a long road', value: 18, secondary: !!byMap },
       // Moria's journeys are measured in the dark, not on the map of Middle-earth.
-      ...((typeof isMoria === 'function' && isMoria()) ? [] : [{ label: '🗺 Plan it in full — map, mount, lands, peril', value: 'plan' }]),
+      ...((typeof isMoria === 'function' && isMoria()) ? [] : [{ label: '🗺 Plan it in full — map, mount, lands, peril', value: 'plan', secondary: true }]),
       { label: 'Cancel', value: null, cancel: true }
     ]
   });
@@ -7760,7 +7786,12 @@ async function askHowYouPlay() {
 async function playBeginStory() {
   const asked = char.playWhere || char.striderMode || char.moriaMode || (typeof tableActive === 'function' && tableActive());
   if (!asked && await askHowYouPlay() !== 'solo') return renderPlay();
-  await sagaBegin(); renderPlay();
+  // The question is skipped when the answer is already known, and nothing said so (play-together S2).
+  const remembered = !char.playWhere && (char.striderMode || char.moriaMode) && !(typeof tableActive === 'function' && tableActive());
+  if (remembered) { char.playWhere = 'solo'; saveCharacter(); }
+  await sagaBegin();
+  if (remembered && char.saga && char.saga.started) playSay(`You are playing on your own, with the solo rules — as chosen before. <small>To change it: Menu → Alone or at a table?</small>`, 'aside');
+  renderPlay();
 }
 
 /* ---------- TEACHING CARDS (storybook stage 5) ----------
@@ -7769,7 +7800,7 @@ async function playBeginStory() {
 const TEACH = {
   start:   ['i-feather', 'How to play', 'Tap a card to act. The story comes in beats — tap it to read on. Your hero is in the circle at the top: the red ring is Endurance (your health), the gold ring is Hope (spirit you spend for an extra die).'],
   roll:    ['i-dice', 'A roll', 'One big die and a die for each rank of skill. Reach the Target Number to succeed. An Eye on the big die is bad luck; the Rune is the best there is.'],
-  road:    ['i-boot', 'The road', 'Travel a stretch at a time (about a day\'s walk). Each stretch is a roll of your Travel skill — how well you journey. Things happen on the way. The tiredness of the road (Travel Fatigue) lands on you when you arrive.'],
+  road:    ['i-boot', 'The road', 'Travel a stretch at a time (about a day\'s walk). Each stretch starts with a roll of your Travel skill: it decides how far you get before the next thing happens on the way. Then tap Something happens to meet it. The tiredness of the road (Travel Fatigue) lands on you when you arrive.'],
   fight:   ['i-swords', 'A fight', 'Tap a foe to strike it. Then each foe strikes back. Your stance trades safety for force. At 0 Endurance you fall.'],
   council: ['i-users', 'A council', 'You are winning someone over. Tap a skill to speak. The candles are your time; the tally is how far you have come.'],
   shadow:  ['i-rain', 'Shadow', 'Shadow eats into your Hope (the dark part of the gold ring). When they meet you are Miserable. Rest between adventures washes some away.'],
@@ -7784,10 +7815,12 @@ function teachDue(fight) {
     ['start', !!s.started],
     ['fight', !!fight && !(char.battle && char.battle.active)],
     ['council', window._playSceneKind === 'council'],
+    // The roll lesson comes at the first roll: last in the queue, it arrived after two Travel rolls
+    // had already been made and read (play-together S11).
+    ['roll', !!(history && history.length)],
     ['wounded', !!char.wounded],
     ['shadow', (parseInt(char.shadow) || 0) + (parseInt(char.scars) || 0) > 0],
-    ['road', !!j.active && ['journey', 'home'].includes(s.step)],
-    ['roll', !!(history && history.length)]
+    ['road', !!j.active && ['journey', 'home'].includes(s.step)]
   ];
   const hit = order.find(([k, on]) => on && !seen['solo_' + k]);
   if (!hit) return null;
@@ -7796,6 +7829,8 @@ function teachDue(fight) {
   const k = hit[0], at = { k, step: s.step || '', n: typeof _playFeedN !== 'undefined' ? _playFeedN : 0 };
   const was = window._teachShownAt;
   if (was && was.k === k && (was.step !== at.step || at.n - was.n >= 4)) { _teachMark(k); return teachDue(fight); }
+  // A lesson that was on screen and gives way to a newer one has been read: it must not come back.
+  if (was && was.k !== k && !seen['solo_' + was.k]) _teachMark(was.k);
   if (!was || was.k !== k) window._teachShownAt = at;
   return k;
 }
@@ -7855,7 +7890,17 @@ function playWelcomeBack() {
   try { (owedChoices() || []).filter(o => !/claimMilestone/.test(o.fn)).forEach(o => waiting.push(String(o.label || '').replace(/^\S+\s/u, '').replace(/<[^>]+>/g, '').toLowerCase())); } catch (e) {}
   const sp = parseInt(char.skillPts) || 0, ap = parseInt(char.advPts) || 0;
   if ((sp || ap) && s.step === 'fellowship') waiting.push(`${sp} Skill and ${ap} Adventure points wait to be spent`);
+  // The newest results after your own last line: the Story screen's lines live in memory, so the
+  // Stealth success and the Oracle's twist words just before closing the app vanished from it
+  // (play-together S19). They are in the journal; say them here too.
+  let recent = [];
+  if (!s.lastLine) {
+    const lastOwn = own.length ? ents.lastIndexOf(own[own.length - 1]) : -1;
+    recent = ents.slice(lastOwn + 1).filter(e => e.kind !== 'prose' && e.source === 'play').slice(-3)
+      .map(e => _recapLine(e.text)).filter(t => t && !lines.includes(escapeHtml(t)));
+  }
   playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.` +
+    (recent.length ? `<span class="wb-recent"><small>Just before you stopped:</small><span>${recent.map(t => `<span>${escapeHtml(t)}</span>`).join('')}</span></span>` : '') +
     (waiting.length ? ` <small>Waiting for you: ${escapeHtml(waiting.slice(0, 3).join('; '))}.</small>` : ''), 'aside');
   // A road event you had not answered comes back with its card (and its Words / Name), not just a
   // line of recap: reopening the app at a Short Cut showed only "Welcome back" (play-together 2026-12-27).

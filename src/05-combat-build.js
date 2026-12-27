@@ -1393,7 +1393,7 @@ const FOE_POOLS = {
 };
 const FOE_WORDS = [
   ['wolves', /wolf|wolves|warg|hound|howl|stalking/], ['spiders', /spider|web/],
-  ['undead', /dead|wight|barrow|ghost|haunt|tomb|wraith/], ['trolls', /troll/],
+  ['undead', /dead|wight|barrow|ghost|haunt|tomb|wraith|crypt|grave|cairn|curse|spirit|corpse/], ['trolls', /troll/],
   ['orcs', /orc|goblin|uruk/], ['servants', /servants of the enemy|spy|spies|assassin|númenórean|sorcer/],
   ['bandits', /bandit|robber|ruffian|thie|outlaw|brigand|ambush/], ['beasts', /bear|beast|boar/]
 ];
@@ -1425,7 +1425,18 @@ function foeContext() {
     const h = huntThreshold(char); eyeNear = h > 0 && (parseInt(char.eyeAwareness) || 0) >= h - 2;
   }
   const end = parseInt(char.endCur) || 0, endMax = parseInt(char.endMax) || 1;
-  return { land, terrain, story, eyeNear, hurt: end < endMax / 2, place: (jr.destination || '').trim() };
+  // What the player has been told and written lately: the Oracle's words and their own lines. It
+  // offered an Orc Guard in a cursed crypt where the story had built up the restless dead
+  // (play-together S25), because it read only the land and the journey event.
+  let told = '';
+  try {
+    const sid = journal && journal.activeSceneId;
+    told = (journal.entries || []).filter(e => !sid || e.sceneId === sid).slice(-8).map(e => e.text || '').join(' ');
+    if (typeof _playFeed !== 'undefined') told += ' ' + _playFeed.slice(-8).map(f => f.text || '').join(' ');
+    told = told.replace(/<[^>]+>/g, ' ');
+  } catch (e) {}
+  const fights = (char.timeline || []).filter(t => t.type === 'combat').length;
+  return { land, terrain, story, told, eyeNear, hurt: end < endMax / 2, place: (jr.destination || '').trim(), firstFight: !fights };
 }
 function _foeExists(n) { return allBestiary().some(b => b.name === n); }
 function _foePoolWeights(ctx) {
@@ -1435,6 +1446,8 @@ function _foePoolWeights(ctx) {
   Object.entries(FOE_LAND[ctx.land] || {}).forEach(([k, n]) => add(k, n));
   const words = (ctx.story + ' ' + ctx.place).toLowerCase();
   FOE_WORDS.forEach(([k, re]) => { if (re.test(words)) add(k === 'orcs' && ctx.terrain === 'moria' ? 'goblins' : k, 30); });
+  const told = String(ctx.told || '').toLowerCase();
+  FOE_WORDS.forEach(([k, re]) => { if (re.test(told)) add(k === 'orcs' && ctx.terrain === 'moria' ? 'goblins' : k, 20); });
   Object.keys(w).forEach(k => { if (w[k] <= 0 || !FOE_POOLS[k]) delete w[k]; });
   return w;
 }
@@ -1453,6 +1466,9 @@ function suggestFoes(opt) {
   }
   const why = [], tierWhy = [];
   if (ctx.story) why.push(`The story: ${ctx.story}.`);
+  { const hits = []; const t = String(ctx.told || '');
+    FOE_WORDS.forEach(([k, re]) => { const m = t.toLowerCase().match(re); if (m && k === pool) hits.push(m[0]); });
+    if (hits.length && !ctx.story) why.push(`Your story so far speaks of ${hits.map(h => `“${h}”`).join(', ')}.`); }
   if (LAND_NAME[ctx.land]) why.push(`You are in ${LAND_NAME[ctx.land]}.`);
   let tier = 0;
   if (opt.tier !== undefined) tier = opt.tier;
@@ -1489,9 +1505,13 @@ function suggestFoes(opt) {
   const roll = Math.floor(Math.random() * 6) + 1;           // how many: a Success die
   const weak = names(0);
   let minions = [];
-  if (tier === 0) minions = Array(roll >= 6 ? 2 : roll >= 4 ? 1 : 0).fill(lead);
+  if (opt.alone) minions = [];
+  else if (tier === 0) minions = Array(roll >= 6 ? 2 : roll >= 4 ? 1 : 0).fill(lead);
   else if (weak.length && roll >= (tier === 1 ? 5 : 6)) minions = [weak[0]];
   why.push(..._tierReasons(tier));
+  // A first fight is a lesson, not a wall: two Highway Robbers took a fresh Hobbit from 20 Endurance
+  // to 0 in two rounds (play-together P5). Say so before the fight, and point at Easier.
+  if (ctx.firstFight && (tier > 0 || minions.length)) why.push(`Your first fight: one hero against ${minions.length ? 'more than one foe' : TIER_NAME[tier]} can go badly fast. Tap Easier for ${tier > 0 ? 'a gentler foe' : 'just one'}.`);
   if (pool === 'trolls') why.push('Trolls are deadly — think about hiding, fleeing or outwitting it before you fight.');
   return { pool, tier, lead, minions, roll, why, ctx };
 }
@@ -1514,7 +1534,7 @@ function renderFoeSuggest(opt) {
     ${sg.battle ? `<button type="button" class="btn btn-secondary btn-block" onclick="document.getElementById('bestiary-overlay').classList.remove('show');prepBandBattle(window._foeSug.band, 'suggest')">Fight it as a Battle, with your Band</button>` : ''}
     <div class="foe-sug-row">
       <button type="button" class="btn btn-secondary" onclick="renderFoeSuggest({not:window._foeSug.pool})">Something else</button>
-      <button type="button" class="btn btn-secondary" data-bot="foe-easier" onclick="renderFoeSuggest({pool:window._foeSug.pool,tier:window._foeSug.tier-1})"${sg.tier === 0 ? ' hidden' : ''}>Easier</button>
+      <button type="button" class="btn btn-secondary" data-bot="foe-easier" onclick="renderFoeSuggest(window._foeSug.tier === 0 ? {pool:window._foeSug.pool,tier:0,alone:true} : {pool:window._foeSug.pool,tier:window._foeSug.tier-1})"${sg.tier === 0 && !sg.minions.length ? ' hidden' : ''}>Easier</button>
       <button type="button" class="btn btn-secondary" onclick="renderFoeSuggest({pool:window._foeSug.pool,tier:window._foeSug.tier+1})"${sg.tier === 2 ? ' hidden' : ''}>Harder</button>
     </div>
     <div class="foe-sug-or">Or choose any foe yourself:</div></div>`;

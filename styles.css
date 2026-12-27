@@ -171,6 +171,9 @@
     border-bottom: 1px solid var(--line);
     padding: var(--sp-2) var(--sp-4) 0;
     position: sticky; top: 0; z-index: 100;
+    /* In the iPhone home-screen app the page runs under the status bar: the header's background
+       covers it, so a scrolled (or folded) header never sits under the clock (play-together S4). */
+    margin-top: calc(-1 * var(--safe-top, 0px)); padding-top: calc(var(--safe-top, 0px) + var(--sp-2));
   }
   .header-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
   .char-name {
@@ -664,7 +667,7 @@
 .card-fold { float: right; width: 44px; height: 44px; margin: -12px -12px -12px 4px; padding: 0; border: 0; background: none; color: var(--text-faint); cursor: pointer; font: 16px/1 var(--font-body); }
 .card-fold::before { content: '⌄'; display: inline-block; transition: transform .15s; }
 .card.collapsed .card-fold::before { transform: rotate(-90deg); }
-.card h2.collapsible:has(> .card-fold)::after, .card h3.card-title.collapsible:has(> .card-fold)::after { content: none; }
+.card h2.collapsible:has(.card-fold)::after, .card h3.card-title.collapsible:has(.card-fold)::after { content: none; }
 .card h2.collapsible::after, .card h3.card-title.collapsible::after { content: '⌄'; color: var(--text-faint); font-family: var(--font-body); font-size: 16px; float: right; line-height: 1; transition: transform .15s var(--ease); }
 .card.collapsed h2.collapsible::after, .card.collapsed h3.card-title.collapsible::after { transform: rotate(-90deg); }
 .card.collapsed h2.collapsible, .card.collapsed h3.card-title.collapsible { margin-bottom: 0; }
@@ -1699,7 +1702,7 @@ input[type="radio"]:checked::after { content: ''; position: absolute; inset: 3px
 /* Header folds to one line on scroll (round 4, phones) */
 @media (max-width: 639px), (max-width: 899px) and (orientation: portrait), (max-width: 899px) and (min-height: 541px) {
   .header, .header .hud, .header nav.tabs { transition: padding .18s var(--ease, ease); }
-  body.hdr-slim .header { display: flex; align-items: center; gap: var(--sp-2, 8px); padding-top: 4px; padding-bottom: 4px; cursor: pointer; }
+  body.hdr-slim .header { display: flex; align-items: center; gap: var(--sp-2, 8px); padding-top: calc(var(--safe-top, 0px) + 4px); padding-bottom: 4px; cursor: pointer; }
   body.hdr-slim .header-row { flex: 0 0 auto; min-height: 34px; gap: 4px; }
   /* The Menu stays in the folded header: a player who had scrolled down could not find it at all
      (UX bots, 2026-12-08 — the Battle task stalled on "Couldn't find Menu"). */
@@ -2988,7 +2991,7 @@ button.xp-token:hover, button.xp-token:focus-visible { background: color-mix(in 
 .foe-sug-main small { color: var(--text-muted); font-size: var(--fs-xs); }
 .foe-sug-why { margin: 6px 0 8px; font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.4; }
 .foe-sug-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-.foe-sug-row .btn { flex: 1 1 0; min-width: 0; }
+.foe-sug-row .btn { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: normal; hyphens: none; }
 .foe-sug-or { margin-top: 10px; font-size: var(--fs-xs); color: var(--text-muted); }
 .roll-banner .rb-said { margin-top: 6px; font-size: var(--fs-md); font-weight: 700; color: var(--ink); }
 
@@ -3230,7 +3233,7 @@ body.night #ch-oracle-q, body.night #ch-search, body.night #history-search, body
 .beat-next { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-family: var(--font-body); font-size: var(--fs-sm); font-weight: 700; color: var(--gold); animation: nudge 1.4s ease-in-out infinite; }
 .beat-next .ic { width: 16px; height: 16px; }
 @keyframes nudge { 50% { transform: translateX(4px); } }
-#play-body.beats-waiting .play-choices, #play-body.beats-waiting .play-next { display: none; }
+#play-body.beats-waiting .play-choices, #play-body.beats-waiting .play-next, #play-body.beats-waiting .ms-banner, #play-body.beats-waiting .ms-fold { display: none; }   /* B4: one thing wants the tap at a time */
 @media (prefers-reduced-motion: reduce) { .ps-svg, .beat-next, .story-beat .beat-cur { animation: none; } }
 
 /* Choice cards: two columns of big picture cards, a few words each */
@@ -3689,3 +3692,11 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .bboard .bb-powers li { margin-bottom: 6px; }
 .bboard .bb-powers em { color: rgba(246, 234, 214, .65); }
 .bboard .bb-fell-use { display: block; margin-top: 6px; width: 100%; }
+
+/* Welcome back: the newest results before the app was closed (play-together S19). */
+.wb-recent { display: block; margin-top: 6px; }
+.wb-recent > span { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.wb-recent > span > span { padding-left: 10px; border-left: 2px solid var(--gold); }
+/* The feather says what it does, like Words and Name beside it (play-together B1). */
+.beat-quill:not(.beat-spark):has(> span) { width: auto; padding: 0 10px; gap: 4px; border-radius: 999px; font-family: var(--font-body); font-size: var(--fs-xs); }
+.beat-quill:not(.beat-spark) > span { line-height: 1; }

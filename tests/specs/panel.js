@@ -339,7 +339,7 @@ module.exports = {
       return { pill, weary, skip };`);
     checks.push({ ok: !res.err && /20 vs 12/.test(res.pill), msg: `the dice pill reads "20 vs 12", not a fraction (${JSON.stringify(res.pill)})` });
     checks.push({ ok: !res.err && /Weary/.test(res.weary), msg: `a roll made while Weary says the 1–3s counted as nothing (${JSON.stringify(res.weary)})` });
-    checks.push({ ok: !res.err && /do not get it/.test(res.skip) && /day/.test(res.skip), msg: `letting a Short Cut pass says the day is not saved (${JSON.stringify(res.skip)})` });
+    checks.push({ ok: !res.err && /nothing is lost/.test(res.skip) && /day saved/.test(res.skip), msg: `letting a Short Cut pass says the day is not saved (${JSON.stringify(res.skip)})` });
 
     // ---- C11. Welcome back says what is waiting; the new errand is said once ----
     const wb = await safe(reset + `

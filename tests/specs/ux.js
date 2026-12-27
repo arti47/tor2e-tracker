@@ -719,7 +719,7 @@ module.exports = {
       const c = titles('council').join('|');
       // round 4: the tab opens on a chooser, then the Council, then the Endeavour
       out.council = c.indexOf('What are you facing?') < c.indexOf('Set up the Council') &&
-                    c.indexOf('Council Log') < c.indexOf('Set up the Endeavour') &&
+                    c.indexOf('Council Log') < c.indexOf('Set up the long task') &&
                     c.indexOf('Endeavour Log') < c.indexOf('Past Councils');
       // Gear: opens on something editable, not the read-only summary.
       const g = titles('gear');

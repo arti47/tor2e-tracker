@@ -1020,6 +1020,9 @@ function claimMilestone(i, auto) {
   const why = (typeof MILESTONE_WHY !== 'undefined' && MILESTONE_WHY[m.name]) || '';
   if (typeof playSay === 'function' && char.saga && char.saga.started) {
     playSay(`<strong>Milestone:</strong> ${why ? escapeHtml(why) + ' — ' : ''}${award}, to improve your hero later. <small>(${escapeHtml(m.name)})</small>`, 'aside');
+    // Kept through the next clearing of the Story screen: arriving claims the journey's milestone,
+    // then the new place clears the screen, and the line was gone (play-together S15).
+    try { if (typeof _playFeed !== 'undefined' && _playFeed.length) _playFeed[_playFeed.length - 1].keep = true; } catch (e) {}
     try { if (typeof pushBlock === 'function') pushBlock('auto', 'note', `Milestone: ${m.name}. ${award}.`, 'milestone'); } catch (e) {}
   }
   if (auto && typeof showToast === 'function') {

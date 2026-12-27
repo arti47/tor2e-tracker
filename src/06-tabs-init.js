@@ -2067,7 +2067,7 @@ function initCollapsibleCards() {
 function setCardCollapsed(card, on) {
   const h = card.querySelector(':scope > h2, :scope > h3.card-title');
   card.classList.toggle('collapsed', on);
-  const fb = h && h.querySelector(':scope > .card-fold'); if (fb) fb.setAttribute('aria-expanded', on ? 'false' : 'true');
+  const fb = h && h.querySelector('.card-fold'); if (fb) fb.setAttribute('aria-expanded', on ? 'false' : 'true');
   const key = card.dataset.ckey; if (!key) return;
   const s = loadCollapsed();
   if (on) s[key] = 1; else delete s[key];
@@ -2214,6 +2214,17 @@ function overlayCloser(ov, loose) {
    Safari ignores user-scalable=no, so the pinch itself is stopped: Safari's gesture events here,
    and `touch-action: pan-x pan-y` on html for every other browser (styles.css). The map's own
    pinch is pointer events on its svg, which this does not touch. */
+/* Free-text boxes are not name or address fields: iOS offered "AutoFill Contact" with the player's
+   own name above the keyboard in the journal (play-together S13). Marked just before focus. */
+function _markNoAutofill(t) {
+  if (!t || !t.tagName) return;
+  const free = t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|)$/i.test(t.getAttribute('type') || ''));
+  if (free && !t.hasAttribute('autocomplete')) { t.setAttribute('autocomplete', 'off'); t.setAttribute('autocorrect', 'on'); }
+}
+function initNoAutofill() {
+  ['pointerdown', 'focusin'].forEach(ev => document.addEventListener(ev, e => _markNoAutofill(e.target), true));
+  document.querySelectorAll('textarea, input').forEach(_markNoAutofill);
+}
 function initNoZoom() {
   const stop = e => e.preventDefault();
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, stop, { passive: false }));
@@ -2297,6 +2308,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof Sync !== 'undefined') Sync.init();   // P3: boot cloud sync if configured; else a no-op (stays local)
   initA11y();                                      // P8: dialog/focus/keyboard accessibility
   if (typeof initTaplog === 'function') initTaplog();   // Record my taps (off until switched on)
+  initNoAutofill();
   initNoZoom();                                    // the page does not pinch-zoom (Menu → Text size instead)
   if (typeof initSparkRows === 'function') initSparkRows();   // Give me words / a name under the form fields
   if (typeof pruneEmptyHeroes === 'function') pruneEmptyHeroes(activeCharId);   // blank heroes nobody started
@@ -2408,7 +2420,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.p
    left six buttons blank). User writing (Chronicle prose, history, form fields) is never touched. */
 const EMOJI_ICON = {
   '🎲': 'i-dice', '🗡': 'i-swords', '⚔': 'i-swords', '📜': 'i-scroll', '🛡': 'i-shield', '✨': 'i-sparkles', '🌟': 'i-star', '⭐': 'i-star',
-  '🎉': 'i-sparkles', '🔮': 'i-sparkles', '🔥': 'i-flame', '🌙': 'i-moon', '🌑': 'i-moon', '☀': 'i-sun', '⛺': 'i-tent', '🏕': 'i-tent',
+  '🎉': 'i-sparkles', '🔮': 'i-sparkles', '🔥': 'i-flame', '🌙': 'i-moon', '🌑': 'i-moon', '☀': 'i-sun', '⛺': 'i-tent', '🏕': 'i-tent', '🛏': 'i-moon', '🛌': 'i-moon',
   '🏛': 'i-castle', '🏰': 'i-castle', '✍': 'i-feather', '🪶': 'i-feather', '🎒': 'i-pack', '🔨': 'i-hammer', '⚒': 'i-hammer',
   '❤': 'i-heart', '🩸': 'i-drop', '🧭': 'i-compass', '🥾': 'i-steps', '🏃': 'i-steps', '🚶': 'i-person', '⛰': 'i-mountain',
   '🏔': 'i-mountain', '💀': 'i-skull', '☠': 'i-skull', '👥': 'i-users', '🤝': 'i-users', '👑': 'i-crown', '💎': 'i-gem',

@@ -911,7 +911,7 @@ module.exports = {
       char.saga = Object.assign(char.saga || {}, { started: true, premise: 'x', step: 'journey' }); char.journey.currentHex = 5; saveCharacter();
       openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 450));
       const m = document.querySelector('#play-body .live-map');
-      const out = { map: !!m, here: !!(m && m.querySelector('.lm-here')), cap: m ? /5 of \\d+ hexes/.test(m.textContent) : false };
+      const out = { map: !!m, here: !!(m && m.querySelector('.lm-here')), cap: m ? /5 of \\d+ stretches/.test(m.textContent) : false };
       if (m) m.click(); out.view = document.getElementById('map-overlay').classList.contains('view-only') && document.getElementById('map-overlay').classList.contains('show');
       closeMapPicker(); char.journey.active = false; saveCharacter();
       return out;`);

@@ -523,13 +523,13 @@ function liveRouteMap(j) {
   });
   if (j.nextEventHex && j.nextEventHex > i && j.nextEventHex < P.length) { const [x, y] = P[j.nextEventHex]; marks += `<path class="lm-next" d="M${x.toFixed(1)} ${(y - 7).toFixed(1)} l6 7 -6 7 -6-7z"/>`; }
   const land = journeyRegionNow(j);
-  return `<button type="button" class="live-map" onclick="openMapPicker('view')" aria-label="Your journey on the map — ${i} of ${P.length - 1} hexes; tap to open the map">
+  return `<button type="button" class="live-map" onclick="openMapPicker('view')" aria-label="Your journey on the map — ${i} of ${P.length - 1} stretches; tap to open the map">
     <svg viewBox="${vx.toFixed(1)} ${vy.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="xMidYMid slice">
       <image href="${MAP_DATA.img}" width="${MAP_DATA.W}" height="${MAP_DATA.H}"/>
       <polyline class="lm-ahead" points="${ahead}"/><polyline class="lm-done" points="${done}"/>${marks}
       <g class="lm-here" transform="translate(${hx.toFixed(1)},${hy.toFixed(1)})"><circle r="6"/><path d="M0 -4 v-15 l10 4 -10 4"/></g>
     </svg>
-    <span class="lm-cap">${i} of ${P.length - 1} hexes · ${land} Land here · tap for the map</span></button>`;
+    <span class="lm-cap">${i} of ${P.length - 1} stretches · ${land} Land here · tap for the map</span></button>`;
 }
 function _mapShowJourney() {
   const j = char.journey || {};

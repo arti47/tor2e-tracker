@@ -1265,9 +1265,9 @@
   </div>
 
   <div class="card" id="se-setup-card" style="display:none">
-    <h3 class="card-title" id="endeavour-setup-title" data-hint="Resistance">Set up the Endeavour</h3>
-    <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5">A Skill Endeavour is a complicated task that requires multiple rolls — searching a wide area, fortifying a steading, deciphering a riddle. Players accumulate successes equal to Resistance within the Time Limit.</p>
-    <p class="hint" style="text-align:left;margin:0 0 10px"><strong>Not sure?</strong> Leave these as they are and press <em>Begin Endeavour</em> at the bottom.</p>
+    <h3 class="card-title" id="endeavour-setup-title" data-hint="Resistance">Set up the long task</h3>
+    <p class="hint" style="text-align:left;margin-bottom:10px;line-height:1.5">A long, hard task takes several rolls — searching a wide area, fortifying a steading, working out a riddle. Each success brings you closer; finish before your tries run out. (The rulebook calls it a <em>Skill Endeavour</em>.)</p>
+    <p class="hint" style="text-align:left;margin:0 0 10px"><strong>Not sure?</strong> Leave these as they are and press <em>Begin the long task</em> at the bottom.</p>
     <div class="field"><label>Task</label><input id="se-task" placeholder="e.g. Search the ruins"></div>
     <div class="spark-row" data-spark="words"></div>
     <div style="margin-top:10px">
@@ -1291,13 +1291,13 @@
     <div style="margin-top:10px">
       <label style="font-size:var(--fs-xs);color:var(--red-dark);text-transform:uppercase;letter-spacing:0.5px;font-weight:600">What does failing cost?</label>
       <div class="seg-btns" id="se-risk-pick" style="margin-top:4px">
-        <button class="seg-btn active" data-val="standard">Standard</button>
-        <button class="seg-btn" data-val="hazardous">Hazardous</button>
-        <button class="seg-btn" data-val="foolish">Foolish</button>
+        <button class="seg-btn active" data-val="standard">Standard · a setback</button>
+        <button class="seg-btn" data-val="hazardous">Hazardous · each miss hurts</button>
+        <button class="seg-btn" data-val="foolish">Foolish · one miss is a disaster</button>
       </div>
       <p class="hint" id="se-risk-hint" style="text-align:left;margin-top:6px"></p>
     </div>
-    <button class="add-row-btn primary" data-bot="scene-act" data-bot-act="startSkillEndeavour" onclick="startSkillEndeavour()" style="width:100%;margin-top:14px">▶ Begin Endeavour</button>
+    <button class="add-row-btn primary" data-bot="scene-act" data-bot-act="startSkillEndeavour" onclick="startSkillEndeavour()" style="width:100%;margin-top:14px">▶ Begin the long task</button>
   </div>
 
   <div class="card" id="se-active-card" style="display:none">
@@ -2202,9 +2202,9 @@
 
     <details class="menu-sec">
       <summary class="menu-group"><svg class="ic mg-ic" aria-hidden="true"><use href="#i-users"/></svg>Heroes</summary>
-      <button onclick="openPregens()">Ready-made heroes</button>
+      <button onclick="openPregens()">Ready-made heroes <small>pick one and play</small></button>
       <button onclick="openBuild()">Creation steps (Build)</button>
-      <button onclick="newCharacter();toggleMenu()">New blank hero</button>
+      <button onclick="newCharacter();toggleMenu()">New blank hero <small>start empty, build your own</small></button>
       <button onclick="openShare()">Share this hero (link / QR)</button>
       <button onclick="openTimeline()">Campaign timeline</button>
     </details>

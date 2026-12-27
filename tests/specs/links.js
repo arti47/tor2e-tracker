@@ -3226,6 +3226,103 @@ module.exports = {
     checks.push({ ok: !pierce.err && pierce.saved && pierce.offered && pierce.locked && pierce.asked && pierce.wounded && pierce.cleared,
       msg: `A Piercing Blow left unanswered by a reload is kept, offered again on the battle board, and taken as a Wound when answered (${JSON.stringify(pierce)})` });
 
+    // ---- "Fix everything" from the play-together session (2026-12-27): each a player-visible check ----
+    const fx = await safe(reset + `
+      const out = {}; const wait = ms => new Promise(r => setTimeout(r, ms));
+      const realRand = Math.random, realModal = window.showModal, realPrompt = window.promptStyled, realAlert = window.alertStyled;
+      try {
+        char.saga.step = 'location'; char.experienceMode = 'milestone'; char.timeline = []; saveCharacter(); openNavGroup('play');
+        // S25 — the suggester reads the story's own words (a crypt, a curse) as well as the land
+        const w0 = (_foePoolWeights(foeContext()).undead || 0);
+        pushBlock('prose', 'note', 'We enter the crypt; a curse hangs on the stones.', 'manual');
+        const w1 = (_foePoolWeights(foeContext()).undead || 0);
+        out.s25 = w1 - w0 >= 20;
+        // P5 — a first fight warns and offers Easier, even for an ordinary fight with followers
+        Math.random = () => 0.99;
+        const sgFirst = suggestFoes({ pool: 'bandits', tier: 0 });
+        out.p5warn = sgFirst.minions.length > 0 && sgFirst.why.some(x => /first fight/i.test(x));
+        openBestiary(); await wait(100);
+        renderFoeSuggest({ pool: 'bandits', tier: 0 }); await wait(50);
+        const easier = document.querySelector('#foe-suggest [data-bot="foe-easier"]');
+        out.p5easier = !!(easier && !easier.hidden);
+        if (easier) easier.click(); await wait(50);
+        out.p5alone = window._foeSug && window._foeSug.minions.length === 0;
+        // S24 — "Something else" never breaks inside a word
+        const se = [...document.querySelectorAll('#foe-suggest .foe-sug-row button')].find(b => /Something/.test(b.textContent));
+        const tn = [...se.childNodes].find(n => n.nodeType === 3 && /Something/.test(n.textContent));
+        const rg = document.createRange(); const i0 = tn.textContent.indexOf('Something'); rg.setStart(tn, i0); rg.setEnd(tn, i0 + 9);
+        out.s24 = rg.getClientRects().length === 1;
+        Math.random = realRand;
+        logTimeline('combat', 'Won the fight after 2 rounds — Orc Soldier (1 slain).');
+        out.p5later = !suggestFoes({ pool: 'bandits', tier: 1 }).why.some(x => /first fight/i.test(x));
+        document.getElementById('bestiary-overlay').classList.remove('show');
+        // S12 — the feather asks about the skill rolled
+        out.s12 = _quillPrompt({ text: 'Your Hunting roll succeeds — the Mishap goes your way.' }) === 'How did you track it down?';
+        // B1 — the feather says what it does
+        playSay('A line to write about.'); renderPlay(); await wait(50);
+        const q = [...document.querySelectorAll('#play-body .beat-quill:not(.beat-spark)')].pop();
+        out.b1 = !!q && /Write/.test(q.textContent);
+        // S15 — a milestone claimed just before the screen clears for a new place survives the clearing
+        playSay('You reach the gate.');
+        offerMilestone('Complete a meaningful journey'); playClearFeed();
+        out.s15 = _playFeed.some(f => /Milestone/.test(f.text));
+        // B4 — while lines wait, the milestone box does not compete with Read on
+        char.milestonesDue = [{ name: "Complete a patron's mission", sp: 1, ap: 1 }]; saveCharacter();
+        playSay('One.'); playSay('Two.'); playSay('Three.'); renderPlay(); await wait(50);
+        const ms = document.querySelector('#play-body .ms-banner, #play-body .ms-fold');
+        out.b4 = document.getElementById('play-body').classList.contains('beats-waiting') && (!ms || !ms.checkVisibility());
+        char.milestonesDue = []; for (let k = 0; k < 10 && document.querySelector('.story-beat.waiting'); k++) playNextBeat();
+        // S19 — reopening the app: the newest results after your own last line are on the Story screen
+        playSay('The Oracle answers: No — and worse. Betray · Deceptive · Enemy.', 'story', 'The Oracle answers No: Betray · Deceptive · Enemy.');
+        _playFeed.length = 0; sagaState().sessionDay = new Date().toDateString(); sagaState().inSession = true; sagaState().lastLine = null;
+        playWelcomeBack(); await wait(50);
+        out.s19 = _playFeed.some(f => /Just before you stopped/.test(f.text) && /Betray/.test(f.text));
+        // B2 — a failed Marching Test reads "Slow going", not failing and succeeding at once
+        showRollMoment({ label: 'Travel · Marching Test', outcome: 'FAIL', total: 8, tn: 13, feat: 4, dice: [2, 3] }); await wait(30);
+        out.b2 = ((document.querySelector('#roll-moment .rm-word') || {}).textContent || '') === 'Slow going';
+        if (typeof closeRollMoment === 'function') closeRollMoment();
+        // S11 — the roll lesson comes at the first roll, before the road's
+        { const all = JSON.parse(localStorage.getItem('tor2e-explained') || '{}'); all[activeCharId] = { solo_start: 1 }; localStorage.setItem('tor2e-explained', JSON.stringify(all)); }
+        window._teachShownAt = null; const st0 = sagaState().step; sagaState().step = 'journey'; char.journey = Object.assign({}, char.journey, { active: true });
+        if (!history.length) history.unshift({ label: 'Travel', outcome: 'FAIL', total: 8, tn: 13 });
+        out.s11k = teachDue(false); out.s11 = out.s11k === 'roll';
+        out.s7 = /decides how far you get/.test(TEACH.road[2]);
+        sagaState().step = st0; char.journey.active = false;
+        // S5 — "How far is it?" leads with the map's distance; the rest step back
+        let farBtns = null;
+        window.promptStyled = async () => 'Rivendell';
+        window.showModal = async (o) => { if (/How far/.test(o.title || '')) { farBtns = o.buttons; } return null; };
+        char.journey = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.journey)); sagaState().step = 'haven'; char.safeHaven = 'Bree'; saveCharacter();
+        await playSetOut();
+        out.s5 = !!farBtns && farBtns.filter(b => !b.secondary && !b.cancel && b.value !== null).length === 1 && /By the map/.test(farBtns[0].label);
+        window.showModal = realModal; window.promptStyled = realPrompt;
+        // B3 — the long task's risk choices say what they cost, in plain words
+        out.b3 = /each miss hurts/.test(document.querySelector('#se-risk-pick [data-val="hazardous"]').textContent) && /Begin the long task/.test(document.querySelector('#se-setup-card').textContent);
+        // S13 — the journal box is not an autofill field
+        openNavGroup('journal'); await wait(100);
+        const ta = document.querySelector('#panel-chronicle textarea'); ta.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ta.focus();
+        out.s13 = ta.getAttribute('autocomplete') === 'off'; ta.blur(); openNavGroup('play');
+        // S23 — the Rest card's bed is drawn, not an emoji
+        out.s23 = !!EMOJI_ICON['🛏'];
+        // S1 — the two hero rows say what each does
+        out.s1 = [...document.querySelectorAll('#menu-overlay button, .menu button')].some(b => /New blank hero/.test(b.textContent) && /build your own/.test(b.textContent));
+        // S4 — the header covers the status bar when the page scrolls under it
+        out.s4 = [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => /\\.header/.test(r.selectorText || '') && /safe-top/.test(r.style && r.style.marginTop || '')); } catch (e) { return false; } });
+      } catch (e) { out.err = String(e && e.stack || e).slice(0, 300); }
+      Math.random = realRand; window.showModal = realModal; window.promptStyled = realPrompt; window.alertStyled = realAlert;
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      return out;`);
+    const fxk = k => !fx.err && fx[k] === true;
+    checks.push({ ok: fxk('s25'), msg: `S25: the foe suggester reads the story's own words — a crypt and a curse point to the restless dead (${JSON.stringify(fx)})` });
+    checks.push({ ok: fxk('p5warn') && fxk('p5easier') && fxk('p5alone') && fxk('p5later'), msg: 'P5: a first fight warns, and Easier (even on an ordinary fight with followers) brings one foe; later fights do not warn' });
+    checks.push({ ok: fxk('s24'), msg: 'S24: "Something else" under the foe suggestion never breaks inside the word' });
+    checks.push({ ok: fxk('s12') && fxk('b1'), msg: 'S12 + B1: the feather says "Write" and asks about the skill rolled ("How did you track it down?")' });
+    checks.push({ ok: fxk('s15') && fxk('b4'), msg: 'S15 + B4: a milestone claimed as you arrive survives the new place clearing the screen, and waits while lines are still to read' });
+    checks.push({ ok: fxk('s19'), msg: 'S19: reopening the app shows the newest results "just before you stopped", not only your last own line' });
+    checks.push({ ok: fxk('b2') && fxk('s11') && fxk('s7'), msg: 'B2 + S7 + S11: a failed march reads "Slow going", the road lesson says why the Travel roll comes first, and the roll lesson comes at the first roll (' + JSON.stringify({ b2: fx.b2, s11: fx.s11, k: fx.s11k, s7: fx.s7 }) + ')' });
+    checks.push({ ok: fxk('s5') && fxk('b3'), msg: 'S5 + B3: "How far is it?" leads with the map\'s distance only, and the long task\'s risks say what they cost' });
+    checks.push({ ok: fxk('s13') && fxk('s23') && fxk('s1') && fxk('s4'), msg: 'S13 + S23 + S1 + S4: no autofill on the journal box, the bed is drawn, the hero rows say what they do, the header covers the status bar' });
+
     // On a phone, every text box is at least 16px, even one with an inline font-size: iPhone zooms in on
     // a smaller box, and with pinch-zoom off the page stayed zoomed and pushed sideways (2026-12-27).
     const tctx = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
