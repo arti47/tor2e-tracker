@@ -106,6 +106,26 @@ module.exports = {
     checks.push({ ok: !rm.err && rm.shown && /Success|Failure/.test(rm.word || '') && rm.dice >= 1 && /Awareness/.test(rm.sub || '') && rm.closed && rm.notElsewhere,
       msg: `a roll in the story is a full-screen moment — the dice, one word, what was rolled — and a tap goes back (${JSON.stringify(rm)})` });
 
+    // Play session S32: a roll from the skill list on the Story screen shows ITS OWN result on the dice card.
+    const rmt = await safe(`
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      const el0 = document.getElementById('roll-moment'); if (el0) el0.classList.remove('show');
+      history.length = 0;
+      const out = [];
+      for (let k = 0; k < 2; k++) {
+        const rp = window._rollPrompt; window._rollPrompt = async () => ({ go: true, picks: {} });
+        await playTrayRoll('Song'); window._rollPrompt = rp;
+        await new Promise(r => setTimeout(r, 30));
+        const el = document.getElementById('roll-moment'), h = history[0];
+        const want = h.total === '★' ? 'the Rune' : h.total + ' vs ' + h.tn;
+        out.push({ shown: !!el && el.classList.contains('show'), sub: el && el.querySelector('.rm-sub').textContent, want,
+          wordOk: !!el && (String(h.outcome).startsWith('SUCCESS') ? !/Failure/.test(el.querySelector('.rm-word').textContent) : /Failure/.test(el.querySelector('.rm-word').textContent)) });
+        if (el) el.click();
+      }
+      return out;`);
+    checks.push({ ok: !rmt.err && rmt.length === 2 && rmt.every(r => r.shown && r.wordOk && (r.sub || '').includes(r.want)),
+      msg: `a roll from the skill list shows its own result on the dice card, not the roll before (${JSON.stringify(rmt).slice(0, 300)})` });
+
     // The painted scene carries the mood: colour drains with Hope, the edges redden near the Hunt.
     const md = await safe(`
       const keep = { h: char.hopeCur, s: char.shadow, ea: char.eyeAwareness };
