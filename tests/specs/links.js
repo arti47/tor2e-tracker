@@ -3473,6 +3473,27 @@ module.exports = {
     checks.push({ ok: !touchFont.err && touchFont.coarse && touchFont.px >= 16 && !touchFont.small.length,
       msg: `On a phone the journal's writing box (and every visible text box) is at least 16px, so iPhone does not zoom in on it (${JSON.stringify(touchFont)})` });
 
+    // The folded fight heading in "The story so far" (a sheet): `.menu button` made the rename pencil a
+    // full-width block, the title was squeezed to nothing and ran over its summary (play session S34);
+    // and a fight line read "Slain!: The Barrow-wight falls" (S35).
+    const cgHead = await page.evaluate(async () => {
+      const out = {}; try {
+        loadPregen(4); setStriderMode(true); const s = sagaState(); s.started = true; s.step = 'location'; saveCharacter();
+        const sc = ensureActiveScene();
+        journal.combatGroups = [{ id: 'cgT', sceneId: sc.id, title: '⚔️ Combat vs Barrow-wight', renamed: false, collapsed: false, ongoing: false, summary: '1 foe · 1 slain · 3 rounds', startSnap: {} }];
+        journal.activeCombatId = 'cgT'; pushBlock('auto', 'dice', 'A blow lands.'); journal.activeCombatId = null; saveJournal();
+        openNavGroup('play'); renderPlay(); openStorySheet(); await new Promise(r => setTimeout(r, 400));
+        const head = [...document.querySelectorAll('#story-sheet-overlay [onclick^="toggleCombatGroup"]')].pop();
+        const t = head.querySelector('.cg-title').getBoundingClientRect(), m = head.querySelector('.cg-sum').getBoundingClientRect();
+        const ov = !(t.right <= m.left + 1 || m.right <= t.left + 1 || t.bottom <= m.top + 1 || m.bottom <= t.top + 1);
+        out.titleW = Math.round(t.width); out.overlap = ov;
+        closeStorySheet();
+        out.plain = _bbPlain('<b>Slain!</b> The Barrow-wight falls', 'Barrow-wight');
+        out.plainHit = _bbPlain('<b>Hit</b> The Barrow-wight loses 6 Endurance', 'Barrow-wight');
+      } catch (e) { out.err = String(e && e.message || e); } return out; });
+    checks.push({ ok: !cgHead.err && cgHead.titleW >= 80 && !cgHead.overlap && !/!:/.test(cgHead.plain) && /^Hit: /.test(cgHead.plainHit),
+      msg: `In "The story so far" the fight heading has room and does not run over its summary; a fight line never reads "Slain!:" (${JSON.stringify(cgHead)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

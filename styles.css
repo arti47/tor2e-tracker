@@ -3702,3 +3702,7 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .beat-quill:not(.beat-spark) > span { line-height: 1; }
 .ms-undo { min-height: 32px; padding: 2px 10px; margin-left: 4px; font-size: var(--fs-xs); }
 .bb-powers-why { margin: 6px 0; font-size: var(--fs-xs); }
+
+/* The folded fight heading in the Journal: inside a sheet, `.menu button` made the rename pencil a full-width
+   block and squeezed the title to nothing, so it ran over its summary (play session S34). */
+.cg-rename, .menu button.cg-rename { flex: 0 0 auto; width: auto; margin: 0 0 0 auto; min-height: 32px; min-width: 32px; padding: 4px 8px; background: none; border: 0; color: var(--text-muted); font-size: var(--fs-xs); cursor: pointer; text-align: center; }

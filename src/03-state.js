@@ -1857,11 +1857,11 @@ function renderChronicleTimeline() {
         const showCollapsed = (g ? g.collapsed !== false : true) && !hasOpen;
         const summary = g && !g.ongoing && g.summary ? g.summary : '';
         html += `<div style="margin:5px 0;border:1px solid var(--gold-soft);border-radius:var(--r-sm);overflow:hidden">
-            <div style="display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--gold-soft);cursor:pointer" onclick="toggleCombatGroup('${cid}')">
+            <div class="cg-head" style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:5px 8px;background:var(--gold-soft);cursor:pointer" onclick="toggleCombatGroup('${cid}')">
               <span style="font-size:var(--fs-xs);color:var(--ink)">${showCollapsed ? '▸' : '▾'}</span>
-              <span style="flex:1;min-width:0;font-weight:700;font-size:var(--fs-xs);color:var(--ink)">${escapeHtml(title)}${g && g.ongoing ? ' <span style="font-size:var(--fs-xs);background:var(--red);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle">LIVE</span>' : ''}</span>
-              ${summary ? `<span style="font-size:var(--fs-xs);color:var(--text-muted);text-align:right">${escapeHtml(summary)}</span>` : ''}
-              <button onclick="event.stopPropagation();renameCombatGroup('${cid}')" title="Rename" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:var(--fs-xs)">✎</button>
+              <span class="cg-title" style="flex:1 1 9em;min-width:0;font-weight:700;font-size:var(--fs-xs);color:var(--ink)">${escapeHtml(title)}${g && g.ongoing ? ' <span style="font-size:var(--fs-xs);background:var(--red);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle">LIVE</span>' : ''}</span>
+              ${summary ? `<span class="cg-sum" style="flex:0 1 auto;font-size:var(--fs-xs);color:var(--text-muted);text-align:right">${escapeHtml(summary)}</span>` : ''}
+              <button class="cg-rename" onclick="event.stopPropagation();renameCombatGroup('${cid}')" title="Rename this fight" aria-label="Rename this fight">✎</button>
             </div>`;
         if (showCollapsed) html += `<div style="padding:3px 10px;font-size:var(--fs-xs);color:var(--text-faint)">${run.length} line${run.length !== 1 ? 's' : ''} — tap to expand</div>`;
         else { html += `<div style="padding:2px 0">`; run.forEach(rb => { html += renderOne(rb); }); html += `</div>`; }
