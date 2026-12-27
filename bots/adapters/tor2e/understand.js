@@ -140,7 +140,7 @@ async function arrive(u) { await setOut(u); await toArrival(u); await readOn(u);
 module.exports = {
   // All a beginner is told, as a friend would put it.
   hint: "It's an app for playing The Lord of the Rings role-playing game; you can play it alone on your phone.",
-  sel: { card: ".card, .ccard, .menu, section", reason: "small, .ccard-sub, .hint", idea: ".place-chip, .np-chip", remind: ".beat-quote" },
+  sel: { card: ".card, .ccard, .menu, section", reason: "small, .ccard-sub, .hint", idea: ".place-chip, .np-chip, .gt-chip", remind: ".beat-quote" },
   talk: ["\\bRAW\\b", "Core Rules p\\.?\\s?\\d", "p\\.\\s?\\d{2,3}\\b"],
   // So every kind of result turns up in `play`: an ordinary success, a failure, a great success, the Eye, the Rune.
   dice: [[12, 7], [6, 4], [6, 3], [6, 2], [12, 2], [6, 1], [6, 2], [12, 9], [6, 6], [6, 6], [12, 11], [6, 3], [12, 12], [6, 5]],

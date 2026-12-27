@@ -7789,11 +7789,14 @@ function guidedTurnHtml(s, choices) {
   if (t.step === 'want') {
     const errand = _gtShort(s.premise || '', 70);
     const chips = [];
+    // The errand is often worded as news ("Word came that orcs…"), so it is offered as "Follow my
+    // errand" with the errand under it, never spliced into "X wants to …" (beginner screens 2026-12-27).
+    const ERR = 'follow the errand';
     if (t.want) chips.push(['Still: ' + t.want, t.want]);
-    if (errand && errand !== t.want) chips.push(['My errand: ' + errand, errand.charAt(0).toLowerCase() + errand.slice(1)]);
+    if (errand && t.want !== ERR) chips.push(['Follow my errand', ERR, errand]);
     chips.push(['Find out what happened here', 'find out what happened here']);
     chips.push(['Look for danger', 'make sure I am safe here']);
-    const chipHtml = chips.map(([lbl, want], i) => `<button type="button" class="gt-chip${i === 0 ? ' primary' : ''}" data-bot="guided-want" onclick="guidedWant(${escapeHtml(JSON.stringify(want))})">${escapeHtml(lbl)}</button>`).join('');
+    const chipHtml = chips.map(([lbl, want, sub], i) => `<button type="button" class="gt-chip${i === 0 ? ' primary' : ''}" data-bot="guided-want" onclick="guidedWant(${escapeHtml(JSON.stringify(want))})">${escapeHtml(lbl)}${sub ? `<small class="gt-sub">${escapeHtml(sub)}</small>` : ''}</button>`).join('');
     return `<div class="card guided-turn" data-bot="guided-turn" data-step="want">${_gtSteps('want')}
       <h4 class="gt-q">What does ${who} want now?</h4>
       <div class="gt-chips">${chipHtml}</div>

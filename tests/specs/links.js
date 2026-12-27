@@ -3560,10 +3560,10 @@ module.exports = {
         out.noCards = document.querySelectorAll('#play-body > .play-choices').length === 0;
         out.lit = (card().querySelector('.gt-step.on') || {}).textContent;
         card().querySelector('.gt-chip.primary').click(); await wait(30);
-        out.wantLine = /wants to find the missing Ranger/.test(_playFeed.map(f => f.text).join(' '));
+        out.wantLine = /wants to follow the errand/.test(_playFeed.map(f => f.text).join(' '));
         // Do: three cards worded for the want, the rest behind "Something else…"
         out.do = step(); out.doCards = cards();
-        out.doWant = /find the missing Ranger/.test(card().textContent);
+        out.doWant = /follow the errand/.test(card().textContent);
         out.rest = (card().querySelector('.gt-all summary') || {}).textContent || '';
         out.restHasHome = !!card().querySelector('.gt-all button[onclick="playHeadHome()"]');
         // the result moves on to Write and opens the writing box under it
@@ -3575,12 +3575,12 @@ module.exports = {
         // writing a line ends the turn: back to Want, and the want carries on ("Still: …")
         document.getElementById('play-quill-ta').value = 'Old cart tracks lead north.';
         playQuillSave(window._playQuillN); await wait(30);
-        out.after = step(); out.still = /^Still: find the missing Ranger/.test((card().querySelector('.gt-chip.primary') || {}).textContent || '');
+        out.after = step(); out.still = /^Still: follow the errand/.test((card().querySelector('.gt-chip.primary') || {}).textContent || '');
         out.journal = journal.entries.some(e => /Old cart tracks lead north/.test(e.text || ''));
         // keeping the same want does not write it into the journal again
-        const nWant = _playFeed.filter(f => /wants to find the missing Ranger/.test(f.text)).length;
+        const nWant = _playFeed.filter(f => /wants to follow the errand/.test(f.text)).length;
         card().querySelector('.gt-chip.primary').click(); await wait(30);
-        out.noRepeat = _playFeed.filter(f => /wants to find the missing Ranger/.test(f.text)).length === nWant;
+        out.noRepeat = _playFeed.filter(f => /wants to follow the errand/.test(f.text)).length === nWant;
         // Skip on Write goes on to the next turn; your own words work too
         card().querySelector('button.ccard[onclick="playLookAround()"]').click(); await wait(60);
         while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(20); }
@@ -3616,7 +3616,7 @@ module.exports = {
       char.saga = JSON.parse(saved); char.journey = JSON.parse(jr); _playFeed.length = 0; saveCharacter(); renderPlay();
       return out; });
     const tk = !tline.err;
-    checks.push({ ok: tk && tline.want === 'want' && tline.lit === 'Want' && tline.noCards && tline.wantChips.length >= 3 && /^My errand: Find the missing Ranger/.test(tline.wantChips[0]) && tline.wantLine &&
+    checks.push({ ok: tk && tline.want === 'want' && tline.lit === 'Want' && tline.noCards && tline.wantChips.length >= 3 && /^Follow my errand\s*Find the missing Ranger/.test(tline.wantChips[0]) && tline.wantLine &&
         tline.do === 'do' && tline.doCards.join(',') === 'Ask the world,Try it,Look for ideas' && tline.doWant && /Something else/.test(tline.rest) && tline.restHasHome,
       msg: `Guided turns at a place: Want asks what the hero wants (the errand first) instead of showing every card; Do then offers three cards for it, the rest behind "Something else…" (${JSON.stringify(tline)})` });
     checks.push({ ok: tk && tline.write === 'write' && tline.box && /three words/.test(tline.boxPrompt) && tline.writeSkip && tline.after === 'want' && tline.still && tline.journal && tline.noRepeat && tline.skipped && tline.own,
