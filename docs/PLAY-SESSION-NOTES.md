@@ -65,6 +65,8 @@ Each entry also says whether a bot could have caught it, and what kind of test w
 
 | S37 | Coaching: next question after the hidden camp | "The question doesn't make sense" | I suggested *"Is the Ranger still alive?"*, a question Duinhir cannot observe from where he stands, right after the owner raised that very point. Coach error, not the app | Owned it; switched to acting on the map, then Look around | Coaching note: ask the Oracle about what is in front of the hero | No: coaching |
 
+| S38 | Reading a struggle's tracks at Fornost's second mark | "How to know what skill to use... I didn't know I need to use hunting skill" | *Try something* offers eight actions (Search, Watch, Climb, Sneak, Persuade, Remember, Find the way, Tend); tracking, opening a lock, reading someone, cheering, frightening and the rest are missing, and nothing on the Story screen helps match an intent to a skill. *Roll a skill* lists all 18 but by attribute, without what each is for | Gave the owner a verb → skill table and pointed to Menu → Tools → Rules → Skills | Open: more actions in *Try something* (e.g. Follow tracks = Hunting, Open or mend = Craft, Read someone = Insight), or a line of purpose beside each skill in *Roll a skill* | Yes: a beginner asked to track someone from the Story screen (UX bots) |
+
 ## From the fresh beginners after the spark fix (2 readers, 2 screens: road event, long-task set-up; 0 stuck)
 
 - B1 The feather beside a roll has no words on it, while the new *Words* / *Name* pills do. **Fixed (v231):** the feather reads *Write*.
