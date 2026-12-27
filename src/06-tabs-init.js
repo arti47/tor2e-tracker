@@ -368,6 +368,7 @@ function toggleMenu() {
   const ov = document.getElementById('menu-overlay');
   ov.classList.toggle('show');
   if (ov.classList.contains('show')) renderToolsMenu();
+  if (ov.classList.contains('show') && typeof refreshTurnLineLabel === 'function') refreshTurnLineLabel();
   // P3: refresh the cloud sync status line whenever the menu opens.
   if (ov.classList.contains('show')) {
     const el = document.getElementById('sync-status-line');
@@ -2697,6 +2698,7 @@ function menuActions() {
   add('Creation steps', 'build culture calling reward virtue lifepath create', () => openBuild());
   add('Edit hero', 'change name attributes', () => { _goTab('character'); setCharEditing(true); });
   add('Your heroes', 'roster switch character new', () => openRoster());
+  add('Turn guide on the Story screen', 'want do read write loop help steps turn guide', () => toggleTurnLine());
   add('Ready-made heroes', 'pregen pregenerated', () => openPregens());
   add('Learn to play (tutorial)', 'help lessons', () => openTutorial());
   add('Rules reference', 'glossary rules help', () => openReferenceTab());

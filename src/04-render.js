@@ -5412,6 +5412,9 @@ function playQuillSave(n) {
   if (text && f) {
     journalWriteAfter(f.bid, text);
     (f.notes = f.notes || []).push(text);
+    // A written line closes the turn (the turn line goes back to Want); five teach it.
+    window._turnWrote = _playFeedN;
+    try { const sg = sagaState(); sg.turns = (parseInt(sg.turns) || 0) + 1; saveCharacter(); } catch (e) {}
     if (typeof sfx === 'function') try { sfx('page'); } catch (e) {}
   }
   window._playQuillN = null; window._playQuillDraft = '';
@@ -5969,7 +5972,13 @@ async function playAskAround() {
 }
 
 async function playAsk() {
-  const q = await promptStyled('Ask the world a <strong>yes or no</strong> question.<br><br>Phrase it so that <strong>“yes” is what your hero would want</strong>.',
+  // How to find the question (play-together 2026-12-27: "How do I know what questions to ask"): ask
+  // about something the hero could check here, start from a few openers, or take three words for an idea.
+  const starters = ['Is there…', 'Did … happen here?', 'Can I see or hear…', 'Is someone…'];
+  const chips = starters.map(t => `<button type="button" class="ask-chip" onclick="askStarter(${escapeHtml(JSON.stringify(t))})">${escapeHtml(t)}</button>`).join('');
+  const q = await promptStyled('Ask the world a <strong>yes or no</strong> question about something your hero could <strong>check here</strong>: what is around them, not what they cannot know.<br><br>Phrase it so that <strong>“yes” is what your hero would want</strong>.' +
+    `<div class="ask-help"><div class="ask-lead">Start with:</div><div class="ask-chips">${chips}</div>` +
+    '<button type="button" class="btn btn-quiet ask-words" onclick="askWordsIdea(this)">Words for an idea</button><div class="ask-words-out" aria-live="polite"></div></div>',
     '', '🔮 Ask the Oracle', 'e.g. Is the gate unguarded?');
   if (q === null) return;
   // The odds band is the whole point of the Telling Table — the Oracle tab says so — and Play used
@@ -6005,6 +6014,22 @@ async function playAsk() {
   renderPlay();
 }
 
+/** An opener for the question box: it goes into the box, with the cursor at the gap. */
+function askStarter(t) {
+  const el = document.getElementById('styled-modal-input'); if (!el) return;
+  // "Is there…" → "Is there |"; "Did … happen here?" → "Did | happen here?" (the gap keeps its spaces).
+  const src = String(t), gap = src.indexOf('…');
+  const end = gap === src.length - 1;
+  const txt = end ? src.slice(0, gap).trimEnd() + ' ' : src.replace('…', '');
+  el.value = txt; el.dispatchEvent(new Event('input')); el.focus();
+  const at = end ? txt.length : gap;
+  try { el.setSelectionRange(at, at); } catch (e) {}
+}
+/** Three Lore words inside the question box, to turn into a question. */
+function askWordsIdea(btn) {
+  const w = sparkWordsText(); const out = btn && btn.nextElementSibling; if (!out || !w) return;
+  out.innerHTML = `<strong>${escapeHtml(w)}</strong> — what question do these words make you want to ask?`;
+}
 /** "What does it cost?" — three Oracle words for a failure's price, one tap away (a failure handed
     its cost back with no Oracle button, panel 2026-12-26). */
 function _oracleCostBtn() { return '<button type="button" class="btn btn-quiet pt-cost" onclick="playOracleCost()">Ask the Oracle what it costs</button>'; }
@@ -7694,7 +7719,7 @@ const NEXT_HINT = {
   playAttempt: ['Next', 'Search, climb, sneak or persuade: anything that could fail is a roll.']
 };
 function _playPlaceKey() { return String((char.journey || {}).destination || 'here'); }
-function playNextHint(s, choices) {
+function playNextHint(s, choices, brief) {
   if (!s || !['haven', 'location'].includes(s.step) || !choices || !choices.length || char.retired) return '';
   const c = choices[0], act = (String(c.fn).match(/^[A-Za-z_$][\w$]*/) || [''])[0];
   if (act === 'playSetOut' && s.step !== 'haven') return '';
@@ -7704,7 +7729,55 @@ function playNextHint(s, choices) {
   // The same action can wear another card (Moria's "Gather your Band" runs Set out): then the card's
   // own line says what it is for, not "Head for the place your errand points to" (sweep 2026-12-10).
   const why = act === 'playSetOut' && !/^Set out/i.test(lbl) && c.hint ? c.hint : h[1];
-  return `<p class="play-next" data-bot="next-hint"><span class="pn-lead">${h[0]}:</span> <strong>${escapeHtml(choiceShort(lbl))}</strong>. ${escapeHtml(why)}</p>`;
+  // Under the turn line's own tip it is one short line: the card, not why (play-together 2026-12-27).
+  return `<p class="play-next" data-bot="next-hint"><span class="pn-lead">${h[0]}:</span> <strong>${escapeHtml(choiceShort(lbl))}</strong>.${brief ? '' : ' ' + escapeHtml(why)}</p>`;
+}
+/* ---------- THE TURN LINE (play-together 2026-12-27) ----------
+   The owner: "there has to be a loop by which the player goes through every turn". Between the
+   journeys, fights and phases the app leads, a solo turn is four steps: Want (what does the hero
+   want?) · Do (tap a card) · Read (the result) · Write (what it means). One thin line above the
+   cards lights the step you are on; it follows what you do and never blocks anything. Its tip
+   fades after five written turns (char.saga.turns); Menu → Appearance turns it off (tor2e-turnline). */
+const TURN_STEPS = [['want', 'Want'], ['do', 'Do'], ['read', 'Read'], ['write', 'Write']];
+function turnLineOn() { try { return localStorage.getItem('tor2e-turnline') !== '0'; } catch (e) { return true; } }
+function toggleTurnLine() {
+  try { localStorage.setItem('tor2e-turnline', turnLineOn() ? '0' : '1'); } catch (e) {}
+  refreshTurnLineLabel(); if (typeof renderPlay === 'function') renderPlay();
+}
+function refreshTurnLineLabel() {
+  const b = document.getElementById('turnline-btn'); if (!b) return;
+  b.innerHTML = `<span>Turn guide on the Story screen</span><span class="m-state">${turnLineOn() ? 'On' : 'Off'}</span>`;
+}
+/** Which step of the turn the player is on, read from the story on screen. */
+function turnState(beats) {
+  if (beats && beats.waiting > 0) return 'read';
+  const last = [..._playFeed].reverse().find(f => f.n && f.kind !== 'aside');
+  if (last && !(last.notes || []).length && last.n > (window._turnWrote || 0)) return 'write';
+  return 'want';
+}
+function _turnTip(step, s, hinted) {
+  const who = escapeHtml(shortHeroName(char.name || 'your hero'));
+  if (step === 'want') return `What does ${who} want right now?${hinted ? '' : ' Think of it in a few words, then pick a card.'}`;
+  if (step === 'do') return '<strong>Yes or no?</strong> asks the world about something your hero could check here. <strong>Try something</strong> when it could fail (a roll). <strong>Look around</strong> for ideas.';
+  if (step === 'read') return 'Tap the story above to read what happened.';
+  return `Tap <strong>Write</strong> under the newest line: what does it mean for ${who}? Stuck? Tap <strong>Words</strong>.${hinted ? '' : ' Or pick a card to go on.'}`;
+}
+function turnTap(step) { window._turnTipShown = { step, n: _playFeedN }; renderPlay(); }
+function playTurnLine(s, choices, beats) {
+  const hint = playNextHint(s, choices);
+  if (!turnLineOn() || !s || !['haven', 'location'].includes(s.step) || char.retired || !choices || !choices.length ||
+      (typeof tableActive === 'function' && tableActive()) || (typeof heroDown === 'function' && heroDown())) return hint;
+  const now = turnState(beats);
+  const pick = window._turnTipShown && window._turnTipShown.n === _playFeedN ? window._turnTipShown.step : null;
+  const tipStep = pick || now;
+  const learned = (parseInt(sagaState().turns) || 0) >= 5 && !pick;
+  const steps = TURN_STEPS.map(([k, w]) =>
+    `<li><button type="button" class="pt-step${k === now ? ' on' : ''}${k === pick ? ' picked' : ''}"${k === now ? ' aria-current="step"' : ''} onclick="turnTap('${k}')" aria-label="${w}${k === now ? ' (you are here)' : ''}: what this step means">${w}</button></li>`).join('<li class="pt-sep" aria-hidden="true">·</li>');
+  // The "Try this first" line still names the gold card while you are choosing what to do,
+  // shortened to the card when the turn line's tip is above it.
+  const brief = now === 'read' ? '' : playNextHint(s, choices, !learned);
+  const tip = learned ? '' : `<p class="pt-tip">${_turnTip(tipStep, s, !!brief && !pick)}</p>`;
+  return `<div class="play-turn" data-bot="turn-line" data-turn="${now}" role="group" aria-label="This turn: Want, Do, Read, Write"><ol class="pt-steps">${steps}</ol>${tip}</div>` + brief;
 }
 /* ---------- Choice cards (storybook stage 2) ----------
    Two to four big picture cards with a few words each; anything beyond goes behind "More". The
@@ -7848,7 +7921,7 @@ async function playBeginStory() {
    The rules are taught once each, in the first adventure, at the moment they first matter —
    a quiet card above the choices, never a dialog. Seen cards are remembered per hero. */
 const TEACH = {
-  start:   ['i-feather', 'How to play', 'Tap a card to act. The story comes in beats — tap it to read on. Your hero is in the circle at the top: the red ring is Endurance (your health), the gold ring is Hope (spirit you spend for an extra die).'],
+  start:   ['i-feather', 'How to play', 'Every turn has four steps, shown above the cards. Want: what does your hero want? Do: tap a card. Read what happens. Write what it means, under the newest line. Your hero is in the circle at the top: the red ring is Endurance (your health), the gold ring is Hope (spirit you spend for an extra die).'],
   roll:    ['i-dice', 'A roll', 'One big die and a die for each rank of skill. Reach the Target Number to succeed. An Eye on the big die is bad luck; the Rune is the best there is.'],
   road:    ['i-boot', 'The road', 'Travel a stretch at a time (about a day\'s walk). Each stretch starts with a roll of your Travel skill: it decides how far you get before the next thing happens on the way. Then tap Something happens to meet it. The tiredness of the road (Travel Fatigue) lands on you when you arrive.'],
   fight:   ['i-swords', 'A fight', 'Tap a foe to strike it. Then each foe strikes back. Your stance trades safety for force. At 0 Endurance you fall.'],
@@ -8042,7 +8115,7 @@ function _renderPlayBody(host, s, pp) {
        ${road}
        ${feed ? `<div class="play-feed story-beat${waiting ? ' waiting' : ''}" aria-live="polite"${waiting ? ' role="button" tabindex="0" onclick="playNextBeat()" onkeydown="if(event.key===\'Enter\'||event.key===\' \')playNextBeat()"' : ''}>${feed}${waiting ? `<span class="beat-next" data-bot="beat-next" aria-label="Read on">Read on · ${beats.waiting} more <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>` : ''}</div>` : ''}
      </div>${_playStoryCard(!!road)}${typeof heroPlate === 'function' ? heroPlate(!road) : ''}</div>
-     ${_playOneBox(s, choices)}
+     ${_playOneBox(s, choices, beats)}
      ${playRollAnyHtml()}${playStorySoFarHtml()}`;
   // Round 8: when the story moves (home → road → place), the scene cross-fades and its heading writes in
   const key = (s.step || '') + '|' + terrain + '|' + (jr.active ? 1 : 0);
@@ -8109,11 +8182,11 @@ function _trayHasBand() { return typeof isMoria === 'function' && isMoria() && (
 /* The cards, with at most one box beside them: up to four stacked under the scene (a lesson, a
    milestone, an offer and "Try this first", panel 2026-12-26). An offer to roll comes first, then a
    milestone, then a lesson; the others wait for the next screen. */
-function _playOneBox(s, choices) {
+function _playOneBox(s, choices, beats) {
   const fortune = playFortuneBanner();
   const ms = fortune ? '' : playMilestoneBanner();
   const teach = fortune || ms ? '' : teachCardHtml(false);
-  return fortune + playNextHint(s, choices) + playChoiceCards(choices) + ms + teach;
+  return fortune + playTurnLine(s, choices, beats) + playChoiceCards(choices) + ms + teach;
 }
 function playStorySoFarHtml() {
   const n = (typeof journal !== 'undefined' && journal && journal.entries) ? journal.entries.length : 0;

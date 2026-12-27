@@ -611,8 +611,8 @@ module.exports = {
       openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 60));
       const sc = document.querySelector('#play-body .play-scene').getBoundingClientRect();
       const ch = document.querySelector('#play-body .play-choices').getBoundingClientRect();
-      // The right column may open with the one-line "Try this first" hint above the cards (2026-12-09).
-      const hn = document.querySelector('#play-body > .play-next'), hr = hn && hn.getBoundingClientRect();
+      // The right column may open with the turn line (2026-12-27) or the one-line "Try this first" hint above the cards (2026-12-09).
+      const hn = document.querySelector('#play-body > .play-turn') || document.querySelector('#play-body > .play-next'), hr = hn && hn.getBoundingClientRect();
       const top = hr ? hr.top : ch.top;
       return { side: ch.left >= sc.right - 1 && (!hr || hr.left >= sc.right - 1), top: Math.abs(top - sc.top) < 40 };
     });

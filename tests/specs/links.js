@@ -3541,6 +3541,66 @@ module.exports = {
     checks.push({ ok: !skillHelp.err && skillHelp.more && skillHelp.n === 18 && skillHelp.hunt && skillHelp.meaning && !skillHelp.food && skillHelp.rows === 18 && skillHelp.withFor === 18 && /track/.test(skillHelp.huntFor),
       msg: `Try something → Something else… lists all 18 skills as actions, the roll says what it means, and every skill on the Skills page says what it is for, under its name (${JSON.stringify(skillHelp)})` });
 
+    // ---- The turn line: Want · Do · Read · Write above the cards (play-together 2026-12-27) ----
+    const tline = await page.evaluate(async () => {
+      const out = {}; const saved = JSON.stringify(char.saga || {}), jr = JSON.stringify(char.journey || {});
+      try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        try { localStorage.removeItem('tor2e-turnline'); } catch (e) {}
+        const s = sagaState(); s.started = true; s.step = 'location'; s.scene = null; s.turns = 0; s.lookedAt = '';
+        char.journey = { active: false, destination: 'Bree' }; saveCharacter();
+        _playFeed.length = 0; window._beatSeen = 0; window._turnWrote = 0; openNavGroup('play'); renderPlay();
+        const line = () => document.querySelector('#play-body [data-bot="turn-line"]');
+        const lit = () => { const l = line(); return l ? l.dataset.turn + ':' + ((l.querySelector('.pt-step.on') || {}).textContent || '') : 'none'; };
+        const tip = () => ((line() || document).querySelector('.pt-tip') || {}).textContent || '';
+        out.want = lit(); out.wantTip = /want right now/.test(tip());
+        out.hintKept = /Try this first: Look around\.$/.test(((document.querySelector('#play-body .play-next') || {}).textContent || '').trim());
+        // a result lights Write; two lines still to read light Read
+        playSay('You search the hall: you find a hidden door.'); renderPlay();
+        out.write = lit(); out.writeTip = /Tap Write/.test(tip()) && /Words/.test(tip());
+        playSay('One.'); playSay('Two.'); window._beatSeen = _playFeedN - 2; renderPlay();
+        out.read = lit(); out.readHint = !document.querySelector('#play-body .play-next') || getComputedStyle(document.querySelector('#play-body .play-next')).display === 'none';
+        // writing closes the turn: back to Want, one turn counted
+        playNextBeat(); renderPlay(); const n = _playFeed[_playFeed.length - 1].n; playQuill(n); await new Promise(r => setTimeout(r, 30));
+        document.getElementById('play-quill-ta').value = 'The door is old.'; playQuillSave(n);
+        out.after = lit(); out.turns = sagaState().turns;
+        // tapping a step shows that step's tip, and it never blocks the cards
+        const doBtn = [...line().querySelectorAll('.pt-step')].find(b => b.textContent === 'Do'); doBtn.click();
+        out.doTip = /Yes or no\?/.test(tip()) && /Try something/.test(tip()); out.cards = document.querySelectorAll('#play-body button.ccard').length;
+        // five written turns: the tip goes, the four words stay
+        s.turns = 5; window._turnTipShown = null; saveCharacter(); renderPlay();
+        out.learned = !!line() && !line().querySelector('.pt-tip');
+        // not on the road, and the menu switch turns it off (the old hint comes back)
+        s.turns = 0; s.step = 'journey'; char.journey = { active: true, destination: 'Bree', totalHexes: 4, currentHex: 1 }; saveCharacter(); renderPlay();
+        out.road = !line();
+        s.step = 'location'; char.journey = { active: false, destination: 'Bree' }; s.lookedAt = ''; saveCharacter();
+        toggleTurnLine(); out.off = !line() && /Try this first: Look around\. See what/.test((document.querySelector('#play-body .play-next') || {}).textContent || '');
+        toggleTurnLine(); out.on = !!line();
+        out.teach = /four steps/.test(TEACH.start[2]) && /Want/.test(TEACH.start[2]) && /Write/.test(TEACH.start[2]);
+        // Yes or no? shows openers that start the question, and three words for an idea
+        playAsk(); await new Promise(r => setTimeout(r, 250));
+        const chips = [...document.querySelectorAll('.menu-overlay.show .ask-chip')];
+        out.chips = chips.map(c => c.textContent);
+        const dlg = document.querySelector('.menu-overlay.show .menu') || document.querySelector('.menu-overlay.show');
+        out.narrow = chips.length > 0 && chips.every(c => c.getBoundingClientRect().width < dlg.getBoundingClientRect().width * 0.7);
+        const did = chips.find(c => /^Did/.test(c.textContent)); did && did.click();
+        const inp = document.getElementById('styled-modal-input'); out.input = [inp.value, inp.selectionStart];
+        document.querySelector('.menu-overlay.show .ask-words').click();
+        out.words = /·.*·/.test((document.querySelector('.menu-overlay.show .ask-words-out') || {}).textContent || '');
+        out.checkHere = /check here/.test((document.querySelector('.menu-overlay.show') || {}).textContent || '');
+        const cancel = [...document.querySelectorAll('.menu-overlay.show button')].find(b => b.textContent.trim() === 'Cancel'); cancel && cancel.click();
+        await new Promise(r => setTimeout(r, 50));
+      } catch (e) { out.err = String(e && e.message || e); }
+      char.saga = JSON.parse(saved); char.journey = JSON.parse(jr); _playFeed.length = 0; saveCharacter(); renderPlay();
+      return out; });
+    const tk = !tline.err;
+    checks.push({ ok: tk && tline.want === 'want:Want' && tline.wantTip && tline.hintKept && tline.write === 'write:Write' && tline.writeTip && tline.read === 'read:Read' && tline.readHint && tline.after === 'want:Want' && tline.turns === 1,
+      msg: `The turn line lights the step you are on: Want, then Write after a result, Read while lines wait, and Want again once you write (${JSON.stringify(tline)})` });
+    checks.push({ ok: tk && tline.doTip && tline.cards >= 2 && tline.learned && tline.road && tline.off && tline.on && tline.teach,
+      msg: `The turn line explains a step when tapped, never hides the cards, drops its tip after five turns, stays off the road, can be switched off, and the first lesson names the four steps (${JSON.stringify(tline)})` });
+    checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
+      msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

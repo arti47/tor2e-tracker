@@ -3710,3 +3710,26 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 /* What each skill is for, under its name on the Skills page (play session S38). */
 .s-skill > span.s-nm:first-child { display: block; min-width: 0; line-height: 1.25; }
 .s-skill .s-for { display: block; font-size: var(--fs-tiny); color: var(--text-muted); font-weight: 400; line-height: 1.2; margin-top: 1px; }
+
+/* ---------- The turn line (play-together 2026-12-27): Want · Do · Read · Write above the cards ---------- */
+.play-turn { margin: var(--sp-3) 2px var(--sp-2); }
+.play-turn .pt-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.play-turn .pt-sep { color: var(--text-faint, var(--text-muted)); padding: 0 1px; }
+.play-turn .pt-step, .menu button.pt-step {
+  width: auto; min-height: 32px; margin: 0; padding: 4px 10px; border: 1px solid transparent; border-radius: 999px;
+  background: none; color: var(--text-muted); font-family: var(--font-display, serif); font-variant: small-caps;
+  letter-spacing: .05em; font-size: var(--fs-md); cursor: pointer; line-height: 1.1;
+}
+.play-turn .pt-step.on { color: var(--ink); border-color: var(--label, var(--gold)); background: color-mix(in srgb, var(--gold) 14%, transparent); font-weight: 700; }
+.play-turn .pt-step.picked:not(.on) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.play-turn .pt-tip { margin: 4px 4px 0; font-size: var(--fs-md); line-height: 1.45; color: var(--text-muted); }
+.play-turn .pt-tip strong { color: var(--ink); }
+.play-turn + .play-next { margin-top: 2px; }
+@media (min-width: 900px), (min-width: 640px) and (max-height: 540px) and (orientation: landscape) { #play-body > .play-turn { grid-column: 2; margin-top: 0; } }
+/* The question box in Yes or no?: openers and three words for an idea */
+.ask-help { margin-top: var(--sp-3); }
+.ask-help .ask-lead { font-size: var(--fs-sm); color: var(--text-muted); margin-bottom: 4px; }
+.ask-help .ask-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-help .ask-chip, .menu .ask-help button.ask-chip { width: auto; display: inline-flex; align-items: center; margin: 0; text-align: left; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line, var(--border)); background: var(--card-bg); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; }
+.ask-help .ask-words, .menu .ask-help button.ask-words { width: auto; display: inline-flex; margin: 8px 0 0; min-height: 36px; }
+.ask-help .ask-words-out { margin-top: 4px; font-size: var(--fs-sm); }
