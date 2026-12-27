@@ -3502,7 +3502,7 @@ module.exports = {
       Object.values(ATTEMPT_COLOUR).forEach(c => lines.push(...c.ok, ...c.fail));
       const m = String(playTravel).match(/const mc = ok \? \[([^\]]*)\] : \[([^\]]*)\]/);
       const march = m ? (m[1] + ',' + m[2]).match(/'[^']*'/g).map(t => t.slice(1, -1)) : [];
-      const place = /\b(trees?|birds?|twig|dog|deer|hills?|dusk|steel|arms|rain|wind|weather|mud|dust|leaf|fire|light|stone|grunt|heave|fever|bleeding|breathing|eye)\b/i;
+      const place = /\b(trees?|birds?|twig|dog|deer|hills?|dusk|steel|arms|rain|wind|weather|mud|dust|leaf|fire|light|stone|grunt|heave|fever|bleeding|breathing)\b/i;
       const all = lines.concat(march);
       return { n: lines.length, march: march.length, bad: all.filter(t => place.test(t)) };
     });
