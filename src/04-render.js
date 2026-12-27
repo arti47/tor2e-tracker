@@ -5569,6 +5569,7 @@ function owedChoices(C, opts) {
   C = C || ((label, fn, hint) => ({ label, fn, hint }));
   if (char.retired) return [];
   const out = [];
+  if (char.pendingPierce && !window._pierceAsking) out.push(C(`🗡️ Answer the Piercing Blow`, 'resolvePendingPierce()', `The ${escapeHtml(char.pendingPierce.foe)}'s blow found a gap before you stopped. Roll your Protection, or take the Wound.`));
   if (char.boutDue) out.push(C('🌑 Face the Bout of Madness', 'triggerBoutNow()', 'Your Shadow has filled your Hope — take a Flaw, and the Shadow clears.'));
   // Choosing "On my own" after a hand build raises the budget from 10 to 15: say so, and lead there.
   { const left = typeof peLeft === 'function' ? peLeft() : 0;

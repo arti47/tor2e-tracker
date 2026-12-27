@@ -3193,6 +3193,39 @@ module.exports = {
     checks.push({ ok: !fell.err && fell.asked && fell.rose,
       msg: `A Deathless foe asks when it falls, and "It rises again" brings it back at full Endurance for 1 Hate (${JSON.stringify(fell)})` });
 
+    // ---- A Piercing Blow survives a reload (play-together P1) ----
+    // Reloading while its question was open dropped the blow: no Protection roll, no Wound. The blow is
+    // kept on the hero until answered, and the battle board offers it again.
+    const pierce = await safe(reset + `
+      const out = {};
+      try {
+        char.saga.step = 'location'; saveCharacter(); openNavGroup('play');
+        addFoeFromBestiary(allBestiary().findIndex(x => /Orc Soldier/.test(x.name)));
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        // the state a reload leaves: the question was asked (and saved), never answered
+        const realC = window.confirmStyled; window.confirmStyled = () => new Promise(() => {});
+        const f = enc().foes[0]; f.attacks[0].inj = 14;
+        const realR = window._doInlineRoll; window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? { featValue: 10, featSpecial: null, featLabel: '10', total: 30, icons: 0, outcome: 'SUCCESS' } : realR(d, fav, tn, l, o);
+        foeAttackHero(f.id, 0); await new Promise(r => setTimeout(r, 200));
+        window._doInlineRoll = realR; window.confirmStyled = realC; window._pierceAsking = false;
+        out.saved = !!(JSON.parse(localStorage.getItem('tor2e-char-' + activeCharId) || '{}').pendingPierce);
+        openNavGroup('play'); renderPlay(); await new Promise(r => setTimeout(r, 200));
+        const btn = [...document.querySelectorAll('#panel-play button')].find(b => /Answer the Piercing Blow/.test(b.textContent));
+        out.offered = !!(btn && btn.checkVisibility());
+        out.locked = !document.querySelector('#battle-board [data-bot="board-foe"][onclick]');
+        // answer "Take the blow" (an earlier check leaves confirmStyled stubbed, so answer it the same way)
+        let asked = ''; window.confirmStyled = async (msg, title, L) => { asked = (L && L.no) || ''; return false; };
+        btn.click(); await new Promise(r => setTimeout(r, 500));
+        window.confirmStyled = realC; out.asked = asked === 'Take the blow';
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        out.wounded = !!char.wounded; out.cleared = !char.pendingPierce;
+      } catch (e) { out.err = String(e && e.message || e); }
+      document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+      endEncounter({ fled: true }); char.wounded = false; saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !pierce.err && pierce.saved && pierce.offered && pierce.locked && pierce.asked && pierce.wounded && pierce.cleared,
+      msg: `A Piercing Blow left unanswered by a reload is kept, offered again on the battle board, and taken as a Wound when answered (${JSON.stringify(pierce)})` });
+
     // On a phone, every text box is at least 16px, even one with an inline font-size: iPhone zooms in on
     // a smaller box, and with pinch-zoom off the page stayed zoomed and pushed sideways (2026-12-27).
     const tctx = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });

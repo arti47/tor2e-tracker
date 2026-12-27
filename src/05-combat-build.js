@@ -2080,6 +2080,32 @@ function encPierce(foeId) {
 }
 
 // ----- a FOE attacks the hero (Piercing → your Protection → Wound) -----
+/** A Piercing Blow's question and its outcome (Protection vs Injury, or taken as a Wound). */
+async function _pierceResolve(p) {
+  window._pierceAsking = true; let out;
+  try {
+    if (await confirmStyled(`🗡️ <strong>Piercing Blow!</strong> ${escapeHtml(p.foe)}'s ${escapeHtml(p.atk)} finds a gap.${p.ill ? '<br><br><em>Horrible Strength: your Protection roll is Ill-favoured.</em>' : ''}<br><br>Roll your Protection vs Injury <strong>${p.inj}</strong>?`, 'Piercing Blow', {yes:'Roll Protection', no:'Take the blow'})) {
+      const protDice = (parseInt(char.armourProt) || 0) + (parseInt(char.helmProt) || 0);
+      const P = _protectionRoll(p.inj, protDice, !!p.ill);
+      const pScore = P.isAutoSuccess ? '★' : (P.isAutoFail ? '✗' : P.total);
+      if (P.outcome.startsWith('SUCCESS')) out = { line: ` · Piercing Blow — Protection ${pScore} vs ${p.inj} → resisted`, said: 'Piercing Blow — your armour holds.' };
+      else { const wr = await _applyWoundFromFail(); out = { line: ` · Piercing Blow — Protection ${pScore} vs ${p.inj} → Wounded: ${woundWords(wr)}`, said: `Piercing Blow — <strong>you are Wounded</strong>: ${escapeHtml(woundWords(wr))}.` }; }
+    } else {
+      // "Take the blow" is accepting the Wound without rolling for it (it used to apply nothing).
+      const wr = await _applyWoundFromFail();
+      out = { line: ` · Piercing Blow — taken without a Protection roll → Wounded: ${woundWords(wr)}`, said: `Piercing Blow — you take it: <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).` };
+    }
+  } finally { window._pierceAsking = false; }
+  delete char.pendingPierce; saveCharacter();
+  return out;
+}
+/** A Piercing Blow left unanswered by a reload: answer it now, from the Story screen. */
+async function resolvePendingPierce() {
+  const p = char.pendingPierce; if (!p || window._pierceAsking) return;
+  const pr = await _pierceResolve(p);
+  if (typeof playSay === 'function') playSay(pr.said, 'story', `The ${p.foe}'s Piercing Blow:${pr.line.replace(/^ · Piercing Blow —/, '')}.`);
+  render(); if (typeof renderPlay === "function") renderPlay(); if (typeof renderBattleBoard === "function") renderBattleBoard();
+}
 async function foeAttackHero(foeId, attackIdx) {
   const f = getFoe(foeId); if (!f || f.slain) return;
   let atk = (f.attacks || [])[attackIdx] || (f.attacks || [])[0];
@@ -2192,17 +2218,11 @@ async function foeAttackHero(foeId, attackIdx) {
     // 1 Hate to make the target's Protection roll Ill-favoured."
     const horrible = !ranged && _fellOn() && _foeAbility(f, 'Horrible Strength') && _foeSpendHate(f, 0);
     if (horrible) foeFell.push(`Horrible Strength: your Protection roll is Ill-favoured (it spends 1 Hate).`);
-    if (await confirmStyled(`🗡️ <strong>Piercing Blow!</strong> ${escapeHtml(f.name)}'s ${escapeHtml(atk.name)} finds a gap.${horrible ? '<br><br><em>Horrible Strength: your Protection roll is Ill-favoured.</em>' : ''}<br><br>Roll your Protection vs Injury <strong>${injTN}</strong>?`, 'Piercing Blow', {yes:'Roll Protection', no:'Take the blow'})) {
-      const protDice = (parseInt(char.armourProt) || 0) + (parseInt(char.helmProt) || 0);
-      const P = _protectionRoll(injTN, protDice, !!horrible);
-      const pScore = P.isAutoSuccess ? '★' : (P.isAutoFail ? '✗' : P.total);
-      if (P.outcome.startsWith('SUCCESS')) { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → resisted`; said.push('Piercing Blow — your armour holds.'); }
-      else { line += ` · Piercing Blow — Protection ${pScore} vs ${injTN} → Wounded`; const wr = await _applyWoundFromFail(); line += `: ${woundWords(wr)}`; said.push(`Piercing Blow — <strong>you are Wounded</strong>: ${escapeHtml(woundWords(wr))}.`); }
-    } else {
-      // "Take the blow" is accepting the Wound without rolling for it (it used to apply nothing).
-      line += ` · Piercing Blow — taken without a Protection roll → Wounded`; const wr = await _applyWoundFromFail(); line += `: ${woundWords(wr)}`;
-      said.push(`Piercing Blow — you take it: <strong>you are Wounded</strong> (${escapeHtml(wr.label)}).`);
-    }
+    // Kept on the hero until answered: a reload while this question was open dropped the blow (no
+    // Protection roll, no Wound; play-together P1). Play offers it again from owedChoices().
+    char.pendingPierce = { foe: f.name, atk: atk.name, inj: injTN, ill: !!horrible }; saveCharacter();
+    const pr = await _pierceResolve(char.pendingPierce);
+    line += pr.line; said.push(pr.said);
   }
   if (foeFell.length) { said = foeFell.map(t => `<em>${t}</em>`).concat(said); line += ' · ' + foeFell.join(' · ').replace(/<[^>]+>/g, ''); }
   const show = _fightSaid(rollPillHtml(atk.name, roll.featSpecial === 'eye' ? 'Eye' : roll.total, tn, !hit,
@@ -4717,7 +4737,7 @@ function renderBattleBoard() {
   slot.classList.toggle('board-on', on);
   if (!on) { if (bb) bb.remove(); return; }
   if (!bb) { bb = document.createElement('div'); bb.id = 'battle-board'; bb.className = 'bboard'; slot.insertBefore(bb, slot.firstChild); }
-  const e = enc(), turn = encTurn(), mine = turn === 'hero' && !heroDown() && !_bbBusy && !_fellTerrorDue();
+  const e = enc(), turn = encTurn(), pp = char.pendingPierce && !window._pierceAsking ? char.pendingPierce : null, mine = turn === 'hero' && !heroDown() && !_bbBusy && !_fellTerrorDue() && !pp;
   const wpns = _equippedWeapons(); const w = wpns[Math.min(e.weaponIdx || 0, Math.max(0, wpns.length - 1))];
   const foes = (e.foes || []).map(f => {
     const said = String(_encShows[f.id] || _encResults[f.id] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -4751,6 +4771,7 @@ function renderBattleBoard() {
     <div class="bb-round" data-bot="board-round" data-bot-round="${parseInt(e.round) || 1}" data-bot-turn="${turn}" data-bot-busy="${!!_bbBusy}"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
     <div class="bb-foes">${foes}</div>
     ${terror ? _fellTerrorBox(terror) : ''}
+    ${pp ? `<div class="bb-fell" data-bot="board-pierce"><p><strong>The ${escapeHtml(pp.foe)}'s Piercing Blow is waiting.</strong> Roll your Protection, or take the Wound.</p><button type="button" class="btn" onclick="resolvePendingPierce()">Answer the Piercing Blow</button></div>` : ''}
     <div class="bb-cue">${mine ? _bbCue(w) : terror ? 'First, face its terror — then you strike.' : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : actingFoe ? `The ${escapeHtml(actingFoe.name)} attacks you…` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
     ${foeLast ? `<p class="bb-word bb-theirs ${foeLast.bad ? 'bad' : ''}" data-bot="board-theirs">${escapeHtml((flb.round < rndOf(e) ? 'Last round: ' : '') + foeLast.text)}</p>` : ''}
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong>${last ? `<span class="bb-word bb-mine ${last.good ? 'good' : ''}" data-bot="board-mine">${escapeHtml(last.text)}</span>` : ''}</div>
