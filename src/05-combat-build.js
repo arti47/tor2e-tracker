@@ -5021,7 +5021,7 @@ function _fellPowersHtml() {
       const btn = sp && sp.cost ? `<button type="button" class="btn btn-secondary bb-fell-use" data-bot="board-fell-use" onclick="boardFellUse('${f.id}', ${i})">It uses ${escapeHtml(a.name)} (${sp.cost} Hate · it has ${hate})</button>` : '';
       return `<li><strong>${escapeHtml(a.name)}</strong> — ${escapeHtml(a.desc)}${tag ? ` <em>${tag}</em>` : ''}${btn}</li>`;
     }).join('');
-    return `<details class="bb-powers" data-bot="board-powers"><summary>The ${escapeHtml(f.name)}'s powers — playing alone, you use them for it</summary><ul>${rows}</ul></details>`;
+    return `<details class="bb-powers" data-bot="board-powers"><summary>What the ${escapeHtml(f.name)} can do</summary><p class="bb-powers-why">Playing alone, you also play the foe's side. The app plays or asks about the ones it can; you decide when the others happen.</p><ul>${rows}</ul></details>`;
   }).join('');
 }
 async function boardFellUse(id, i) {

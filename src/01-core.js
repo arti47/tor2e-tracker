@@ -1004,6 +1004,8 @@ function unclaimMilestone(name, sp, ap) {
   char.skillPts = Math.max(0, (parseInt(char.skillPts) || 0) - (sp || 0));
   char.advPts = Math.max(0, (parseInt(char.advPts) || 0) - (ap || 0));
   if (typeof logTimeline === 'function') logTimeline('xp', `Milestone undone: ${name}`);
+  // The line's own Undo goes once used, and the line says so.
+  try { if (typeof _playFeed !== 'undefined') _playFeed.forEach(f => { if (String(f.text).includes('data-ms-undo="' + escapeHtml(name) + '"')) f.text = String(f.text).replace(/ <button type="button" class="btn-quiet ms-undo"[^>]*>Undo<\/button>/, ' <em>(undone)</em>'); }); } catch (e) {}
   saveCharacter(); render(); if (typeof renderPlay === 'function') renderPlay();
 }
 function claimMilestone(i, auto) {
@@ -1018,14 +1020,18 @@ function claimMilestone(i, auto) {
   // Told beside the beat it belongs to, not as a new beat: a new one hid what you had just been
   // told (the three rumour words vanished the moment you claimed; sweep 2026-12-10).
   const why = (typeof MILESTONE_WHY !== 'undefined' && MILESTONE_WHY[m.name]) || '';
-  if (typeof playSay === 'function' && char.saga && char.saga.started) {
-    playSay(`<strong>Milestone:</strong> ${why ? escapeHtml(why) + ' — ' : ''}${award}, to improve your hero later. <small>(${escapeHtml(m.name)})</small>`, 'aside');
+  // A claimed-at-once milestone carries its Undo in its own line: the yellow note with Undo sat over
+  // the bottom of the screen and hid the next button (fresh beginners, 2026-12-27).
+  const onPlay = typeof playSay === 'function' && char.saga && char.saga.started;
+  const undoBtn = auto && onPlay ? ` <button type="button" class="btn-quiet ms-undo" data-ms-undo="${escapeHtml(m.name)}" onclick='event.stopPropagation();unclaimMilestone(${JSON.stringify(m.name).replace(/'/g, "&#39;")}, ${m.sp || 0}, ${m.ap || 0})'>Undo</button>` : '';
+  if (onPlay) {
+    playSay(`<strong>Milestone:</strong> ${why ? escapeHtml(why) + ' — ' : ''}${award}, to improve your hero later. <small>(${escapeHtml(m.name)})</small>${undoBtn}`, 'aside');
     // Kept through the next clearing of the Story screen: arriving claims the journey's milestone,
     // then the new place clears the screen, and the line was gone (play-together S15).
     try { if (typeof _playFeed !== 'undefined' && _playFeed.length) _playFeed[_playFeed.length - 1].keep = true; } catch (e) {}
     try { if (typeof pushBlock === 'function') pushBlock('auto', 'note', `Milestone: ${m.name}. ${award}.`, 'milestone'); } catch (e) {}
   }
-  if (auto && typeof showToast === 'function') {
+  if (auto && !onPlay && typeof showToast === 'function') {
     const nm = m.name, sp = m.sp, ap = m.ap;
     showToast(`Milestone: ${award}.`, { label: 'Undo', fn: () => unclaimMilestone(nm, sp, ap) });
   }

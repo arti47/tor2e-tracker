@@ -6393,7 +6393,7 @@ async function playSetOut() {
   const byMap = !moria && typeof mapStretches === 'function' ? mapStretches(here, dest) : null;
   const far = await showModal({
     title: 'How far is it?',
-    message: byMap ? `By the map, ${escapeHtml(dest)} is ${byMap} stretches from ${escapeHtml(here)}.` : 'Roughly. This only sets how many times you travel before you arrive.',
+    message: (byMap ? `By the map, ${escapeHtml(dest)} is ${byMap} stretches from ${escapeHtml(here)}.` : 'Roughly. This only sets how many times you travel before you arrive.') + ' <small>A stretch is about a day\'s walk.</small>',
     buttons: [
       ...(byMap ? [{ label: `By the map — ${byMap} stretches`, value: byMap }] : []),
       // Only the usual answer stands out: five identical red buttons gave no lead (play-together S5).

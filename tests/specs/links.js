@@ -3351,6 +3351,16 @@ module.exports = {
         _playFeed.length = 0; await playBeginStory();
         out.s2 = _playFeed.some(f => /as chosen before/.test(f.text));
         window.sagaBegin = osb;
+        // A milestone claimed at once carries its own Undo in the story line: the yellow note with Undo
+        // sat over the bottom of the screen and hid the next button (fresh beginners, 2026-12-27)
+        char.experienceMode = 'milestone'; char.milestonesDue = []; char.skillPts = 0; char.saga.started = true; saveCharacter();
+        document.querySelectorAll('.toast').forEach(t => t.remove());
+        playSay('You win through.'); offerMilestone('Survive a dangerous combat'); renderPlay(); await wait(80);
+        const sp1 = (parseInt(char.skillPts) || 0) + (parseInt(char.advPts) || 0);
+        out.msToast = [...document.querySelectorAll('.toast')].some(t => /Milestone/.test(t.textContent));
+        const ub = [...document.querySelectorAll('#play-body .ms-undo')].pop();
+        out.msUndo = !!ub; if (ub) ub.click(); await wait(80);
+        out.msBack = (parseInt(char.skillPts) || 0) + (parseInt(char.advPts) || 0) < sp1 && !document.querySelector('#play-body .ms-undo');
         // One fold arrow beside a card title on the Story screen's fight (the title's own and the button's)
         addFoeFromBestiary(allBestiary().findIndex(x => /Orc Soldier/.test(x.name)));
         document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
@@ -3366,6 +3376,7 @@ module.exports = {
       document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
       return out;`);
     checks.push({ ok: !fx2.err && fx2.p4 && fx2.p3, msg: `P4 + P3: the Fellowship Phase recap names the Hope that came back, and a song with no title is asked for one (${JSON.stringify(fx2)})` });
+    checks.push({ ok: !fx2.err && fx2.msUndo && !fx2.msToast && fx2.msBack, msg: `A milestone claimed at once has Undo in its own story line (no note over the buttons), and Undo takes the points back (${JSON.stringify({ u: fx2.msUndo, t: fx2.msToast, b: fx2.msBack })})` });
     checks.push({ ok: !fx2.err && fx2.s2, msg: 'S2: beginning the story when the phone already knows you play alone says so, and where to change it' });
     checks.push({ ok: !fx2.err && fx2.oneArrow, msg: `One fold arrow beside a card title (the title's own arrow and the fold button's used to show together) (${fx2.arrows})` });
 
