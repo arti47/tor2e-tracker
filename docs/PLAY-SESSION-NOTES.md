@@ -28,6 +28,14 @@ Each entry also says whether a bot could have caught it, and what kind of test w
 | S7 | After the Travel roll | "Why need to tap something happens after the travel roll? Is this correct" | It is the rule (the Travel roll decides how far you get before the next event), but the app never says so | Explained | No | No: needs a first-time reader (understanding bots) |
 | S8 | At a road event | "There is no spark I can roll on to get ideas on what happened?" | A road event had only the feather; no Oracle words | **Fixed (v226):** *Words* / *Name* on every Story line, and *Give me words / a name* on council, task, battle objective, History, Journey tool, Fellowship undertakings, saga-end prompts and the Loremaster console | Yes | No: a bot cannot want an idea; needs a human or an AI player asked to imagine the scene |
 
+## From the fresh beginners after the spark fix (2 readers, 2 screens: road event, long-task set-up; 0 stuck)
+
+- B1 The feather beside a roll has no words on it, while the new *Words* / *Name* pills do. Not fixed.
+- B2 *"Slow going — you still move on"* reads as failing and succeeding at once. Not fixed.
+- B3 *Skill Endeavour* / *Endeavour*, *Hazardous*, *Foolish*: words a newcomer would not use; the card also says *A long, hard task*. Not fixed.
+- B4 The gold *Read on* pill and a milestone box both seem to want the tap. Not fixed.
+- (The packed road-event screen showed the waiting beat, not the event card itself, so the readers did not reach the new pills there.)
+
 ## Follow-up questions the owner asked (answers, for the list)
 
 - "Where do the words come from" — the Lore Table in Strider Mode (Feat die → section, Success die → row, Action · Aspect · Focus). Open rule question 56: one row, or a roll per word?
