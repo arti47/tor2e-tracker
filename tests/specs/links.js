@@ -928,6 +928,8 @@ module.exports = {
       out.bareStruck = history.length > hist && JSON.parse(document.body.dataset.botRolls).some(r => r.ctx === 'attack' && r.dmg === 1);
       // 3. the foes' turn has a control that moves it on; a lone hero struck down ends the fight
       //    (owner's ruling 2026-11-29, after Moria's Battle rule p.212) and Play offers the way back
+      // the foes' turn after the bare strike can still be playing out its blows: wait for the board to go idle
+      for (let k = 0; k < 40 && document.querySelector('[data-bot="board-round"][data-bot-busy="true"]'); k++) await new Promise(r => setTimeout(r, 200));
       char.endCur = 1; char.parry = 0; char.shieldTotal = 0; char.wounded = false; char.dying = false;
       f.attacks[0].dice = 2; f.attacks[0].dmg = 5; f.attacks[0].inj = 0;          // TN 0: it cannot miss
       enc().turn = 'foes'; enc().foes.forEach(x => { x.acted = false; }); saveCharacter(); renderBattleBoard();
@@ -3016,6 +3018,36 @@ module.exports = {
     });
     checks.push({ ok: !feedSwitch.err && feedSwitch.before && !feedSwitch.afterPregen && !feedSwitch.afterSwitch,
       msg: `A new or switched-to hero's Story screen shows none of the last hero's lines (${JSON.stringify(feedSwitch)})` });
+
+    // Play-together S33: after reopening, "Welcome back" was the only line and carried no Write.
+    const wbWrite = await page.evaluate(async () => {
+      const out = {};
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      try {
+        loadPregen(4);
+        const s = sagaState(); s.started = true; s.premise = 'A Ranger has gone missing.'; s.step = 'location'; s.inSession = false; saveCharacter();
+        _playFeed.length = 0; window._beatSeen = 0;
+        out.shown = playWelcomeBack();
+        renderPlay(); await wait(50);
+        while (document.querySelector('.story-beat.waiting')) playNextBeat();
+        const line = [...document.querySelectorAll('#play-body p, #play-body div')].find(el => /Welcome back/.test(el.textContent) && el.querySelector(':scope > .beat-quill'));
+        const q = line && [...line.querySelectorAll(':scope > .beat-quill')].find(b => !b.classList.contains('beat-spark'));
+        out.hasWrite = !!q;
+        if (q) {
+          q.click(); await wait(50);
+          const ta = document.getElementById('play-quill-ta');
+          out.box = !!ta; out.prompt = ta && ta.placeholder;
+          if (ta) { ta.value = 'Jóra fits the silver star into the stone.'; ta.dispatchEvent(new Event('input')); }
+          const save = [...document.querySelectorAll('.quill-box button')].find(b => /Save/.test(b.textContent));
+          if (save) save.click(); await wait(50);
+          const last = journal.entries[journal.entries.length - 1];
+          out.saved = last && last.text === 'Jóra fits the silver star into the stone.' && last.kind === 'prose';
+        }
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out;
+    });
+    checks.push({ ok: !wbWrite.err && wbWrite.shown && wbWrite.hasWrite && wbWrite.box && wbWrite.saved,
+      msg: `"Welcome back" carries Write, and its words go into the journal (${JSON.stringify(wbWrite)})` });
 
     // Sparks: words and names wherever the player is asked to imagine something (play-together
     // 2026-12-27: "There is no spark I can roll on to get ideas on what happened?").

@@ -5352,6 +5352,7 @@ const QUILL_SKILL = {
   Battle: ['What did you see of the fight to come?', 'What did you misjudge?']
 };
 function _quillPrompt(f) {
+  if (f.write) return 'What happens now? Pick up the story where you left it.';
   const t = _playPlainText(f.text);
   if (/wound/i.test(t)) return 'What did the wound cost you?';
   if (/slain|falls|you got away|flee/i.test(t)) return 'How did the fight end?';
@@ -5378,10 +5379,13 @@ function _beatHtml(f, cls) {
   const body = f.kind === 'event' ? f.text : _rollPills(f.text);
   const old = /beat-old/.test(cls || '');
   const notes = f.notes || [];
-  const q = (f.kind === 'aside' || !f.n) ? '' :
+  // "Welcome back" is an aside but carries a feather: after reopening it is the only line on the
+  // Story screen, and there was nowhere to write (play-together S33). Its words go to the end of the chapter.
+  const quiet = f.kind === 'aside' && !f.write;
+  const q = (quiet || !f.n) ? '' :
     `<button type="button" class="beat-quill${notes.length ? ' has' : ''}" onclick="event.stopPropagation();playQuill(${f.n})" aria-label="Write in your journal about: ${escapeHtml(_playPlainText(f.text).slice(0, 40))}" title="Write about this"><svg class="ic" aria-hidden="true"><use href="#i-feather"/></svg><span>Write</span></button>`;
   // A spark beside the feather, on the lines on screen: three words, or a name (play-together 2026-12-27).
-  const sk = (old || f.kind === 'aside' || !f.n) ? '' :
+  const sk = (old || quiet || !f.n) ? '' :
     `<button type="button" class="beat-quill beat-spark" data-spark-kind="words" onclick="event.stopPropagation();playSpark(${f.n},'words')" aria-label="Give me words for this moment" title="Three words from the Lore Table to spark an idea"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span>Words</span></button>` +
     `<button type="button" class="beat-quill beat-spark" data-spark-kind="name" onclick="event.stopPropagation();playSpark(${f.n},'name')" aria-label="Give me a name for someone here" title="A name from the books' lists"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Name</span></button>`;
   const line = block ? `<div class="${cls || ''}">${body}${q}${sk}</div>` : `<p class="${cls || ''}">${body}${q}${sk}</p>`;
@@ -7902,6 +7906,7 @@ function playWelcomeBack() {
   playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.` +
     (recent.length ? `<span class="wb-recent"><small>Just before you stopped:</small><span>${recent.map(t => `<span>${escapeHtml(t)}</span>`).join('')}</span></span>` : '') +
     (waiting.length ? ` <small>Waiting for you: ${escapeHtml(waiting.slice(0, 3).join('; '))}.</small>` : ''), 'aside');
+  { const wb = _playFeed[_playFeed.length - 1]; if (wb) wb.write = true; }
   // A road event you had not answered comes back with its card (and its Words / Name), not just a
   // line of recap: reopening the app at a Short Cut showed only "Welcome back" (play-together 2026-12-27).
   // It is shown again, not told again, so the journal does not get it twice.
