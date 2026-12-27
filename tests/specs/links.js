@@ -3099,6 +3099,46 @@ module.exports = {
     checks.push({ ok: !reopen.err && reopen.pending && reopen.card && reopen.sparks === 2,
       msg: `Reopening the app at a road event you had not answered shows the event again, with Words and Name (${JSON.stringify(reopen)})` });
 
+    // The Oracle's twist words reach the journal, and an earlier line can be added to from the
+    // reading sheet: the tools fit a phone and say what they do (play-together 2026-12-27).
+    const jp = await newPage(browser, baseUrl + '/character-tracker.html');
+    await jp.page.setViewportSize({ width: 390, height: 844 });
+    const twist = await jp.page.evaluate(async () => {
+      const out = {}; try {
+        loadPregen(4); setStriderMode(true); const s = sagaState(); s.started = true; s.step = 'location'; saveCharacter(); openNavGroup('play'); renderPlay();
+        const orig = rollFeatOnce; let n = 0; rollFeatOnce = () => (n++ === 0 ? { special: 'eye', value: 0, label: 'Eye' } : orig());
+        promptStyled = async () => 'Is he here?'; showModal = async () => 'middling';
+        const before = journal.entries.length; await playAsk(); rollFeatOnce = orig;
+        const added = journal.entries.slice(before).map(e => e.text);
+        out.added = added;
+        out.words = added.some(t => /Is he here\?/.test(t) && /worse than that: \S+ · \S+ · \S+/.test(t));
+        out.rules = added.some(t => /Telling Table/.test(t));
+        out.history = /Telling/.test((oracleHistory[0] || {}).label || '');
+      } catch (e) { out.err = String(e && e.message || e); } return out; });
+    checks.push({ ok: !twist.err && twist.words && !twist.rules && twist.history,
+      msg: `A Rune/Eye answer on the Story screen writes its twist words into the journal, once, in story words; the Oracle history still has the roll (${JSON.stringify(twist)})` });
+    const jsheet = await jp.page.evaluate(async () => {
+      const out = {}; try {
+        playSay('First line here.'); playSay('Second line here.'); renderPlay();
+        openStorySheet(); await new Promise(r => setTimeout(r, 400));
+        const rows = [...document.querySelectorAll('#story-sheet-overlay .ch-row')].filter(r => r.checkVisibility());
+        const first = rows.find(r => /First line here/.test(r.textContent));
+        first.querySelector('.blk-more').click();
+        const tools = [...first.querySelectorAll('.blk-tools button')];
+        out.labels = tools.map(b => b.textContent.trim());
+        out.fit = tools.every(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.width < 200; });
+        const add = tools.find(b => /Add a line after/.test(b.textContent)); add.click();
+        const ta = document.querySelector('#story-sheet-overlay textarea[id^="ch-desc-"]');
+        out.box = !!(ta && ta.checkVisibility());
+        ta.value = 'My own words.'; [...document.querySelectorAll('#story-sheet-overlay button')].find(b => /Add this line/.test(b.textContent)).click();
+        const i = journal.entries.findIndex(e => /First line here/.test(e.text));
+        out.after = (journal.entries[i + 1] || {}).text;
+        closeStorySheet();
+      } catch (e) { out.err = String(e && e.message || e); } return out; });
+    await jp.context.close();
+    checks.push({ ok: !jsheet.err && jsheet.fit && jsheet.box && jsheet.after === 'My own words.' && jsheet.labels.every(l => /[a-z]{2}/i.test(l)),
+      msg: `In The story so far, a line's tools fit a phone, each says what it does, and "Add a line after" puts your words straight after that line (${JSON.stringify(jsheet)})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

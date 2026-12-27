@@ -1782,7 +1782,16 @@ function renderChronicleTimeline() {
   const blkMore = `<button class="blk-more" type="button" aria-label="Edit this line" title="Edit, move or delete this line" aria-expanded="false" onclick="toggleBlkTools(this)">Edit</button>`;
   // The same button on every line: name it by the line's first words, so a screen reader can tell them apart.
   const moreFor = b => blkMore.replace('aria-label="Edit this line"', `aria-label="Edit the line: ${escapeHtml(String(b.text || '').replace(/<[^>]+>/g, '').slice(0, 40))}"`);
-  const moveBtns = (id) => `<button onclick="moveBlock('${id}',-1)" title="Move up" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-xs)">▲</button><button onclick="moveBlock('${id}',1)" title="Move down" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-xs)">▼</button>`;
+  // Every tool says what it does in words: bare ▲ ▼ were pressed hoping to add a line, and moved
+  // one instead (play-together 2026-12-27). "Add a line after" works on any line, prose or not.
+  const moveBtns = (id) => `<button class="blk-tool" onclick="describeBlock('${id}')" title="Write a line straight after this one">+ Add a line after</button><button class="blk-tool" onclick="moveBlock('${id}',-1)" title="Move this line up">▲ Up</button><button class="blk-tool" onclick="moveBlock('${id}',1)" title="Move this line down">▼ Down</button>`;
+  const descBox = (b) => _describingId !== b.id ? '' : `<div class="blk-desc" style="padding:2px 10px 6px 22px">
+            <textarea id="ch-desc-${b.id}" rows="2" autocomplete="off" placeholder="What happens next, in your own words…" style="width:100%;padding:6px;border:1px solid var(--gold);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);font-size:var(--fs-md);line-height:1.5"></textarea>
+            <div style="display:flex;gap:6px;margin-top:4px">
+              <button onclick="saveDescribe('${b.id}')" class="add-row-btn" style="background:var(--gold);font-size:var(--fs-xs);flex:1">Add this line</button>
+              <button onclick="cancelDescribe()" class="add-row-btn" style="background:var(--btn-secondary-bg);font-size:var(--fs-xs);flex:1">Cancel</button>
+            </div>
+          </div>`;
   // Storybook: a book — one page per scene, oldest first, opening on the scene being written.
   const pages = [];
   journal.scenes.forEach(sc => {
@@ -1819,28 +1828,19 @@ function renderChronicleTimeline() {
         return `<div class="ch-row" style="display:flex;gap:4px;padding:2px 10px 6px;align-items:flex-start">
           <div class="ch-p${b.id === firstProseId ? ' ch-first' : ''}" style="flex:1;min-width:0;line-height:1.55;white-space:pre-wrap">${escapeHtml(b.text)}</div>
           ${moreFor(b)}<span class="blk-tools">${moveBtns(b.id)}
-          <button onclick="editBlock('${b.id}')" title="Edit" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-xs)">✎</button>
-          <button onclick="deleteChronicleEntry('${b.id}')" title="Delete" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-sm)">×</button></span>
-        </div>`;
+          <button class="blk-tool" onclick="editBlock('${b.id}')" title="Change the words of this line">✎ Change it</button>
+          <button class="blk-tool" onclick="deleteChronicleEntry('${b.id}')" title="Delete this line">× Delete</button></span>
+        </div>` + descBox(b);
       }
       const t = JOURNAL_TYPES[b.type] || JOURNAL_TYPES.note;
       let h = `<div class="ch-auto ch-row" style="display:flex;gap:6px;padding:5px 10px 1px;align-items:baseline;opacity:0.72">
           ${['oracle', 'milestone', 'question'].includes(b.type) ? `<span class="ch-tag" style="flex:0 0 auto;font-size:var(--fs-xs);font-weight:700;color:var(--text-muted)">${t.label}</span>` : ''}
           <span style="flex:1;min-width:0;font-size:var(--fs-xs);font-style:italic;color:var(--text-muted)">${escapeHtml(b.text)}</span>
           ${moreFor(b)}<span class="blk-tools">${moveBtns(b.id)}
-          <button onclick="describeBlock('${b.id}')" title="Describe below" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-xs)">✎ describe</button>
-          <button onclick="editBlock('${b.id}')" title="Edit line" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-xs)">edit</button>
-          <button onclick="deleteChronicleEntry('${b.id}')" title="Delete" style="flex:0 0 auto;background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:var(--fs-sm)">×</button></span>
+          <button class="blk-tool" onclick="editBlock('${b.id}')" title="Change the words of this line">✎ Change it</button>
+          <button class="blk-tool" onclick="deleteChronicleEntry('${b.id}')" title="Delete this line">× Delete</button></span>
         </div>`;
-      if (_describingId === b.id) {
-        h += `<div style="padding:2px 10px 6px 22px">
-            <textarea id="ch-desc-${b.id}" rows="2" placeholder="Describe what happens…" style="width:100%;padding:6px;border:1px solid var(--gold);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);font-size:var(--fs-md);line-height:1.5"></textarea>
-            <div style="display:flex;gap:6px;margin-top:4px">
-              <button onclick="saveDescribe('${b.id}')" class="add-row-btn" style="background:var(--gold);font-size:var(--fs-xs);flex:1">Add description</button>
-              <button onclick="cancelDescribe()" class="add-row-btn" style="background:var(--btn-secondary-bg);font-size:var(--fs-xs);flex:1">Cancel</button>
-            </div>
-          </div>`;
-      }
+      h += descBox(b);
       return h;
     };
     // Walk blocks in written order, folding each run of same-combatId blocks under one heading.

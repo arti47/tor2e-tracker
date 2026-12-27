@@ -5956,17 +5956,22 @@ async function playAsk() {
     ]
   });
   if (!chance) return;
-  const res = _tellingResult(q, chance);     // this already writes the structured Q: line
-  // …so narrate to the feed only, or the Chronicle gets the same ask twice.
+  // The story line below is what goes into the journal — with the twist words. The table's own
+  // rules line ("Telling Table (Middling) → NO (extreme result…)") is kept out of it: it read as
+  // rules, and the twist words never reached the journal, so a reload lost them everywhere
+  // (play-together 2026-12-27). The Oracle history still records the roll.
+  const res = playTells(() => _tellingResult(q, chance));
   // A Rune or an Eye is an extreme answer with a twist; it only said "(extreme result or twist)"
   // with nothing to build the twist from (panel 2026-12-26). Three Oracle words prompt it.
-  let tw = '';
+  let tw = '', twPlain = '';
   if (res.r && (res.r.special === 'rune' || res.r.special === 'eye')) {
     const row = typeof _randomLoreRow === 'function' ? _randomLoreRow() : null;
+    twPlain = ` ${res.r.special === 'rune' ? 'Yes — and more than you hoped' : 'No — and worse than that'}${row ? `: ${row.action} · ${row.aspect} · ${row.focus}` : ''}.`;
     tw = `<br><strong>${res.r.special === 'rune' ? 'Yes — and more than you hoped.' : 'No — and worse than that.'}</strong> ` +
       `${res.r.special === 'rune' ? 'Something else goes your way' : 'Something turns against you'}${row ? `: <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong> — decide what those words mean here` : ''}.`;
   }
-  _playFeed.push({ text: `You wonder: <em>${escapeHtml(q)}</em> <span style="opacity:.7">(${chance})</span><br>The answer is <strong>${res.answer}</strong>.${tw}`, kind: 'story', n: ++_playFeedN });
+  playSay(`You wonder: <em>${escapeHtml(q)}</em> <span style="opacity:.7">(${chance})</span><br>The answer is <strong>${res.answer}</strong>.${tw}`,
+    'story', `You asked the Oracle: “${q}” (${chance}). The answer is ${twPlain ? twPlain.trim() : res.answer.charAt(0) + res.answer.slice(1).toLowerCase() + '.'}`);
   renderPlay();
 }
 

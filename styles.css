@@ -2951,6 +2951,13 @@ button.xp-token:hover, button.xp-token:focus-visible { background: color-mix(in 
 .ch-row.tools-on .blk-more { color: var(--ink); }
 .blk-more { flex: 0 0 auto; background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: var(--fs-xs); line-height: 1; padding: 0 4px; min-width: 28px; }
 @media (hover: hover) { .ch-row:hover .blk-tools, .ch-row:focus-within .blk-tools { display: inline-flex; } }
+/* The tools open on their own line, wrap, and stay small even inside a sheet: in the reading
+   sheet (.menu) each one took a full 266px row, so only ▲ fitted and Add/Change/Delete were off
+   screen (play-together 2026-12-27). */
+.ch-row.tools-on { flex-wrap: wrap; }
+.ch-row.tools-on .blk-tools { flex-basis: 100%; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.blk-tool, .menu button.blk-tool, .menu button.blk-more { flex: 0 0 auto; width: auto; margin: 0; min-height: 32px; padding: 4px 10px; background: none; border: 1px solid var(--border); border-radius: 999px; color: var(--ink); cursor: pointer; font-size: var(--fs-xs); text-align: center; }
+.menu button.blk-more { border: 0; padding: 0 4px; min-height: 0; color: var(--text-faint); }
 .foe-note { display: block; color: var(--text-muted); font-size: var(--fs-xs); margin-top: 2px; }
 
 /* Fight turns (2026-10-06): your card lights on your turn, the foes' on theirs. */
