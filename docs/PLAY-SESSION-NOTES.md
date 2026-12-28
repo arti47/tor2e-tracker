@@ -4,6 +4,22 @@ The owner played a new game on an iPhone with Claude coaching one step at a time
 
 Each entry also says whether a bot could have caught it, and what kind of test would have.
 
+## Where it ended (2026-12-28)
+
+The game played to the end: Duinhir found the missing Ranger dead at Fornost, killed the Ruffian Chief, went home to Bree, took a Fellowship Phase, and the tale ended with *"Duinhir never found the traitor. But every night he sat by the Bree gate, watching the hill road."* The owner then read the Journal, called it clunky, and chose a flowing story (S62, fixed v241).
+
+**72 items:** 62 from the owner (S1–S62), 6 from Claude's own test game (P1–P6), 4 from the fresh beginners (B1–B4). **Fixed: 47. Open: 23. Left as they are: 2** (P2 kept by the owner; S14 not reproduced).
+
+**Still open, in the order to fix:**
+- **The guided turn loses its place: S47, S53, S54.** The Write step should follow the newest line, and open the box after a fight. These are Claude's bugs.
+- **Guided-turn wording and flow:** S45 (*"make sure I am safe"*), S46 (mis-tapped wants written to the journal), S41 (keep the last few wants), S43 (*Still:* → *Keep going:*), S44 (said three times, two Skip buttons), S48 (*Keep going* in one tap), S49 (two *Something else…*).
+- **Fights:** S51 (the ✦ choice hides the foe's turn), S52 (Pierce offered when it cannot reach 10).
+- **The Fellowship Phase as a storybook:** S55, S56 (walls of words), S57 (a summary card at the end; Gather Rumours rolls itself), S58 (warn about an unused undertaking).
+- **Skill cards:** S50 (picture cards, 2 per row on a phone, 4 on a tablet).
+- **Words:** S29 (*"You have arrived"* all stay long), S36 (turning Oracle words into clues), S42 (full stop in the recap), S59 (*'Eaglenose''s*), S60 (end dialog repeats the card), S61 (a *Save a copy* button on the end card).
+
+The lessons drawn from all of this are in `docs/lessons-for-game-apps.md`; the buttons in play order are in `docs/PLAY-CARD.md`.
+
 ## Found by Claude's own test game before coaching (not seen by the owner)
 
 | # | What happened | Fixed? |
