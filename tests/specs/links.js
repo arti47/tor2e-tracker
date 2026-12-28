@@ -3520,7 +3520,7 @@ module.exports = {
         openNavGroup('play'); renderPlay();
         playAttempt(); await new Promise(r => setTimeout(r, 250));
         const btns = () => [...document.querySelectorAll('.menu-overlay.show button')];
-        const more = btns().find(b => /Something else/.test(b.textContent));
+        const more = btns().find(b => /Another skill/.test(b.textContent));
         out.more = !!more; if (!more) return out;
         more.click(); await new Promise(r => setTimeout(r, 250));
         const labels = btns().map(b => b.textContent.trim());
@@ -3541,7 +3541,7 @@ module.exports = {
         if (typeof closePeek === 'function') closePeek();
       } catch (e) { out.err = String(e && e.message || e); } return out; });
     checks.push({ ok: !skillHelp.err && skillHelp.more && skillHelp.n === 18 && skillHelp.hunt && skillHelp.meaning && !skillHelp.food && skillHelp.rows === 18 && skillHelp.withFor === 18 && /track/.test(skillHelp.huntFor),
-      msg: `Try something → Something else… lists all 18 skills as actions, the roll says what it means, and every skill on the Skills page says what it is for, under its name (${JSON.stringify(skillHelp)})` });
+      msg: `Try something → Another skill… lists all 18 skills as actions, the roll says what it means, and every skill on the Skills page says what it is for, under its name (${JSON.stringify(skillHelp)})` });
 
     // ---- Guided turns: each step of a turn at a place is its own card (play-together 2026-12-27) ----
     const tline = await page.evaluate(async () => {
@@ -3562,29 +3562,30 @@ module.exports = {
         out.noCards = document.querySelectorAll('#play-body > .play-choices').length === 0;
         out.lit = (card().querySelector('.gt-step.on') || {}).textContent;
         card().querySelector('.gt-chip.primary').click(); await wait(30);
-        out.wantLine = /wants to follow the errand/.test(_playFeed.map(f => f.text).join(' '));
+        out.wantNotYet = !/wants to follow the errand/.test(_playFeed.map(f => f.text).join(' '));
         // Do: three cards worded for the want, the rest behind "Something else…"
         out.do = step(); out.doCards = cards();
         out.doWant = /follow the errand/.test(card().textContent);
         out.rest = (card().querySelector('.gt-all summary') || {}).textContent || '';
         out.restHasHome = !!card().querySelector('.gt-all button[onclick="playHeadHome()"]');
         // the result moves on to Write and opens the writing box under it
-        card().querySelector('button.ccard[onclick="playLookAround()"]').click(); await wait(60);
+        card().querySelector('button.ccard[onclick*="playLookAround"]').click(); await wait(60);
         while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(20); }
+        out.wantLine = /wants to follow the errand/.test(_playFeed.map(f => f.text).join(' '));
         out.write = step(); out.box = !!document.getElementById('play-quill-ta');
         out.boxPrompt = (document.getElementById('play-quill-ta') || {}).placeholder || '';
-        out.writeSkip = !!card().querySelector('[data-bot="guided-skip"]') && !!document.querySelector('.quill-box [data-bot="guided-skip-box"]');
+        out.writeSkip = !card().querySelector('[data-bot="guided-skip"]') && !!document.querySelector('.quill-box [data-bot="guided-skip-box"]');
         // writing a line ends the turn: back to Want, and the want carries on ("Still: …")
         document.getElementById('play-quill-ta').value = 'Old cart tracks lead north.';
         playQuillSave(window._playQuillN); await wait(30);
-        out.after = step(); out.still = /^Still: follow the errand/.test((card().querySelector('.gt-chip.primary') || {}).textContent || '');
+        out.after = step(); out.still = /^Keep going: follow the errand/.test((card().querySelector('.gt-chip.primary') || {}).textContent || '');
         out.journal = journal.entries.some(e => /Old cart tracks lead north/.test(e.text || ''));
         // keeping the same want does not write it into the journal again
         const nWant = _playFeed.filter(f => /wants to follow the errand/.test(f.text)).length;
         card().querySelector('.gt-chip.primary').click(); await wait(30);
         out.noRepeat = _playFeed.filter(f => /wants to follow the errand/.test(f.text)).length === nWant;
         // Skip on Write goes on to the next turn; your own words work too
-        card().querySelector('button.ccard[onclick="playLookAround()"]').click(); await wait(60);
+        card().querySelector('button.ccard[onclick*="playLookAround"]').click(); await wait(60);
         while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(20); }
         document.querySelector('.quill-box [data-bot="guided-skip-box"]').click(); await wait(30);
         out.skipped = step() === 'want' && !document.getElementById('play-quill-ta');
@@ -3628,7 +3629,7 @@ module.exports = {
       return out; });
     const tk = !tline.err;
     checks.push({ ok: tk && tline.want === 'want' && tline.lit === 'Want' && tline.noCards && tline.wantChips.length >= 3 && /^Follow my errand\s*Find the missing Ranger/.test(tline.wantChips[0]) && tline.wantLine &&
-        tline.do === 'do' && tline.doCards.join(',') === 'Ask the world,Try it,Look for ideas' && tline.doWant && /Something else/.test(tline.rest) && tline.restHasHome,
+        tline.do === 'do' && tline.doCards.join(',') === 'Ask the world,Try it,Look for ideas' && tline.doWant && /Other choices/.test(tline.rest) && tline.wantNotYet && tline.restHasHome,
       msg: `Guided turns at a place: Want asks what the hero wants (the errand first) instead of showing every card; Do then offers three cards for it, the rest behind "Something else…" (${JSON.stringify(tline)})` });
     checks.push({ ok: tk && tline.write === 'write' && tline.box && /three words/.test(tline.boxPrompt) && tline.writeSkip && tline.after === 'want' && tline.still && tline.journal && tline.noRepeat && tline.skipped && tline.own,
       msg: `A result opens the writing box under it (Write, with Skip); writing or skipping starts the next turn at Want, the want carries on, and your own words work (${JSON.stringify(tline)})` });
@@ -3675,6 +3676,58 @@ module.exports = {
       return out; });
     checks.push({ ok: !gnew.err && gnew.moved && gnew.wordsAt === `playSpark(${gnew.newest},'words')` && gnew.boxUnderNewest && gnew.after === 'want' && gnew.fightBox && gnew.fightStep === 'write' && gnew.heldStays,
       msg: `The guided Write step follows the newest line: a second result moves the box and Words to it, writing under it ends the turn, the box opens after a fight, and a draft is never moved (${JSON.stringify(gnew)})` });
+    // ---- Guided-turn flow and words (play session S41, S43–S46, S48, S49) ----
+    const gflow = await page.evaluate(async () => {
+      const out = {}; const saved = JSON.stringify(char.saga || {}), jr = JSON.stringify(char.journey || {});
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const read = async () => { while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(15); } };
+      const oM = window.showModal, oR = window._doInlineRoll;
+      try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        window._guidedOff = false; try { localStorage.removeItem('tor2e-turnline'); } catch (e) {}
+        const s = sagaState(); s.started = true; s.step = 'location'; s.scene = null; s.turn = null; s.turnWants = []; s.premise = 'Find the missing Ranger';
+        char.journey = { active: false, destination: 'Amon Sul' }; saveCharacter();
+        _playFeed.length = 0; window._beatSeen = 0; window._playQuillN = null; openNavGroup('play'); renderPlay();
+        const card = () => document.querySelector('#play-body [data-bot="guided-turn"]');
+        const chips = () => [...card().querySelectorAll('.gt-chip')].map(b => b.textContent);
+        out.noSelfSafe = !card().innerHTML.includes('I am safe');
+        // a mis-tap writes nothing into the story or the journal
+        [...card().querySelectorAll('.gt-chip')].find(b => /Look for danger/.test(b.textContent)).click(); await wait(20);
+        out.misTapSilent = !_playFeed.some(f => /wants to/.test(f.text));
+        guidedBack(); await wait(20);
+        document.getElementById('gt-want').value = 'find out if the Ranger is alive'; guidedWantOwn(); await wait(20);
+        guidedBack(); await wait(20);
+        out.chips = chips();
+        out.heading = (card().querySelector('.gt-q') || {}).textContent;
+        // Keep going goes straight on to Do; acting writes the aim once
+        card().querySelector('.gt-chip.primary').click(); await wait(20);
+        out.doStep = card().dataset.step;
+        out.otherChoices = (card().querySelector('.gt-all summary') || {}).textContent || '';
+        window.showModal = async () => 'Awareness';
+        window._doInlineRoll = () => ({ outcome: 'SUCCESS', total: 20, tn: 14, icons: 0, feat: 7, dice: [4, 5] });
+        card().querySelector('button.ccard[onclick*="playAttempt"]').click(); await wait(80); await read();
+        out.aimLines = _playFeed.filter(f => /wants to find out if the Ranger is alive/.test(f.text)).length;
+        out.okAside = _playFeed.some(f => /feather beside|Say what success/.test(f.text));
+        // the Write step: one Skip (in the box), no second instruction
+        out.writeStep = card().dataset.step;
+        out.skips = document.querySelectorAll('#play-body [data-bot="guided-skip"], #play-body [data-bot="guided-skip-box"]').length;
+        out.cardTip = !!card().querySelector('.gt-tip');
+        guidedSkipWrite(); await wait(20);
+        card().querySelector('.gt-chip.primary').click(); await wait(20);
+        window._doInlineRoll = () => ({ outcome: 'FAIL', total: 6, tn: 14, icons: 0, feat: 3, dice: [1, 2] });
+        window.showModal = async () => 'Scan';
+        card().querySelector('button.ccard[onclick*="playAttempt"]').click(); await wait(80); await read();
+        out.failAside = _playFeed.filter(f => f.kind === 'aside').map(f => f.text).pop() || '';
+        out.aimLinesAfter = _playFeed.filter(f => /wants to find out if the Ranger is alive/.test(f.text)).length;
+      } catch (e) { out.err = String(e && e.message || e); }
+      window.showModal = oM; window._doInlineRoll = oR;
+      window._guidedOff = true; window._playQuillN = null; window._playQuillDraft = '';
+      char.saga = JSON.parse(saved); char.journey = JSON.parse(jr); _playFeed.length = 0; saveCharacter(); renderPlay();
+      return out; });
+    checks.push({ ok: !gflow.err && gflow.noSelfSafe && gflow.misTapSilent && /^Keep going: find out if the Ranger is alive/.test(gflow.chips[0] || '') && gflow.chips.some(c => /^Back to: make sure it is safe here/.test(c)) &&
+        /^New turn\./.test(gflow.heading || '') && gflow.doStep === 'do' && /^Other choices/.test(gflow.otherChoices) && gflow.aimLines === 1 && gflow.aimLinesAfter === 1 &&
+        !gflow.okAside && gflow.writeStep === 'write' && gflow.skips === 1 && !gflow.cardTip && /should cost something/.test(gflow.failAside) && !/feather beside/.test(gflow.failAside),
+      msg: `Guided turns: "Keep going" carries the aim, earlier aims stay as "Back to", a mis-tap writes nothing and the aim is written once when acted on, "it is safe here", one Skip and one instruction on Write, "Other choices" (${JSON.stringify(gflow)})` });
     checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
       msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
 

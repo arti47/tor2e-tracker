@@ -6205,12 +6205,12 @@ async function playAttempt() {
     title: '🎯 What do you do?',
     message: 'Pick the closest thing. The app works out which dice to roll.',
     buttons: PLAY_ATTEMPTS.map(a => ({ label: a.label, value: a.skill })).concat([
-      { label: 'Something else…', value: '_more', secondary: true },
+      { label: 'Another skill…', value: '_more', secondary: true },
       { label: 'Never mind', value: null, style: 'background:var(--btn-secondary-bg);color:white;border:1px solid var(--btn-secondary-bg);border-radius:var(--r-sm);padding:10px;font-size:var(--fs-md);cursor:pointer' }
     ])
   });
   if (!pick) return;
-  // Something else…: every skill, as something a hero does (S38). The common eight stay first.
+  // Another skill…: every skill, as something a hero does (S38). The common eight stay first.
   if (pick === '_more') {
     const order = ['Hunting', 'Craft', 'Insight', 'Riddle', 'Courtesy', 'Enhearten', 'Awe', 'Song', 'Battle', 'Travel',
       'Scan', 'Awareness', 'Athletics', 'Stealth', 'Persuade', 'Lore', 'Explore', 'Healing'];
@@ -6244,7 +6244,9 @@ async function playAttempt() {
   const great = ok && r.icons ? ` ${r.icons >= 2 ? 'An extraordinary success' : 'A great success'} (${r.icons} ✦).` : '';
   playSay(`<strong>${escapeHtml(entry.label.replace(/^\S+\s/u, ''))}:</strong> ` +
     `<strong style="color:var(${ok ? '--success-text' : '--error-text'})">${escapeHtml(said)}</strong>${great} <em>${escapeHtml(_attemptColour(pick, ok))}</em> ${_pillText(pick, r.total, sk.tn, ok)}`);
-  playSay(ok
+  // In a guided turn the writing box is already open under the result: say it once (play session S44).
+  if (_gtActive()) { if (!ok) playSay('<em>A failure should cost something: it takes far longer, someone notices, something is lost, or the way is shut.</em> ' + _oracleCostBtn(), 'aside'); }
+  else playSay(ok
     ? '<em>Say what success looks like — in your head, or with the feather beside the line to write it down — then keep going.</em>'
     : '<em>Say what goes wrong (the feather beside the line writes it down). A failure should cost something or change the situation — it is not just "nothing happens". For example: it takes far longer than you hoped; someone notices you; something is lost or broken; or the way ahead is shut and you must find another.</em> ' + _oracleCostBtn(), 'aside');
   try { sagaState().failedAt = ok ? null : { skill: pick, place: _playPlaceKey(), n: _playFeedN }; saveCharacter(); } catch (e) {}
@@ -7809,14 +7811,19 @@ function guidedTurnHtml(s, choices) {
     // The errand is often worded as news ("Word came that orcs…"), so it is offered as "Follow my
     // errand" with the errand under it, never spliced into "X wants to …" (beginner screens 2026-12-27).
     const ERR = 'follow the errand';
-    if (t.want) chips.push(['Still: ' + t.want, t.want]);
-    if (errand && t.want !== ERR) chips.push(['Follow my errand', ERR, errand]);
+    // "Keep going" carries last turn's aim on in one tap (S43, S48); the two aims before it stay
+    // as chips, so one mis-tap loses nothing (S41).
+    const past = (s.turnWants || []).filter(w => w && w !== t.want).slice(0, 2);
+    if (t.want) chips.push(['Keep going: ' + t.want, t.want, 'what you wanted last turn']);
+    past.forEach(w => chips.push(['Back to: ' + w, w]));
+    const have = new Set([t.want].concat(past));
+    if (errand && !have.has(ERR)) chips.push(['Follow my errand', ERR, errand]);
     // Each suggestion is a different aim ("Follow my errand" and "Find out what happened here" read as the same, beginners 2026-12-27).
-    chips.push(['Look for danger', 'make sure I am safe here']);
-    chips.push(['Meet someone here', 'meet someone who lives here']);
+    if (!have.has('make sure it is safe here')) chips.push(['Look for danger', 'make sure it is safe here']);
+    if (!have.has('meet someone who lives here')) chips.push(['Meet someone here', 'meet someone who lives here']);
     const chipHtml = chips.map(([lbl, want, sub], i) => `<button type="button" class="gt-chip${i === 0 ? ' primary' : ''}" data-bot="guided-want" onclick="guidedWant(${escapeHtml(JSON.stringify(want))})">${escapeHtml(lbl)}${sub ? `<small class="gt-sub">${escapeHtml(sub)}</small>` : ''}</button>`).join('');
     return `<div class="card guided-turn" data-bot="guided-turn" data-step="want">${_gtSteps('want')}
-      <h4 class="gt-q">What does ${who} want now?</h4>
+      <h4 class="gt-q">${t.want ? 'New turn. ' : ''}What does ${who} want now?</h4>
       <div class="gt-chips">${chipHtml}</div>
       <div class="gt-own"><input type="text" id="gt-want" autocomplete="off" placeholder="Or in your own words…" aria-label="What your hero wants, in your words" onkeydown="if(event.key==='Enter'){event.preventDefault();guidedWantOwn()}"><button type="button" class="btn btn-secondary" onclick="guidedWantOwn()">Go on</button></div>
       <div class="gt-more"><button type="button" class="btn btn-quiet" data-bot="guided-skip" onclick="guidedWant('')">Skip</button>
@@ -7829,9 +7836,9 @@ function guidedTurnHtml(s, choices) {
     const C = (label, fn, hint) => ({ label, fn, hint });
     const three = [
       // Beginners could not tell Ask from Try ("both are dice"): say who acts.
-      C('🔮 Ask the world', 'playAsk()', 'You wonder if something is so. The dice say yes or no.'),
-      C('🎯 Try it', 'playAttempt()', 'Your hero does something that could fail: search, track, climb, sneak.'),
-      C('👀 Look for ideas', 'playLookAround()', 'No plan yet? Three words to imagine what is here.')
+      C('🔮 Ask the world', 'guidedActed();playAsk()', 'You wonder if something is so. The dice say yes or no.'),
+      C('🎯 Try it', 'guidedActed();playAttempt()', 'Your hero does something that could fail: search, track, climb, sneak.'),
+      C('👀 Look for ideas', 'guidedActed();playLookAround()', 'No plan yet? Three words to imagine what is here.')
     ];
     return `<div class="card guided-turn" data-bot="guided-turn" data-step="do">${_gtSteps('do')}
       <h4 class="gt-q">How will ${who} go about it?</h4>
@@ -7843,23 +7850,33 @@ function guidedTurnHtml(s, choices) {
   const n = t.wn;
   return `<div class="card guided-turn" data-bot="guided-turn" data-step="write">${_gtSteps('write')}
       <h4 class="gt-q">What does that mean for ${who}?</h4>
-      <p class="gt-tip">Write a line in the box under the result: what ${who} sees, does or feels. It goes into your journal. Writing is optional.</p>
+      ${window._playQuillN === n ? '' : `<p class="gt-tip">Write a line about it, or go on. Writing is optional.</p>`}
       <div class="gt-more"><button type="button" class="btn btn-secondary" onclick="playSpark(${n},'words')">Words for an idea</button>
-        <button type="button" class="btn btn-quiet" data-bot="guided-skip" onclick="guidedSkipWrite()">Skip — next turn</button></div></div>`;
+        ${window._playQuillN === n ? '' : `<button type="button" class="btn btn-secondary" onclick="playQuill(${n})">Write</button><button type="button" class="btn btn-quiet" data-bot="guided-skip" onclick="guidedSkipWrite()">Skip — next turn</button>`}</div></div>`;
 }
 function _gtAllHtml(choices, drop) {
   const rest = choices.filter(c => !drop.includes(_choiceAct(c)));
   if (!rest.length) return '';
-  return `<details class="gt-all"${window._gtAll ? ' open' : ''}><summary>Something else… <small>(${rest.length} more)</small></summary>${playChoiceCards(rest.map(c => Object.assign({}, c, { more: false })))}</details>`;
+  return `<details class="gt-all"${window._gtAll ? ' open' : ''}><summary>Other choices <small>— head home, rest, a fight… (${rest.length})</small></summary>${playChoiceCards(rest.map(c => Object.assign({}, c, { more: false })))}</details>`;
 }
 function guidedWant(want) {
   const s = sagaState(), t = guidedTurn(s);
   want = String(want || '').trim().replace(/^(to|wants? to)\s+/i, '').replace(/[.!]+$/, '');
-  // A new want goes into the journal; keeping the same one does not repeat it.
-  if (want && want !== t.want) playSay(`${_gtWho()} wants to ${escapeHtml(want)}.`, 'story');
+  // The aim goes into the journal once something is done for it (guidedActed), so a mis-tap
+  // writes nothing (play session S46). The last three aims are kept as chips (S41).
+  if (want) s.turnWants = [want].concat((s.turnWants || []).filter(w => w !== want)).slice(0, 3);
   t.want = want; t.step = 'do'; window._gtBase = _playFeedN; window._gtAll = false;
   saveCharacter(); renderPlay();
 }
+/** A Do card was pressed: write the aim into the story and the journal, once per aim. */
+function guidedActed() {
+  const s = sagaState(), t = s.turn;
+  if (!t || !t.want || t.loggedWant === t.want) return;
+  t.loggedWant = t.want;
+  playSay(`${_gtWho()} wants to ${escapeHtml(t.want)}.`, 'story');
+  window._gtBase = _playFeedN; saveCharacter();
+}
+function _gtActive() { try { const s = sagaState(); return !window._guidedOff && turnLineOn() && s.step === 'location' && !!s.turn && s.turn.key === 'loc|' + _playPlaceKey(); } catch (e) { return false; } }
 function guidedWantOwn() { const el = document.getElementById('gt-want'); const v = el ? el.value.trim() : ''; if (!v) { if (el) el.focus(); return; } guidedWant(v); }
 function guidedBack() { const s = sagaState(), t = guidedTurn(s); t.step = 'want'; window._gtBase = _playFeedN; saveCharacter(); renderPlay(); }
 function guidedSkipWrite() { const s = sagaState(), t = guidedTurn(s); t.step = 'want'; window._gtBase = _playFeedN; window._playQuillN = null; saveCharacter(); renderPlay(); }
@@ -8350,7 +8367,8 @@ async function playTrayRoll(name) {
   const ok = String(h.outcome).startsWith('SUCCESS');
   const meaning = typeof rollMeaning === 'function' ? rollMeaning(name, ok, !!r.item.isProf) : '';
   playNote(_playRollSaid(name, h.total, h.tn, ok, ok ? (parseInt(h.icons) || 0) : 0, meaning, '', h.feat));
-  playSay(ok
+  if (_gtActive()) { if (!ok) playSay('<em>A failure should cost something: it takes far longer, someone notices, something is lost, or the way is shut.</em>', 'aside'); }
+  else playSay(ok
     ? '<em>Say what this means in the story — in your head, or with the feather beside the line to write it down. Then choose what you do next.</em>'
     : '<em>Say what it costs you — in your head, or with the feather beside the line. For example: it takes far longer; someone notices; something is lost or broken; the way is shut. Then choose what you do next.</em>', 'aside');
   _playAfterRoll();
