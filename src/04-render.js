@@ -601,7 +601,7 @@ function fpRenderStep2() {
     : `You get back as much Hope as your Heart (${heart}), up to your maximum.`;
   hopeDiv.innerHTML = fpState.recoveryApplied
     ? '<div class="fp-change">Already applied this phase.</div>'
-    : `<div class="fp-change"><span>Hope <b>${curHope} → ${hopeTo}</b></span>${fat > 0 ? ` <span class="fp-dot">·</span> <span>Fatigue <b>${fat} → 0</b></span>` : ''}</div>
+    : `<div class="fp-change"><span>${hopeTo > curHope ? `Hope <b>${curHope} → ${hopeTo}</b>` : `Hope stays <b>${curHope}</b> (already full)`}</span>${fat > 0 ? ` <span class="fp-dot">·</span> <span>Fatigue <b>${fat} → 0</b></span>` : ''}</div>
        <details class="fp-why"><summary>Why?</summary><p class="hint" style="text-align:left;margin:4px 0 0">${why}${fat > 0 ? ' A week or more somewhere safe lifts all your Fatigue.' : ''}</p></details>`;
   // No Shadow, no question about shedding it (sweep 2026-12-10: it asked, and then reported −1 of 0).
   const noShadow = (parseInt(char.shadow) || 0) === 0;
