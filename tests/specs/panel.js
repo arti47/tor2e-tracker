@@ -204,9 +204,9 @@ module.exports = {
       journal.entries = []; journal.scenes = []; journal.activeSceneId = null; saveJournal();
       playScene('First chapter'); pushBlock('prose', 'note', 'Line one about the ford.', 'manual');
       playScene('Second chapter'); pushBlock('prose', 'note', 'Line two about the hill.', 'manual');
-      openNavGroup('journal'); renderChronicle();
+      openNavGroup('journal'); window._chEdit = true; renderChronicle();
       const L = [...document.querySelectorAll('#ch-timeline [aria-label]')].map(b => b.getAttribute('aria-label'));
-      openNavGroup('play');
+      window._chEdit = false; renderChronicle(); openNavGroup('play');
       const dup = L.filter((x, i) => L.indexOf(x) !== i);
       return { n: L.length, dup: [...new Set(dup)].slice(0, 5) };`);
     checks.push({ ok: !labels.err && labels.n > 4 && labels.dup.filter(x => !/^(Earlier|Later|‹|›)/i.test(x)).length === 0,

@@ -134,8 +134,8 @@ module.exports = {
       const a = [...document.querySelectorAll('#ch-wheel .season-wheel path.on')].map(p => p.getAttribute('class'));
       journal.clock.month = 'Blotmath'; renderChronicleClock();
       const b = [...document.querySelectorAll('#ch-wheel .season-wheel path.on')].map(p => p.getAttribute('class'));
-      newScene && typeof ensureActiveScene === 'function' && ensureActiveScene(); renderChronicle && renderChronicle();
-      const seal = document.querySelector('#panel-chronicle .ch-scene-h .date-seal .moon');
+      newScene && typeof ensureActiveScene === 'function' && ensureActiveScene(); pushBlock('prose', 'note', 'A line under a moon.', 'manual'); renderChronicle && renderChronicle();
+      const seal = document.querySelector('#panel-chronicle .st-day .date-seal .moon');
       return { a, b, seal: !!seal };`);
     checks.push({ ok: !wh.err && JSON.stringify(wh.a) === '["sw-spring on"]' && JSON.stringify(wh.b) === '["sw-autumn on"]', msg: `the season wheel marks the month — Astron in spring, Blotmath in autumn (${JSON.stringify(wh)})` });
     checks.push({ ok: !wh.err && wh.seal, msg: `a Chronicle scene's date is a wax seal with that day's moon (${JSON.stringify(wh)})` });

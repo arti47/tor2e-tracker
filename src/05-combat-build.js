@@ -1782,7 +1782,6 @@ function _encFinishGroup() {
   journal.activeCombatId = null;
   saveJournal();
 }
-function toggleCombatGroup(id) { const g = (journal.combatGroups || []).find(x => x.id === id); if (!g) return; g.collapsed = !g.collapsed; saveJournal(); renderChronicleTimeline(); }
 async function renameCombatGroup(id) {
   const g = (journal.combatGroups || []).find(x => x.id === id); if (!g) return;
   const t = await promptStyled('Name this combat:', g.title || '', 'Rename Combat');

@@ -4179,7 +4179,7 @@ async function arriveAtDestination() {
   // In solo play, offer to open a fresh "at the landmark" scene in the Chronicle (montage → play hand-off).
   const dest = j.destination || 'the destination';
   if (isSolo() && await confirmStyled(escapeHtml(recap).replace(/\n/g, '<br>') + `<br><br>Start a Chronicle scene at <strong>${escapeHtml(dest)}</strong>?`, '🏁 Arrived', {yes:'Open a scene', no:'Not now'})) {
-    const sc = { id: genCharId(), title: `At ${dest}`, date: { ...journal.clock }, ts: nowStamp(), state: captureState() };
+    const sc = { id: genCharId(), title: `At ${dest}`, date: { ...journal.clock }, ts: nowStamp(), state: captureState(), adv: _curAdv() };
     journal.scenes.push(sc);
     journal.activeSceneId = sc.id;
     saveJournal();
@@ -5468,13 +5468,13 @@ function playScene(title) {
         if (typeof renderChronicle === 'function') renderChronicle();
         return;
       }
-      cur.title = String(title).trim(); cur.date = { ...journal.clock }; cur.ts = nowStamp(); cur.state = captureState();
+      cur.title = String(title).trim(); cur.date = { ...journal.clock }; cur.ts = nowStamp(); cur.state = captureState(); cur.adv = _curAdv();
       saveJournal();
       if (typeof renderChronicle === 'function') renderChronicle();
       return;
     }
     const sc = { id: genCharId(), title: String(title || '').trim() || `${ordinal(journal.clock.day)} ${journal.clock.month}`,
-                 date: { ...journal.clock }, ts: nowStamp(), state: captureState() };
+                 date: { ...journal.clock }, ts: nowStamp(), state: captureState(), adv: _curAdv() };
     journal.scenes.push(sc);
     journal.activeSceneId = sc.id;
     saveJournal();

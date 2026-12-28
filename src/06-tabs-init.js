@@ -2795,6 +2795,6 @@ function initQuietHelp() {
 
 /* ---------- FEEL: a light tap under the finger (storybook stage 5) ---------- */
 document.addEventListener('click', e => {
-  if (!e.target.closest || !e.target.closest('.ccard, .story-beat, .fr-hero, .bb-foe, .sb-skill, .hp-dot, .ch-turn')) return;
+  if (!e.target.closest || !e.target.closest('.ccard, .story-beat, .fr-hero, .bb-foe, .sb-skill, .hp-dot')) return;
   try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
 }, { passive: true });

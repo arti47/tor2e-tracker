@@ -1386,11 +1386,13 @@ function stateLabel(s) {
   if (!s) return '';
   return `End ${s.endCur}/${s.endMax} · Hope ${s.hopeCur}/${s.hopeMax} · Shadow ${s.shadow} · Eye ${s.eye}`;
 }
+/** The adventure a new chapter belongs to (the Journal heads each adventure). */
+function _curAdv() { const a = char && char.saga && parseInt(char.saga.adventures); return a > 0 ? a : undefined; }
 function journalActiveScene() { return journal.scenes.find(s => s.id === journal.activeSceneId) || null; }
 function ensureActiveScene() {
   let sc = journalActiveScene();
   if (!sc) {
-    sc = { id: genCharId(), title: `${ordinal(journal.clock.day)} ${journal.clock.month}`, date: { ...journal.clock }, ts: nowStamp(), state: captureState() };
+    sc = { id: genCharId(), title: `${ordinal(journal.clock.day)} ${journal.clock.month}`, date: { ...journal.clock }, ts: nowStamp(), state: captureState(), adv: _curAdv() };
     journal.scenes.push(sc);
     journal.activeSceneId = sc.id;
   }
@@ -1399,7 +1401,7 @@ function ensureActiveScene() {
 async function newScene() {
   const frame = await promptStyled('Frame the scene — where, when, what’s at stake:', '', 'New Scene', 'e.g. Dusk at the Forsaken Inn — the watcher rises to leave');
   if (frame === null) return;  // cancelled
-  const sc = { id: genCharId(), title: (frame.trim() || `${ordinal(journal.clock.day)} ${journal.clock.month}`), date: { ...journal.clock }, ts: nowStamp(), state: captureState() };
+  const sc = { id: genCharId(), title: (frame.trim() || `${ordinal(journal.clock.day)} ${journal.clock.month}`), date: { ...journal.clock }, ts: nowStamp(), state: captureState(), adv: _curAdv() };
   journal.scenes.push(sc);
   journal.activeSceneId = sc.id;
   saveJournal();
@@ -1411,10 +1413,6 @@ function setActiveScene(id) {
   saveJournal(); renderChronicle();
   const ta = document.getElementById('ch-compose'); if (ta) ta.focus();
 }
-function toggleSceneCollapse(id) {
-  const sc = journal.scenes.find(s => s.id === id); if (!sc) return;
-  sc.collapsed = !sc.collapsed; saveJournal(); renderChronicleTimeline();
-}
 // Move a block up/down among its scene-siblings in the global entries array.
 function moveBlock(id, dir) {
   const e = journal.entries; const i = e.findIndex(b => b.id === id); if (i < 0) return;
@@ -1423,15 +1421,6 @@ function moveBlock(id, dir) {
   if (j < 0 || j >= e.length || e[j].sceneId !== sid) return;  // no sibling that way
   const tmp = e[i]; e[i] = e[j]; e[j] = tmp;
   saveJournal(); renderChronicleTimeline();
-}
-function jumpToScene(id) {
-  if (!id) return;
-  const sc = journal.scenes.find(s => s.id === id);
-  if (sc && sc.collapsed) { sc.collapsed = false; saveJournal(); renderChronicleTimeline(); }
-  const el = document.getElementById('ch-scene-' + id);
-  const pg = el && el.closest('.ch-page'), b = pg && pg.parentNode;
-  if (b) { b.scrollTo({ left: pg.offsetLeft - b.offsetLeft, behavior: 'auto' }); chFolio(); b.scrollIntoView({ block: 'nearest' }); }
-  else if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 // Scene generator (a journaling aid, not a Strider Mode rule). Produces a structured Middle-earth
 // scene frame — Where · Who/What · Happening · Mood — chosen from a context that reads your state:
@@ -1573,10 +1562,8 @@ function addProseToScene() {
   pushBlock('prose', 'note', ta.value, 'manual');
   ta.value = '';
   renderChronicle();
-  // Show the page the line went onto (the book stayed on whatever page you had turned back to).
-  const el = document.getElementById('ch-scene-' + journal.activeSceneId);
-  const pg = el && el.closest('.ch-page'), b = pg && pg.parentNode;
-  if (b) { b.scrollTo({ left: pg.offsetLeft - b.offsetLeft, behavior: 'auto' }); chFolio(); }
+  // Show the line you wrote: it is the newest, at the end of the story.
+  chLatest();
 }
 /**
  * Auto-capture a mechanical event into the open Chronicle scene as a dimmed `kind:'auto'` block.
@@ -1634,7 +1621,7 @@ function saveDescribe(id) {
 }
 // Opt-in demo so the play-log layout is obvious on first open. The example is normal data — edit or delete freely.
 function loadSampleChronicle() {
-  const sc = { id: genCharId(), title: 'The Forsaken Inn (example)', date: { ...journal.clock }, ts: nowStamp(), state: captureState() };
+  const sc = { id: genCharId(), title: 'The Forsaken Inn (example)', date: { ...journal.clock }, ts: nowStamp(), state: captureState(), adv: _curAdv() };
   journal.scenes.push(sc); journal.activeSceneId = sc.id;
   const mk = (kind, type, text, source) => ({ id: genCharId(), sceneId: sc.id, kind, type, text, source: source || (kind === 'auto' ? 'auto:ojc' : 'manual'), ts: nowStamp(), date: { ...journal.clock } });
   journal.entries.push(mk('prose', 'note', 'Dusk. The common room empties; a hooded watcher rises to leave.'));
@@ -1752,24 +1739,61 @@ function toggleBlkTools(btn) {
   const on = row.classList.toggle('tools-on');
   btn.setAttribute('aria-expanded', on ? 'true' : 'false');
 }
+/* The Journal is one flowing story (play-together 2026-12-28: "very clunky… huge chunks of blank
+   below the paragraphs"). It was a book of pages laid side by side, so every page was as tall as
+   the longest one, one adventure made eleven pages, and every line carried its own tools. Now it
+   reads top to bottom: a heading per adventure, each chapter a small heading inside it, rolls and
+   milestones as notes in the margin, a fight folded into one line. All editing waits behind one
+   Edit switch. */
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
+function _roman(n) { return ROMAN[n] || String(n); }
+/** Which adventure a chapter belongs to: stamped when it opened, else read from the chapters before
+    it (Play names the first chapter of each adventure "Adventure N — …"). */
+function chapterAdventures() {
+  const out = {}; let cur = 1;
+  (journal.scenes || []).forEach(sc => {
+    const m = /^Adventure (\d+)\b/.exec(sc.title || '');
+    if (typeof sc.adv === 'number' && sc.adv > 0) cur = sc.adv; else if (m) cur = parseInt(m[1]);
+    out[sc.id] = cur;
+  });
+  return out;
+}
+function _isEndingScene(sc) { return sc && sc.title === 'An ending'; }
+/** A chapter heading in reading: "Adventure 2 — word came…" becomes "word came…" under the
+    adventure's own heading. */
+function _chapterReadTitle(sc) {
+  const t = String(sc.title || '');
+  const m = /^Adventure \d+\s*(?:—|-)\s*(.+)$/.exec(t);
+  if (m) return m[1];
+  // A fight's chapter is told by the fight line itself, and "— afterwards" carries on the chapter before.
+  if (/^Adventure \d+$/.test(t) || /^A fight with\b/.test(t) || /\s—\s*afterwards$/.test(t)) return '';
+  return t;
+}
+function chToggleEdit() {
+  window._chEdit = !window._chEdit;
+  if (!window._chEdit) { _editingBlockId = null; _describingId = null; }
+  renderChronicleTimeline();
+}
+function chLatest() {
+  const wrap = document.getElementById('ch-timeline'); if (!wrap) return;
+  const last = [...wrap.querySelectorAll('.st-line, .ch-row, .st-fight')].pop() || wrap.lastElementChild;
+  if (last) last.scrollIntoView({ block: 'center' });
+}
+function chJumpTo(elId) { const el = document.getElementById(elId); if (el) el.scrollIntoView({ block: 'start' }); }
+function chNoteToggle(el) { el.classList.toggle('open'); el.setAttribute('aria-expanded', el.classList.contains('open') ? 'true' : 'false'); }
 function renderChronicleTimeline() {
   const wrap = document.getElementById('ch-timeline');
   if (!wrap) return;
   const q = (document.getElementById('ch-search')?.value || '').toLowerCase().trim();
   const countEl = document.getElementById('ch-count');
-  if (countEl) countEl.textContent = journal.scenes.length ? `(${journal.scenes.length} scene${journal.scenes.length === 1 ? '' : 's'})` : '';
+  if (countEl) countEl.textContent = '';
   if (journal.scenes.length === 0) {
-    wrap.innerHTML = emptyState('No scenes yet — tap “+ New Scene”, or just start writing below.', 'feather', { label: 'Load an example scene', fn: 'loadSampleChronicle()' });
+    wrap.innerHTML = emptyState('Nothing written yet. Play on in the Story, or write the first line above.', 'feather', { label: 'Load an example scene', fn: 'loadSampleChronicle()' });
     return;
   }
-  // Jump-to-scene selector (only worth showing past a couple of scenes).
-  let html = '';
-  if (journal.scenes.length > 2) {
-    html += `<select onchange="jumpToScene(this.value);this.selectedIndex=0" style="width:100%;margin-bottom:8px;font-size:var(--fs-xs);padding:4px 6px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink)">
-      <option value="">↪ Jump to scene…</option>
-      ${journal.scenes.slice().reverse().map(s => `<option value="${s.id}">${escapeHtml(s.title)}</option>`).join('')}
-    </select>`;
-  }
+  const edit = !!window._chEdit || !!_editingBlockId || !!_describingId;
+  const advOf = chapterAdventures();
+  const sagaOn = !!(char.saga && char.saga.started);
   const editTextarea = (b) => `<div style="padding:4px 8px">
       <textarea id="ch-edit-${b.id}" rows="3" style="width:100%;padding:6px;border:1px solid var(--gold);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);font-size:var(--fs-md);line-height:1.5">${escapeHtml(b.text)}</textarea>
       <div style="display:flex;gap:6px;margin-top:4px">
@@ -1777,14 +1801,12 @@ function renderChronicleTimeline() {
         <button onclick="cancelBlockEdit()" class="add-row-btn" style="background:var(--btn-secondary-bg);font-size:var(--fs-xs);flex:1">Cancel</button>
       </div>
     </div>`;
-  // Five tools under every line (▲ ▼ ✎ describe edit ×) made the journal read like a form. They
-  // now sit behind one quiet "⋯" per line (always shown on a device with a mouse, on hover).
   const blkMore = `<button class="blk-more" type="button" aria-label="Edit this line" title="Edit, move or delete this line" aria-expanded="false" onclick="toggleBlkTools(this)">Edit</button>`;
-  // The same button on every line: name it by the line's first words, so a screen reader can tell them apart.
   const moreFor = b => blkMore.replace('aria-label="Edit this line"', `aria-label="Edit the line: ${escapeHtml(String(b.text || '').replace(/<[^>]+>/g, '').slice(0, 40))}"`);
-  // Every tool says what it does in words: bare ▲ ▼ were pressed hoping to add a line, and moved
-  // one instead (play-together 2026-12-27). "Add a line after" works on any line, prose or not.
   const moveBtns = (id) => `<button class="blk-tool" onclick="describeBlock('${id}')" title="Write a line straight after this one">+ Add a line after</button><button class="blk-tool" onclick="moveBlock('${id}',-1)" title="Move this line up">▲ Up</button><button class="blk-tool" onclick="moveBlock('${id}',1)" title="Move this line down">▼ Down</button>`;
+  const lineTools = b => `${moreFor(b)}<span class="blk-tools">${moveBtns(b.id)}
+          <button class="blk-tool" onclick="editBlock('${b.id}')" title="Change the words of this line">✎ Change it</button>
+          <button class="blk-tool" onclick="deleteChronicleEntry('${b.id}')" title="Delete this line">× Delete</button></span>`;
   const descBox = (b) => _describingId !== b.id ? '' : `<div class="blk-desc" style="padding:2px 10px 6px 22px">
             <textarea id="ch-desc-${b.id}" rows="2" autocomplete="off" placeholder="What happens next, in your own words…" style="width:100%;padding:6px;border:1px solid var(--gold);border-radius:var(--r-sm);background:var(--bg-deep);color:var(--ink);font-size:var(--fs-md);line-height:1.5"></textarea>
             <div style="display:flex;gap:6px;margin-top:4px">
@@ -1792,137 +1814,85 @@ function renderChronicleTimeline() {
               <button onclick="cancelDescribe()" class="add-row-btn" style="background:var(--btn-secondary-bg);font-size:var(--fs-xs);flex:1">Cancel</button>
             </div>
           </div>`;
-  // Storybook: a book — one page per scene, oldest first, opening on the scene being written.
-  const pages = [];
+  let body = '', firstProseDone = false, lastAdv = null, lastDay = '';
+  const contents = [];
   journal.scenes.forEach(sc => {
-    const pageStart = html.length;
     const blocks = journal.entries.filter(e => e.sceneId === sc.id);
     const shown = q ? blocks.filter(b => (b.text || '').toLowerCase().includes(q)) : blocks;
-    if (q && shown.length === 0 && !sc.title.toLowerCase().includes(q)) return;  // scene filtered out
-    const active = sc.id === journal.activeSceneId;
-    const collapsed = !!sc.collapsed;
+    if (q && shown.length === 0 && !sc.title.toLowerCase().includes(q)) return;
     const sceneCombats = (journal.combats || []).filter(c => c.sceneId === sc.id && !c.active);
-    html += `<div id="ch-scene-${sc.id}" class="ch-scene-h" style="margin:10px 0 4px;padding:6px 8px;background:var(--gold-soft);border-radius:var(--r-sm);display:flex;align-items:center;gap:6px">
-      <button onclick="toggleSceneCollapse('${sc.id}')" title="${collapsed ? 'Show this chapter' : 'Fold this chapter away'}" aria-label="${collapsed ? 'Show' : 'Fold away'} the chapter ${escapeHtml(sc.title || '')}" style="flex:0 0 auto;background:none;border:none;cursor:pointer;color:var(--ink);font-size:var(--fs-xs)">${collapsed ? '▸ Show' : '▾ Fold'}</button>
-      ${typeof dateSeal === 'function' ? dateSeal(sc.date) : ''}
-      <div style="flex:1;min-width:0">
-        <div class="ch-date">${dateLabel(sc.date)}</div>
-        <div class="ch-title" style="font-weight:700;color:var(--ink);font-size:var(--fs-sm)">${escapeHtml(sc.title)}${active && !(char.saga && char.saga.ended) ? ' <span style="font-size:var(--fs-xs);background:var(--gold);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle;white-space:nowrap">Writing here</span>' : ''}${collapsed ? ` <span style="font-size:var(--fs-xs);color:var(--text-faint);font-weight:400">(${blocks.length})</span>` : ''}</div>
-        <div class="ch-state" style="font-size:var(--fs-xs);color:var(--text-faint)">${sc.state ? stateLabel(sc.state) : ''}</div>
-      </div>
-      <span class="ch-sc-acts">${active ? '' : `<button onclick="setActiveScene('${sc.id}')" title="Write here" aria-label="Write here — in the chapter ${escapeHtml(sc.title || '')}" style="background:none;border:1px solid var(--border);border-radius:var(--r-sm);font-size:var(--fs-xs);padding:2px 6px;cursor:pointer;color:var(--ink)">Write here</button>`}
-      <button onclick="renameScene('${sc.id}')" title="Rename this chapter" aria-label="Rename the chapter ${escapeHtml(sc.title || '')}" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:var(--fs-xs)">✎ Rename</button>
-      <button onclick="deleteScene('${sc.id}')" title="Delete this chapter" aria-label="Delete the chapter ${escapeHtml(sc.title || '')}" style="background:none;border:none;cursor:pointer;color:var(--text-faint);font-size:var(--fs-xs)">× Delete</button></span>
-    </div>`;
-    if (collapsed) { pages.push({ id: sc.id, title: sc.title, html: html.slice(pageStart) }); html = html.slice(0, pageStart); return; }
-    // Interleaved play-log: blocks in written order — a dimmed roll result, then its description.
-    if (shown.length === 0 && sceneCombats.length === 0) {
-      html += `<div style="padding:6px 10px;font-size:var(--fs-xs);color:var(--text-faint)">${q ? '(no matching lines)' : 'Nothing written here yet — tap the feather to write the first line, or play on in the Story.'}</div>`;
+    const empty = shown.length === 0 && sceneCombats.length === 0;
+    if (empty && !edit) return;                       // a chapter nothing was written in is not shown
+    const adv = advOf[sc.id], ending = _isEndingScene(sc);
+    // The adventure's own heading, once.
+    if (ending) {
+      body += `<h3 class="st-adv st-end" id="ch-end">The end</h3>`;
+      contents.push({ el: 'ch-end', label: 'The end', adv: true });
+      lastAdv = 'end';
+    } else if (sagaOn && adv !== lastAdv) {
+      body += `<h3 class="st-adv" id="ch-adv-${adv}">Adventure ${_roman(adv)}</h3>`;
+      contents.push({ el: 'ch-adv-' + adv, label: `Adventure ${_roman(adv)}`, adv: true });
+      lastAdv = adv;
     }
-    // Round 7: the first line of prose in each scene opens with an illuminated letter
-    const firstProseId = (shown.find(x => x.kind === 'prose') || {}).id;
-    // Render a single block (prose or dimmed auto line), incl. its inline edit/describe boxes.
+    const day = sc.date ? `${sc.date.year}-${sc.date.month}-${sc.date.day}` : '';
+    const readTitle = ending ? '' : _chapterReadTitle(sc);
+    if (edit) {
+      const active = sc.id === journal.activeSceneId;
+      body += `<div id="ch-scene-${sc.id}" class="ch-scene-h st-edit-h">
+        <div style="flex:1;min-width:0">
+          <div class="ch-date">${dateLabel(sc.date)}</div>
+          <div class="ch-title">${escapeHtml(sc.title)}${active && !(char.saga && char.saga.ended) ? ' <span class="st-here">Writing here</span>' : ''}</div>
+          ${sc.state ? `<div class="ch-state">${stateLabel(sc.state)}</div>` : ''}
+        </div>
+        <span class="ch-sc-acts">${active ? '' : `<button onclick="setActiveScene('${sc.id}')" title="Write here" aria-label="Write here — in the chapter ${escapeHtml(sc.title || '')}">Write here</button>`}
+        <button onclick="renameScene('${sc.id}')" title="Rename this chapter" aria-label="Rename the chapter ${escapeHtml(sc.title || '')}">✎ Rename</button>
+        <button onclick="deleteScene('${sc.id}')" title="Delete this chapter" aria-label="Delete the chapter ${escapeHtml(sc.title || '')}">× Delete</button></span>
+      </div>`;
+      if (empty) body += `<div class="st-empty">Nothing written here yet.</div>`;
+    } else {
+      const showDay = day && day !== lastDay;
+      body += `<div id="ch-scene-${sc.id}" class="st-chap">${readTitle ? `<h4 class="st-chap-t">${escapeHtml(readTitle)}</h4>` : ''}${showDay ? `<div class="st-day">${typeof dateSeal === 'function' ? dateSeal(sc.date) : ''}<span>${escapeHtml(dateLabel(sc.date))}</span></div>` : ''}</div>`;
+    }
+    if (readTitle && !ending) contents.push({ el: 'ch-scene-' + sc.id, label: readTitle });
+    lastDay = day || lastDay;
     const renderOne = (b) => {
       if (_editingBlockId === b.id) return editTextarea(b);
       if (b.kind === 'prose') {
-        return `<div class="ch-row" style="display:flex;gap:4px;padding:2px 10px 6px;align-items:flex-start">
-          <div class="ch-p${b.id === firstProseId ? ' ch-first' : ''}" style="flex:1;min-width:0;line-height:1.55;white-space:pre-wrap">${escapeHtml(b.text)}</div>
-          ${moreFor(b)}<span class="blk-tools">${moveBtns(b.id)}
-          <button class="blk-tool" onclick="editBlock('${b.id}')" title="Change the words of this line">✎ Change it</button>
-          <button class="blk-tool" onclick="deleteChronicleEntry('${b.id}')" title="Delete this line">× Delete</button></span>
-        </div>` + descBox(b);
+        const first = !firstProseDone && !ending; firstProseDone = true;
+        if (edit) return `<div class="ch-row st-line" style="display:flex;gap:4px;align-items:flex-start">
+          <div class="ch-p st-p" style="flex:1;min-width:0">${escapeHtml(b.text)}</div>${lineTools(b)}</div>` + descBox(b);
+        return `<p class="ch-p st-p st-line${first ? ' ch-first' : ''}${ending ? ' st-last' : ''}">${escapeHtml(b.text)}</p>`;
       }
       const t = JOURNAL_TYPES[b.type] || JOURNAL_TYPES.note;
-      let h = `<div class="ch-auto ch-row" style="display:flex;gap:6px;padding:5px 10px 1px;align-items:baseline;opacity:0.72">
-          ${['oracle', 'milestone', 'question'].includes(b.type) ? `<span class="ch-tag" style="flex:0 0 auto;font-size:var(--fs-xs);font-weight:700;color:var(--text-muted)">${t.label}</span>` : ''}
-          <span style="flex:1;min-width:0;font-size:var(--fs-xs);font-style:italic;color:var(--text-muted)">${escapeHtml(b.text)}</span>
-          ${moreFor(b)}<span class="blk-tools">${moveBtns(b.id)}
-          <button class="blk-tool" onclick="editBlock('${b.id}')" title="Change the words of this line">✎ Change it</button>
-          <button class="blk-tool" onclick="deleteChronicleEntry('${b.id}')" title="Delete this line">× Delete</button></span>
-        </div>`;
-      h += descBox(b);
-      return h;
+      const tag = ['oracle', 'milestone', 'question'].includes(b.type) ? `<b class="st-tag">${t.label}</b> ` : '';
+      if (edit) return `<div class="ch-auto ch-row st-line" style="display:flex;gap:6px;align-items:baseline">
+          <span style="flex:1;min-width:0">${tag}${escapeHtml(b.text)}</span>${lineTools(b)}</div>` + descBox(b);
+      // An Oracle question and its answer is part of the story: it reads in full, not as a clipped note.
+      if (b.type === 'oracle' || b.type === 'question') return `<p class="st-oracle st-line">${escapeHtml(b.text)}</p>`;
+      const ntag = /^(milestone|you asked|q:)/i.test(String(b.text || '')) ? '' : tag;
+      return `<aside class="st-note st-line" role="note" tabindex="0" aria-expanded="false" title="Tap to read it all" onclick="chNoteToggle(this)" onkeydown="if(event.key==='Enter')chNoteToggle(this)">${ntag}${escapeHtml(b.text)}</aside>`;
     };
-    // Walk blocks in written order, folding each run of same-combatId blocks under one heading.
     let bi = 0;
     while (bi < shown.length) {
-      const b = shown[bi];
-      const cid = b.combatId;
+      const b = shown[bi], cid = b.combatId;
       if (cid) {
         let bj = bi; const run = [];
         while (bj < shown.length && shown[bj].combatId === cid) { run.push(shown[bj]); bj++; }
         const g = (journal.combatGroups || []).find(x => x.id === cid);
-        const title = g ? g.title : '⚔️ Combat';
-        const hasOpen = run.some(rb => rb.id === _editingBlockId || rb.id === _describingId);
-        const showCollapsed = (g ? g.collapsed !== false : true) && !hasOpen;
-        const summary = g && !g.ongoing && g.summary ? g.summary : '';
-        html += `<div style="margin:5px 0;border:1px solid var(--gold-soft);border-radius:var(--r-sm);overflow:hidden">
-            <div class="cg-head" style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:5px 8px;background:var(--gold-soft);cursor:pointer" onclick="toggleCombatGroup('${cid}')">
-              <span style="font-size:var(--fs-xs);color:var(--ink)">${showCollapsed ? '▸' : '▾'}</span>
-              <span class="cg-title" style="flex:1 1 9em;min-width:0;font-weight:700;font-size:var(--fs-xs);color:var(--ink)">${escapeHtml(title)}${g && g.ongoing ? ' <span style="font-size:var(--fs-xs);background:var(--red);color:#fff;padding:1px 5px;border-radius:var(--r-sm);vertical-align:middle">LIVE</span>' : ''}</span>
-              ${summary ? `<span class="cg-sum" style="flex:0 1 auto;font-size:var(--fs-xs);color:var(--text-muted);text-align:right">${escapeHtml(summary)}</span>` : ''}
-              <button class="cg-rename" onclick="event.stopPropagation();renameCombatGroup('${cid}')" title="Rename this fight" aria-label="Rename this fight">✎</button>
-            </div>`;
-        if (showCollapsed) html += `<div style="padding:3px 10px;font-size:var(--fs-xs);color:var(--text-faint)">${run.length} line${run.length !== 1 ? 's' : ''} — tap to expand</div>`;
-        else { html += `<div style="padding:2px 0">`; run.forEach(rb => { html += renderOne(rb); }); html += `</div>`; }
-        html += `</div>`;
+        const title = String(g ? g.title : 'A fight').replace(/^⚔️?\s*/, '').replace(/^Combat vs\.?\s+/i, 'A fight with ');
+        const summary = g && !g.ongoing && g.summary ? g.summary : (g && g.ongoing ? 'still going' : '');
+        const open = edit || run.some(rb => rb.id === _editingBlockId || rb.id === _describingId) || (g && g.collapsed === false);
+        body += `<details class="st-fight"${open ? ' open' : ''}><summary><span class="st-fight-t">⚔ ${escapeHtml(title)}</span>${summary ? `<span class="st-fight-s">${escapeHtml(summary)}</span>` : ''}${edit ? ` <button class="cg-rename" onclick="event.preventDefault();renameCombatGroup('${cid}')" title="Rename this fight" aria-label="Rename this fight">✎</button>` : ''}</summary><div class="st-fight-b">${run.map(renderOne).join('')}</div></details>`;
         bi = bj;
-      } else {
-        html += renderOne(b);
-        bi++;
-      }
+      } else { body += renderOne(b); bi++; }
     }
-    sceneCombats.forEach(c => { html += renderCombatBlock(c); });
-    pages.push({ id: sc.id, title: sc.title, html: html.slice(pageStart) }); html = html.slice(0, pageStart);
+    sceneCombats.forEach(c => { body += renderCombatBlock(c); });
   });
-  if (!pages.length) { wrap.innerHTML = html + `<div style="text-align:center;color:var(--text-faint);padding:14px;font-size:var(--fs-xs)">No matching entries.</div>`; return; }
-  const open = Math.max(0, pages.findIndex(p => p.id === journal.activeSceneId) === -1 ? pages.length - 1 : pages.findIndex(p => p.id === journal.activeSceneId));
-  // Keep the reader's page only while it is the same book: same pages, same scene being written.
-  // A count alone let a different journal of the same length open on a stale page.
-  const bookKey = pages.map(p => p.id).join(',') + '|' + (journal.activeSceneId || '');
-  const keep = wrap.querySelector('.ch-book'); const prevLeft = keep && keep.dataset.key === bookKey && keep.dataset.placed === '1' ? keep.scrollLeft : null;
-  wrap.innerHTML = html + `<div class="ch-pager"><button type="button" class="ch-turn" onclick="chTurn(-1)" aria-label="Earlier page">‹ Earlier</button><span class="ch-folio" aria-live="polite"></span><button type="button" class="ch-turn" onclick="chTurn(1)" aria-label="Later page">Later ›</button></div>
-    <div class="ch-book" data-n="${pages.length}" data-key="${escapeHtml(bookKey)}" onscroll="chFolio()">${pages.map((p, i) => `<section class="ch-page" data-i="${i}" aria-label="Page ${i + 1} — ${escapeHtml(p.title)}">${p.html}<div class="ch-pno">${i + 1}</div></section>`).join('')}</div>`;
-  const book = wrap.querySelector('.ch-book');
-  // The book is often drawn while the Journal is hidden (offsetLeft 0), so it opened on page 1 — the
-  // oldest scene. Place it again the first time it is actually on screen (sweep 2026-12-10).
-  const go = () => { if (!book.clientWidth) return false; book.scrollLeft = prevLeft !== null ? prevLeft : book.children[open].offsetLeft - book.offsetLeft; book.dataset.placed = '1'; chFolio(); return true; };
-  go(); requestAnimationFrame(go);
-  if (typeof IntersectionObserver === 'function') {
-    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && go()) io.disconnect(); });
-    io.observe(book);
-  }
-}
-/** The Chronicle book: which page is open, and turning it. */
-/* The page at the book's left edge, measured by the pages themselves: dividing by the book's width
-   was wrong when two pages sit side by side (a wide tablet read "Page 4 of 7" on pages 6–7). */
-function _chPageNow() {
-  const b = document.querySelector('#ch-timeline .ch-book'); if (!b || !b.children.length) return 0;
-  let best = 0, bd = Infinity;
-  [...b.children].forEach((c, i) => { const d = Math.abs(c.offsetLeft - b.offsetLeft - b.scrollLeft); if (d < bd) { bd = d; best = i; } });
-  return best;
-}
-/* Pages off to the side are inert: a keyboard Tab or a screen reader no longer wanders into them,
-   which scrolled the book back to page 1 (panel 2026-12-26). */
-function _chInert(b) {
-  [...b.children].forEach(c => {
-    const x = c.offsetLeft - b.offsetLeft - b.scrollLeft;
-    c.inert = !(x > -c.offsetWidth / 2 && x < b.clientWidth - c.offsetWidth / 2);
-  });
-}
-function chFolio() {
-  const b = document.querySelector('#ch-timeline .ch-book'), f = document.querySelector('#ch-timeline .ch-folio'); if (!b || !f) return;
-  const i = _chPageNow(), n = b.children.length;
-  _chInert(b);
-  const vis = [...b.children].filter(c => !c.inert).length;
-  f.textContent = vis > 1 && i + 1 < n ? `Pages ${i + 1}–${Math.min(n, i + vis)} of ${n}` : `Page ${i + 1} of ${n}`;
-  const t = document.querySelectorAll('#ch-timeline .ch-turn'); if (t.length === 2) { t[0].disabled = i <= 0; t[1].disabled = i >= n - 1; }
-}
-function chTurn(d) {
-  const b = document.querySelector('#ch-timeline .ch-book'); if (!b) return;
-  const i = Math.max(0, Math.min(b.children.length - 1, _chPageNow() + d));
-  b.scrollTo({ left: b.children[i].offsetLeft - b.offsetLeft, behavior: 'auto' }); chFolio();
-  if (typeof sfx === 'function') try { sfx('page'); } catch (e) {}
+  if (!body) { wrap.innerHTML = `<div style="text-align:center;color:var(--text-faint);padding:14px;font-size:var(--fs-xs)">No matching entries.</div>`; return; }
+  const toc = contents.length > 1 ? `<details class="st-contents"><summary>Contents</summary><ol>${contents.map(c => `<li class="${c.adv ? 'st-c-adv' : ''}"><button type="button" onclick="this.closest('details').open=false;chJumpTo('${c.el}')">${escapeHtml(c.label)}</button></li>`).join('')}</ol></details>` : '';
+  wrap.classList.toggle('st-editing', edit);
+  wrap.innerHTML = `<div class="st-bar">${toc}<button type="button" class="st-btn" onclick="chLatest()">Latest ↓</button><button type="button" class="st-btn st-edit-btn" aria-pressed="${edit}" onclick="chToggleEdit()">${edit ? 'Done editing' : 'Edit'}</button></div>
+    <div class="st-story">${body}</div>`;
 }
 /* Hide the floating "Write" while the writing box itself is on screen. */
 document.addEventListener('DOMContentLoaded', () => {

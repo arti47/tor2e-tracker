@@ -207,8 +207,8 @@ module.exports = {
       msg: `with 3 Skill points the Spend sheet says a skill costs 4 or more and you have 3 (${JSON.stringify((small.xp || '').slice(0, 140))})` });
     checks.push({ ok: !small.err && !/Cancel a Failure|Co-op only/.test(small.special) && /not necessarily related to the task at hand/.test(small.special) && !/…/.test(small.special),
       msg: `a solo Special Success offers no co-op spend and shows each description in full (${JSON.stringify((small.special || '').slice(0, 120))})` });
-    checks.push({ ok: !small.err && !/>OPEN</.test(small.journal) && />‹ Earlier</.test(small.journal) && />Later ›</.test(small.journal) && /One line is enough/.test(small.compose),
-      msg: `the Journal's page buttons have words, no "OPEN" badge, and the writing box gives an idea (${JSON.stringify(small.compose)})` });
+    checks.push({ ok: !small.err && !/>OPEN</.test(small.journal) && />Latest ↓</.test(small.journal) && />Edit</.test(small.journal) && /One line is enough/.test(small.compose),
+      msg: `the Journal's buttons have words, no "OPEN" badge, and the writing box gives an idea (${JSON.stringify(small.compose)})` });
 
     // ---- The Journal: the box and its save button are on the first screen; the floating Write steps aside ----
     const jw = await safe(`

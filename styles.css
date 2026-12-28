@@ -1533,11 +1533,6 @@ body.dark[data-group="adventure"] { --grp: #97c483; } body.dark[data-group="roll
 .ch-title { font-family: var(--font-display); font-size: var(--fs-xl) !important; font-weight: 600 !important; line-height: 1.15; }
 .ch-p { font-family: var(--font-display); font-size: var(--fs-lg); line-height: 1.5 !important; color: var(--ink); }
 .ch-auto { opacity: 1 !important; margin: 2px 0 6px 10px; border-left: 2px solid color-mix(in srgb, var(--gold) 60%, transparent); padding-left: 8px !important; }
-@media (min-width: 1100px) {
-  #ch-timeline { max-height: none !important; column-count: 2; column-gap: 56px; column-rule: 1px solid var(--line);
-    background: linear-gradient(90deg, transparent calc(50% - 16px), rgba(90,60,30,.10) 50%, transparent calc(50% + 16px)), var(--card-bg); }
-  #ch-timeline > * { break-inside: avoid; }
-}
 /* Phones: the meter labels need their room — the icons ride on wider screens only. */
 @media (max-width: 480px) { .m-ic { display: none; } }
 /* Chronicle lines: the words take the full measure; the small edit controls sit below, right. */
@@ -3427,29 +3422,14 @@ body.night .hp-vit .e strong { color: var(--red-light); }   /* red on the night 
 .pb-roll .ic { width: 18px; height: 18px; }
 .pb-tests { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 
-/* ---------- STORYBOOK stage 4: the Chronicle is a book you page through ---------- */
-#ch-timeline .ch-book { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
-#ch-timeline .ch-book::-webkit-scrollbar { display: none; }
-#ch-timeline .ch-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; box-sizing: border-box; padding: 0 2px; min-height: 220px; position: relative; padding-bottom: 28px; }
-#ch-timeline .ch-page > .ch-scene-h { border-top: 0; margin-top: 0 !important; }
-#ch-timeline .ch-pno { position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: var(--fs-sm); color: var(--text-faint); font-variant-numeric: oldstyle-nums; }
-#ch-timeline .ch-scene-h ~ .ch-scene-h::before { display: none; }
-.ch-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: -4px 0 8px; }
-.ch-turn { min-width: 44px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card-bg); color: var(--ink); font-size: var(--fs-sm); line-height: 1; cursor: pointer; }
-.ch-turn:disabled { opacity: .35; cursor: default; }
-.ch-folio { font-family: var(--font-display); font-variant: small-caps; letter-spacing: .06em; color: var(--text-muted); min-width: 110px; text-align: center; }
+/* ---------- STORYBOOK stage 4: the floating Write ---------- */
 .ch-quill-fab { position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-bot) + 16px); z-index: 140; height: 48px; padding: 0 16px 0 12px; border-radius: 999px;
   border: 1px solid var(--gold); background: var(--red); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.35); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
 .ch-quill-fab .ic { width: 22px; height: 22px; }
 /* The writing box is on screen: the floating "Write" would only cover it (understand 2026-12-24). */
 body.ch-write-seen .ch-quill-fab { display: none; }
-@media (min-width: 1100px) {
-  #ch-timeline { column-count: auto !important; background: var(--card-bg) !important; }
-  #ch-timeline .ch-page { flex-basis: 50%; padding: 0 22px; }
-  #ch-timeline .ch-page + .ch-page { border-left: 1px solid var(--line); }
-}
 @media (min-width: 900px), (min-width: 640px) and (max-height: 540px) and (orientation: landscape) { .ch-quill-fab { bottom: 24px; } }
-@media print { .ch-quill-fab, .ch-pager { display: none !important; } #ch-timeline .ch-book { display: block; overflow: visible; } }
+@media print { .ch-quill-fab, .st-bar { display: none !important; } .st-note { float: none; width: auto; -webkit-line-clamp: unset; } }
 .ch-tools { margin-top: var(--sp-3); }
 .ch-tools > summary { cursor: pointer; font-size: var(--fs-xs); color: var(--text-muted); font-variant: small-caps; letter-spacing: .05em; }
 .hp-portrait .silhouette { width: 32px !important; height: 38px !important; opacity: 1 !important; }
@@ -3742,3 +3722,58 @@ body.taplog-on .menu-btn[data-bot="menu-open"]::after { content: ''; position: a
 .ask-help .ask-words, .menu .ask-help button.ask-words { width: auto; display: inline-flex; margin: 8px 0 0; min-height: 36px; }
 .ask-help .ask-words-out { margin-top: 4px; font-size: var(--fs-sm); }
 .guided-turn .gt-chip .gt-sub { display: block; font-weight: 400; color: var(--text-muted); font-size: var(--fs-sm); margin-top: 2px; line-height: 1.3; }
+
+/* ---------- The Journal as one flowing story (play-together 2026-12-28) ----------
+   Read top to bottom: a heading per adventure, each chapter a small heading inside it, your
+   words in the book face, rolls and milestones as small notes in the right margin (tap one to read
+   it all), a fight folded into one line. Editing waits behind one Edit switch. */
+.st-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; position: relative; z-index: 2; }
+.st-contents { flex: 1 1 auto; min-width: 0; }
+.st-contents > summary { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; color: var(--ink); font-size: var(--fs-sm); list-style: none; }
+.st-contents > summary::-webkit-details-marker { display: none; }
+.st-contents > summary::after { content: ' ▾'; margin-left: 4px; color: var(--text-muted); }
+.st-contents ol { list-style: none; margin: 8px 0 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card-bg); max-height: 50vh; overflow-y: auto; }
+.st-contents li button { display: block; width: 100%; text-align: left; min-height: 40px; padding: 4px 10px 4px 22px; background: none; border: 0; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; border-radius: var(--r-sm); }
+.st-contents li.st-c-adv button { padding-left: 8px; font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); }
+.st-contents li button:hover { background: var(--gold-soft); }
+.st-btn { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
+.st-edit-btn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #fff; }
+.st-story { max-width: 40em; margin: 0 auto; }
+.st-story::after { content: ''; display: block; clear: both; }
+.st-adv { clear: both; text-align: center; font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 600; color: var(--ink); margin: 26px 0 4px; letter-spacing: .02em; scroll-margin-top: 110px; }
+.st-adv:first-child { margin-top: 4px; }
+.st-adv::after { content: ''; display: block; width: 90px; height: 12px; margin: 6px auto 0;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 12'><path d='M4 6h28M58 6h28' stroke='%23b8892f' stroke-width='1'/><path d='M45 1l4 5-4 5-4-5z' fill='%23b8892f'/></svg>") center / contain no-repeat; }
+.st-end { margin-top: 34px; }
+.st-chap { clear: both; margin: 18px 0 6px; scroll-margin-top: 110px; }
+.st-chap:empty { margin: 8px 0 0; }
+.st-chap-t { margin: 0; font-family: var(--font-display); font-variant: small-caps; letter-spacing: .05em; font-size: var(--fs-md); font-weight: 600; color: var(--red-dark, var(--ink)); }
+.st-day { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-faint); margin-top: 2px; }
+.st-day .date-seal { width: 20px; height: 20px; flex: 0 0 20px; }
+.st-day .date-seal .moon { left: 4px; top: 4px; width: 12px; height: 12px; }
+.st-p { margin: 0 0 10px; white-space: pre-wrap; }
+.st-oracle { clear: both; margin: 2px 0 10px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--gold) 60%, transparent); font-style: italic; font-size: var(--fs-sm); color: var(--text-muted); }
+.st-last { text-align: center; font-style: italic; margin: 8px 0 16px; }
+.st-note { float: right; clear: right; width: 38%; box-sizing: border-box; margin: 3px 0 8px 14px; padding: 2px 0 2px 8px; border-left: 2px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  font-size: var(--fs-xs); line-height: 1.35; font-style: italic; color: var(--text-muted); cursor: pointer;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.st-note.open { -webkit-line-clamp: unset; display: block; }
+.st-note .st-tag { font-style: normal; font-weight: 700; color: var(--text-muted); }
+.st-fight { clear: both; margin: 8px 0 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.st-fight > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-height: 40px; padding: 8px 0; cursor: pointer; list-style: none; color: var(--ink); }
+.st-fight > summary::-webkit-details-marker { display: none; }
+.st-fight > summary::after { content: '▸'; margin-left: auto; color: var(--text-muted); }
+.st-fight[open] > summary::after { content: '▾'; }
+.st-fight-t { font-weight: 600; font-size: var(--fs-sm); }
+.st-fight-s { font-size: var(--fs-xs); color: var(--text-muted); }
+.st-fight-b { padding: 0 0 6px; }
+.st-fight-b::after { content: ''; display: block; clear: both; }
+.st-fight .st-p { font-size: var(--fs-md); }
+.st-empty { padding: 4px 0 8px; font-size: var(--fs-xs); color: var(--text-faint); }
+.st-here { font-size: var(--fs-xs); background: var(--gold); color: #fff; padding: 1px 6px; border-radius: var(--r-sm); vertical-align: middle; white-space: nowrap; font-family: var(--font-body); font-weight: 600; }
+#ch-timeline.st-editing .ch-scene-h { display: flex; gap: 6px; align-items: flex-start; scroll-margin-top: 110px; }
+#ch-timeline.st-editing .ch-sc-acts button { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--ink); font-size: var(--fs-xs); cursor: pointer; }
+#ch-timeline.st-editing .st-line { padding: 2px 0 6px; }
+#ch-timeline .ch-scene-h ~ .ch-scene-h::before { display: none; }
+@media (max-width: 380px) { .st-note { width: 44%; } }
+.st-editing .ch-state { font-size: var(--fs-xs); color: var(--text-faint); }

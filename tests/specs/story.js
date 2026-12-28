@@ -217,26 +217,42 @@ module.exports = {
       const ok = !!c && !!g && g.getAttribute('clip-path') === 'url(#' + c.id + ')'; closePeek(); return { ok };`);
     checks.push({ ok: !pc.err && pc.ok, msg: `the hero's portrait stays clipped in the peek copy (${JSON.stringify(pc)})` });
 
-    // ---- the Journal is a book: one page per scene, opening on the scene being written ----
+    // ---- the Journal is one flowing story (play-together 2026-12-28: pages left screens of blank) ----
     const bk = await safe(`
-      const save = JSON.stringify(journal);
-      journal.scenes = []; journal.entries = []; journal.activeSceneId = null;
-      ['The road', 'The ford', 'The inn'].forEach((t, i) => { const id = 'sc' + i; journal.scenes.push({ id, title: t, date: Object.assign({}, journal.clock) }); journal.entries.push({ id: 'b' + i, sceneId: id, kind: 'prose', text: t + ' line.' }); });
-      journal.activeSceneId = 'sc1'; saveJournal();
-      openNavGroup('journal'); document.querySelector('.tab[data-tab="chronicle"]').click(); renderChronicle();
+      const save = JSON.stringify(journal), saga0 = JSON.stringify(char.saga || null);
+      char.saga = Object.assign({}, char.saga || {}, { started: true, adventures: 2 });
+      journal.scenes = []; journal.entries = []; journal.combatGroups = []; journal.activeSceneId = null;
+      [['Adventure 1 — A Ranger is missing', 1, 4], ['The ford', 1, 1], ['Empty', 1, 0], ['Adventure 2 — The traitor', 2, 1]].forEach(([t, adv, n], i) => {
+        const id = 'sc' + i; journal.scenes.push({ id, title: t, adv, date: Object.assign({}, journal.clock) });
+        for (let k = 0; k < n; k++) journal.entries.push({ id: 'b' + i + k, sceneId: id, kind: 'prose', text: t + ' line ' + k + '.' });
+      });
+      journal.entries.splice(1, 0, { id: 'r1', sceneId: 'sc0', kind: 'auto', type: 'dice', text: 'Travel 14 vs 13 — success' });
+      journal.activeSceneId = 'sc3'; saveJournal();
+      openNavGroup('journal'); document.querySelector('.tab[data-tab="chronicle"]').click(); window._chEdit = false; renderChronicle();
       await new Promise(r => setTimeout(r, 120));
-      const pages = document.querySelectorAll('#ch-timeline .ch-page').length;
-      const folio = document.querySelector('#ch-timeline .ch-folio').textContent;
-      chTurn(1); await new Promise(r => setTimeout(r, 60));
-      const folio2 = document.querySelector('#ch-timeline .ch-folio').textContent;
-      const b = document.querySelector('#ch-timeline .ch-book'), p3 = b.children[2].getBoundingClientRect(), br = b.getBoundingClientRect();
-      const turned = Math.abs(p3.left - br.left) < 4;
+      const tl = document.getElementById('ch-timeline');
+      const advs = [...tl.querySelectorAll('.st-adv')].map(h => h.textContent);
+      const chap = [...tl.querySelectorAll('.st-chap-t')].map(h => h.textContent);
+      const empty = /Empty line/.test(tl.textContent) || chap.includes('Empty');
+      const pages = tl.querySelectorAll('.ch-page').length;
+      const tools = tl.querySelectorAll('.blk-more, .ch-sc-acts').length;
+      const note = tl.querySelector('.st-note'), noteFloat = note && getComputedStyle(note).float;
+      // no blank: the story is as tall as its words — the last line ends near the story's bottom
+      const st = tl.querySelector('.st-story'), last = [...st.querySelectorAll('.st-line')].pop();
+      const gap = st.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
+      const editBtn = [...tl.querySelectorAll('.st-bar button')].find(b => /^Edit$/.test(b.textContent.trim()));
+      editBtn.click();
+      const toolsEdit = tl.querySelectorAll('.blk-more').length, renameEdit = tl.querySelectorAll('.ch-sc-acts').length;
+      [...tl.querySelectorAll('.st-bar button')].find(b => /Done editing/.test(b.textContent)).click();
+      const toc = [...tl.querySelectorAll('.st-contents li button')].map(b => b.textContent);
       document.querySelector('#panel-chronicle .ch-quill-fab').click();
       const quill = document.activeElement && document.activeElement.id === 'ch-compose';
-      Object.assign(journal, JSON.parse(save)); saveJournal(); renderChronicle();
-      return { pages, folio, folio2, turned, quill };`);
-    checks.push({ ok: !bk.err && bk.pages === 3 && bk.folio === 'Page 2 of 3' && bk.folio2 === 'Page 3 of 3' && bk.turned && bk.quill,
-      msg: `the Journal is a book — one page per scene, opening on the scene being written, turned page by page; the quill goes to the writing box (${JSON.stringify(bk)})` });
+      Object.assign(journal, JSON.parse(save)); char.saga = JSON.parse(saga0); saveCharacter(); saveJournal(); renderChronicle();
+      return { advs, chap, empty, pages, tools, noteFloat, gap: Math.round(gap), toolsEdit, renameEdit, toc, quill };`);
+    checks.push({ ok: !bk.err && bk.advs.join('|') === 'Adventure I|Adventure II' && bk.chap.join('|') === 'A Ranger is missing|The ford|The traitor'
+        && !bk.empty && bk.pages === 0 && bk.tools === 0 && bk.noteFloat === 'right' && bk.gap < 40
+        && bk.toolsEdit >= 6 && bk.renameEdit === 4 && bk.toc.includes('Adventure II') && bk.toc.includes('The ford') && bk.quill,
+      msg: `the Journal reads as one flowing story — a heading per adventure, no pages and no blank under the words, empty chapters left out, rolls as margin notes, no tools until Edit, a Contents list; the quill goes to the writing box (${JSON.stringify(bk)})` });
 
     // ---- Stage 5: first run is a row of heroes; one tap and the story starts ----
     const fr = await safe(`
@@ -348,7 +364,7 @@ module.exports = {
       if (!btn) return { noBtn: true };
       btn.click();
       const ov = document.getElementById('story-sheet-overlay');
-      const open = ov.classList.contains('show') && !!ov.querySelector('#ch-timeline .ch-page');
+      const open = ov.classList.contains('show') && !!ov.querySelector('#ch-timeline .st-story');
       const playStill = document.getElementById('panel-play').classList.contains('active');
       ov.querySelector('button.close').click();
       const home = !!document.querySelector('#panel-chronicle #ch-timeline') && !ov.classList.contains('show');

@@ -205,12 +205,13 @@ module.exports = {
     const ch = await safe(`
       openNavGroup(navGroupOf('chronicle').id); document.querySelector('.tab[data-tab="chronicle"]').click();
       if (typeof ensureActiveScene === 'function') ensureActiveScene();
-      pushBlock('auto', 'note', 'A test line.', 'play'); renderChronicle();
+      pushBlock('auto', 'note', 'A test line.', 'play'); window._chEdit = true; renderChronicle();
       await new Promise(r => setTimeout(r, 50));
       const row = [...document.querySelectorAll('#panel-chronicle .ch-row')].pop();
       const tools = row && row.querySelector('.blk-tools'); const before = !!(tools && tools.checkVisibility());
       row && row.querySelector('.blk-more').click();
       const after = !!(tools && tools.checkVisibility());
+      window._chEdit = false; renderChronicle();
       return { before, after };`);
     checks.push({ ok: !ch.err && ch.before === false && ch.after === true,
       msg: `Chronicle line tools (▲ ▼ describe edit ×) sit behind one ⋯ until tapped (${JSON.stringify(ch)})` });
@@ -2742,11 +2743,12 @@ module.exports = {
         renderChronicleTimeline();         // drawn while the Journal is hidden
         openNavGroup('journal');
         await new Promise(r => setTimeout(r, 400));
-        out.folio = (document.querySelector('#ch-timeline .ch-folio') || {}).textContent;
+        const last = [...document.querySelectorAll('#ch-timeline .st-line')].pop();
+        out.last = last && last.textContent;
       } catch (e) { out.err = String(e && e.message || e); }
       journal.scenes = JSON.parse(sc0); journal.entries = JSON.parse(en0); journal.activeSceneId = act0; saveJournal && saveJournal(); openNavGroup('play');
       return out;`);
-    checks.push({ ok: !swJ.err && swJ.folio === 'Page 4 of 4', msg: `The Journal opens on the scene being written, even when it was drawn while hidden (${JSON.stringify(swJ)})` });
+    checks.push({ ok: !swJ.err && swJ.last === 'Line 4', msg: `The Journal, drawn while hidden, shows the whole story to its newest line (${JSON.stringify(swJ)})` });
 
     const swM = await safe(`
       const out = {}; const saved = JSON.stringify({ saga: char.saga, mission: char.mission, moria: char.moriaMode, patron: char.patron, haven: char.safeHaven, hope: char.hopeMax, hc: char.hopeCur, fr: char.fellowshipRating, prev: char._moriaPrev, mb: char.moriaHopeBonus, hr: char.huntRegion });
@@ -3152,7 +3154,7 @@ module.exports = {
     const jsheet = await jp.page.evaluate(async () => {
       const out = {}; try {
         playSay('First line here.'); playSay('Second line here.'); renderPlay();
-        openStorySheet(); await new Promise(r => setTimeout(r, 400));
+        window._chEdit = true; openStorySheet(); await new Promise(r => setTimeout(r, 400));
         const rows = [...document.querySelectorAll('#story-sheet-overlay .ch-row')].filter(r => r.checkVisibility());
         const first = rows.find(r => /First line here/.test(r.textContent));
         first.querySelector('.blk-more').click();
@@ -3460,7 +3462,7 @@ module.exports = {
       const out = {}; try {
         out.coarse = matchMedia('(pointer: coarse)').matches;
         loadPregen(4); setStriderMode(true); const s = sagaState(); s.started = true; s.step = 'location'; saveCharacter(); openNavGroup('play');
-        playSay('A line to write about.'); renderPlay(); openNavGroup('journal'); await new Promise(r => setTimeout(r, 400));
+        playSay('A line to write about.'); renderPlay(); window._chEdit = true; openNavGroup('journal'); renderChronicle(); await new Promise(r => setTimeout(r, 400));
         const row = [...document.querySelectorAll('#ch-timeline .ch-row')].filter(r => r.checkVisibility()).pop();
         row.querySelector('.blk-more').click();
         [...row.querySelectorAll('.blk-tools button')].find(b => /Add a line/.test(b.textContent)).click();
@@ -3483,8 +3485,8 @@ module.exports = {
         journal.combatGroups = [{ id: 'cgT', sceneId: sc.id, title: '⚔️ Combat vs Barrow-wight', renamed: false, collapsed: false, ongoing: false, summary: '1 foe · 1 slain · 3 rounds', startSnap: {} }];
         journal.activeCombatId = 'cgT'; pushBlock('auto', 'dice', 'A blow lands.'); journal.activeCombatId = null; saveJournal();
         openNavGroup('play'); renderPlay(); openStorySheet(); await new Promise(r => setTimeout(r, 400));
-        const head = [...document.querySelectorAll('#story-sheet-overlay [onclick^="toggleCombatGroup"]')].pop();
-        const t = head.querySelector('.cg-title').getBoundingClientRect(), m = head.querySelector('.cg-sum').getBoundingClientRect();
+        const head = [...document.querySelectorAll('#story-sheet-overlay .st-fight > summary')].pop();
+        const t = head.querySelector('.st-fight-t').getBoundingClientRect(), m = head.querySelector('.st-fight-s').getBoundingClientRect();
         const ov = !(t.right <= m.left + 1 || m.right <= t.left + 1 || t.bottom <= m.top + 1 || m.bottom <= t.top + 1);
         out.titleW = Math.round(t.width); out.overlap = ov;
         closeStorySheet();
