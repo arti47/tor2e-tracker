@@ -3857,7 +3857,7 @@ module.exports = {
     // sagaEnd asks for the last line first — answer it, then look for a second dialog.
     let wdEnd = {};
     try {
-      await page.evaluate(() => { const b = [...document.querySelectorAll('.menu-overlay.show button')]; const ok = b.find(x => /retire|ends|stop|done|end it|save|ok/i.test(x.textContent)); if (ok) ok.click(); });
+      await page.evaluate(() => { const b = [...document.querySelectorAll('.menu-overlay.show button')]; const ok = b.find(x => /^Continue$/.test(x.textContent.trim())); if (ok) ok.click(); });
       await page.waitForTimeout(400);
       wdEnd = await page.evaluate(() => ({ ended: !!(char.saga && char.saga.ended), dialog: [...document.querySelectorAll('.menu-overlay.show')].map(o => o.id).join(','), card: /The tale is told/.test((document.getElementById('play-body') || {}).textContent || '') }));
     } catch (e) { wdEnd.err = String(e && e.message || e); }
@@ -3865,7 +3865,7 @@ module.exports = {
         /sees, hears or remembers/.test(wd.lookAside) && /sees, hears or remembers/.test(wd.spark) && /Last time: .*for home\. You are/.test(wd.wb) &&
         /Eaglenose\u2019s story/.test(wd.endTxt) && !/''s/.test(wd.endTxt) && wd.endSave,
       msg: `Wording: one possessive for a quoted name, "You are at X" once you have acted there, Oracle words say how to use them, "Last time" ends with a full stop, and the end card has Save a copy (${JSON.stringify(wd)})` });
-    checks.push({ ok: !wdEnd.err && (!wdEnd.ended || (wdEnd.card && !wdEnd.dialog)),
+    checks.push({ ok: !wdEnd.err && wdEnd.ended && wdEnd.card && !wdEnd.dialog,
       msg: `Ending the saga leaves the end card, with no dialog repeating it on top (${JSON.stringify(wdEnd)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });

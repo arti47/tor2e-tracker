@@ -54,7 +54,7 @@ At the end there is a **ranking of test types** by how much of this they would h
 - **Could a test catch it?** S41: yes, tap the wrong chip and look for the earlier one. S2: only a returning-device test.
 - **Fixed here by:**
   - S2: the story now says *"playing on your own — as chosen before"* and where to change it (v231).
-  - S41: **not fixed yet.** Keep the last two or three aims as chips.
+  - S41: fixed (v243): the last three aims stay as chips (*Keep going*, *Back to*).
 - **In your app:** wherever you offer a remembered value, keep a short history, and say when you used a remembered answer.
 
 ---
@@ -92,7 +92,7 @@ At the end there is a **ranking of test types** by how much of this they would h
 - **Could a test catch it?** Partly. A check can assert the foe's turn is told as a story line. Noticing that it is easy to miss needs a person or a reading bot.
 - **Fixed here by:**
   - S26: the foe's attack is its own moment and stays on the board into the next round (v231).
-  - S51: **not fixed yet.** Put the ✦ choices under the foe, with *"strikes back after you choose"*.
+  - S51: fixed (v244): the ✦ choices sit under the foe and say *"strikes back after you choose"*.
 - **In your app:** for every hand-over between sides, check that the player can see whose turn it is and what it waits on, from where they are looking.
 
 ---
@@ -117,7 +117,7 @@ At the end there is a **ranking of test types** by how much of this they would h
   - S54: *Words for an idea* landed under a hidden line.
   - All three are Claude's bugs.
 - **Could a test catch it?** Yes: roll twice, write under the second result, check the step moves on. Also win a fight inside a guided turn.
-- **Fixed here by:** **not fixed yet** (on the fix list).
+- **Fixed here by:** v242: the Write step follows the newest line, and a line written under it or anything after it ends the turn.
 - **In your app:** test your guide with two events in one step, and with a sub-flow (a fight, a dialog) inside it.
 
 ### 11. Don't ask again what the story already answered, and say things once
@@ -126,7 +126,7 @@ At the end there is a **ranking of test types** by how much of this they would h
   - S48: after the traitor shouted *"Die!"* the guide asked for the aim again.
   - S44: the writing box, an aside and the guide card all said *write a line*, with two Skip buttons.
 - **Could a test catch it?** S44: yes, count the instructions and duplicate buttons on screen. S48: a reading bot asked what the screen wants.
-- **Fixed here by:** **not fixed yet.** Offer *Keep going: …* as one tap, and drop the extra instructions.
+- **Fixed here by:** v243: *Keep going: …* is one tap, the aim is journalled only once something is done for it, and each step says one thing.
 - **In your app:** count the instructions on each screen. More than one for the same action is a finding.
 
 ### 12. The app cannot judge the story, so don't let it pretend to
@@ -137,7 +137,7 @@ At the end there is a **ranking of test types** by how much of this they would h
 - **Could a test catch it?** Partly: assert that one roll does not lead with *Head home*, and that the arrival line changes after the first action. Whether wording is *"too soon"* needs a reader.
 - **Fixed here by:**
   - S16, S17: *Head home* is an ordinary card that asks *Did you do what you set out to do?* (v230).
-  - S29: **not fixed yet.**
+  - S29: fixed (v247): once you have acted at a place it reads *"You are at Fornost, where your errand led you."*
 - **In your app:** wherever the app infers how the story is going, let the player confirm it instead.
 
 ### 13. Help the player decide: intent → mechanic, a question, an idea
@@ -153,8 +153,8 @@ At the end there is a **ranking of test types** by how much of this they would h
   - All 18 skills as things a hero does, each with a short *for* line (v238).
   - Question openers and *Words for an idea* (v239).
   - **Words** and **Name** on every line (v226).
-  - S36: **not fixed yet** (one line on see / hear / remember).
-  - S50: **not fixed yet** (picture cards).
+  - S36: fixed (v247): Oracle words say *"something your hero sees, hears or remembers"*.
+  - S50: fixed (v246): *Another skill…* shows picture cards, 2 a row on a phone and 4 on a tablet.
 - **In your app:** list the things a player might want to do and check each has a visible way in.
 
 ---
@@ -179,7 +179,7 @@ At the end there is a **ranking of test types** by how much of this they would h
   - S58: the main undertaking slot went unused, silently.
   - S57: *"Didn't auto do the rumor?"*
 - **Could a test catch it?** Yes, each with a targeted check.
-- **Fixed here by:** **not fixed yet** (all three on the list).
+- **Fixed here by:** v244 (a Pierce that cannot reach a Piercing Blow says so and comes last) and v245 (an unused undertaking is pointed out; Gather Rumours rolls its own words).
 - **In your app:** for every spendable choice, check it can achieve something before offering it. Before every *Complete*, warn about what is left unspent.
 
 ---
@@ -203,7 +203,7 @@ At the end there is a **ranking of test types** by how much of this they would h
   - Reading bots for the unclear ones.
 - **Fixed here by:**
   - Fixed (v231): S6, S10, B3, S23.
-  - **Not fixed yet:** S43, S49.
+  - Also fixed (v243): S43 (*Keep going*), S49 (*Other choices* / *Another skill…*).
 - **In your app:** keep a glossary of every on-screen term. Grep for its synonyms, and list duplicate labels per screen.
 
 ### 17. Sentences the app builds must fit every case
@@ -217,7 +217,7 @@ At the end there is a **ranking of test types** by how much of this they would h
 - **Could a test catch it?** Yes: build every combination and check grammar patterns (`!:`, `''s`, a sentence with no stop, first person after a name), and that no flavour line names a thing in the world.
 - **Fixed here by:**
   - Fixed: S30 (flavour lines are about the hero's own senses, v237) and S35 (v236).
-  - **Not fixed yet:** S42, S45, S59.
+  - Also fixed: S45 (v243, *make sure it is safe here*), S42 and S59 (v247).
 - **In your app:** generate every template with odd inputs: names with quotes, names ending in s, empty values. Read the output.
 
 ### 18. Data shapes leak into the screen
@@ -233,7 +233,7 @@ At the end there is a **ranking of test types** by how much of this they would h
   - S55, S56: *"One whole chunk of words again"*.
   - S57: *Complete* dropped the player back with no clear ending.
 - **Could a test catch it?** Yes: a word-count limit on the text above a step's choices.
-- **Fixed here by:** **not fixed yet** (a storybook pass over the Fellowship Phase).
+- **Fixed here by:** v245: one line per step (the reasons fold under *Why?*), changes shown as *Hope 9 → 11*, and the phase ends on a summary card.
 - **In your app:** measure the words above the first button on every step. Anything over about 25 is a finding.
 
 ---
@@ -286,7 +286,7 @@ At the end there is a **ranking of test types** by how much of this they would h
 - **Could a test catch it?** S62: partly, by measuring blank space under the last line. *"Clunky"* needs a person. S60: yes, a dialog whose text is already on screen. S61: a reading bot.
 - **Fixed here by:**
   - S62: one flowing story, with tools only in Edit mode (v241).
-  - S60, S61: **not fixed yet.**
+  - S60, S61: fixed (v247): no dialog repeats the end card, and the card has *Save a copy of the story*.
 - **In your app:** separate reading and editing modes for anything long. Give each instruction its own button.
 
 ### 24. Neighbouring rows that look alike get swapped
