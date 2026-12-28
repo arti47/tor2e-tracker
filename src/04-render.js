@@ -6172,6 +6172,9 @@ const PLAY_ATTEMPTS = [
    skill"). `act` is the choice in Try something → Something else…; `for` is the short line under the
    skill on the hero's Skills page, so the list you roll from also says what each skill is for. Worded
    after the Rules tool's skill lines (REFERENCE.skills). */
+const SKILL_CARD_ICON = { Awe: 'i-crown', Athletics: 'i-climb', Awareness: 'i-eye', Hunting: 'i-bow', Song: 'i-music', Craft: 'i-tools',
+  Enhearten: 'i-flame', Travel: 'i-road', Insight: 'i-face-flat', Healing: 'i-bandage', Courtesy: 'i-chalice', Battle: 'i-swords',
+  Persuade: 'i-chat', Stealth: 'i-hush', Scan: 'i-search', Explore: 'i-compass', Riddle: 'i-help', Lore: 'i-book' };
 const SKILL_ACTIONS = {
   Awe:       { act: 'Impress or frighten someone',      for: 'impressing, frightening' },
   Athletics: { act: 'Climb, run, jump or swim',          for: 'climbing, running, jumping' },
@@ -6234,12 +6237,17 @@ async function playAttempt() {
   if (!pick) return;
   // Another skill…: every skill, as something a hero does (S38). The common eight stay first.
   if (pick === '_more') {
-    const order = ['Hunting', 'Craft', 'Insight', 'Riddle', 'Courtesy', 'Enhearten', 'Awe', 'Song', 'Battle', 'Travel',
+    const base = ['Hunting', 'Craft', 'Insight', 'Riddle', 'Courtesy', 'Enhearten', 'Awe', 'Song', 'Battle', 'Travel',
       'Scan', 'Awareness', 'Athletics', 'Stealth', 'Persuade', 'Lore', 'Explore', 'Healing'];
+    // Picture cards, your three best skills first (play session S50).
+    const best = base.slice().sort((a, b) => ((_heroSkill(b) || {}).rating || 0) - ((_heroSkill(a) || {}).rating || 0)).slice(0, 3);
+    const order = best.concat(base.filter(k => !best.includes(k)));
     const more = await showModal({
       title: 'What do you do?',
-      message: 'Every skill, as something a hero does. The skill it rolls is after the dot.',
-      buttons: order.map(k => ({ label: `${SKILL_ACTIONS[k].act} · ${k}`, value: k, secondary: true }))
+      message: 'Every skill, as something a hero does. Your best three come first.',
+      grid: true,
+      buttons: order.map(k => ({ label: `${SKILL_ACTIONS[k].act} · ${k}`, value: k, secondary: true, cls: 'skill-card' + (best.includes(k) ? ' best' : ''),
+        html: `<svg class="ic" aria-hidden="true"><use href="#${SKILL_CARD_ICON[k] || 'i-dice'}"/></svg><strong>${k}</strong><small>${escapeHtml(SKILL_ACTIONS[k].for)}</small>` }))
         .concat([{ label: 'Never mind', value: null }])
     });
     if (!more) return;

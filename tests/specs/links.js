@@ -3549,9 +3549,9 @@ module.exports = {
         const more = btns().find(b => /Another skill/.test(b.textContent));
         out.more = !!more; if (!more) return out;
         more.click(); await new Promise(r => setTimeout(r, 250));
-        const labels = btns().map(b => b.textContent.trim());
+        const labels = btns().map(b => (b.getAttribute('aria-label') || b.textContent).trim());
         out.n = labels.filter(t => / · [A-Z]/.test(t)).length;
-        const hunt = btns().find(b => /Follow tracks.* · Hunting/.test(b.textContent));
+        const hunt = btns().find(b => /Follow tracks.* · Hunting/.test(b.getAttribute('aria-label') || b.textContent));
         out.hunt = !!hunt; if (!hunt) return out;
         hunt.click(); await new Promise(r => setTimeout(r, 400));
         while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await new Promise(r => setTimeout(r, 30)); }
@@ -3566,6 +3566,31 @@ module.exports = {
         out.huntFor = (rows.find(b => /Hunting/.test(b.textContent)) || {}).textContent || '';
         if (typeof closePeek === 'function') closePeek();
       } catch (e) { out.err = String(e && e.message || e); } return out; });
+    // Play session S50: the skill list as picture cards — 2 a row on a phone, 4 on a tablet, best first
+    const cardGrid = async () => page.evaluate(async () => {
+      const out = {}; try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        loadPregen(4); setStriderMode(true); const s = sagaState(); s.started = true; s.step = 'location'; s.failedAt = null; saveCharacter(); render();
+        openNavGroup('play'); renderPlay();
+        playAttempt(); await new Promise(r => setTimeout(r, 250));
+        const more = [...document.querySelectorAll('.menu-overlay.show button')].find(b => /Another skill/.test(b.textContent));
+        more.click(); await new Promise(r => setTimeout(r, 250));
+        const cards = [...document.querySelectorAll('.menu-overlay.show .skill-card')];
+        out.n = cards.length;
+        out.cols = new Set(cards.map(c => Math.round(c.getBoundingClientRect().left))).size;
+        out.full = cards.every(c => c.querySelector('svg use') && c.querySelector('strong') && (c.querySelector('small') || {}).textContent);
+        const r = k => (_heroSkill(k) || {}).rating || 0;
+        const names = cards.map(c => c.querySelector('strong').textContent);
+        out.bestFirst = cards.slice(0, 3).every(c => c.classList.contains('best')) && r(names[0]) >= Math.max(...names.slice(3).map(r));
+        out.fits = cards.every(c => { const b = c.getBoundingClientRect(); return b.right <= innerWidth + 1 && c.scrollWidth <= c.clientWidth + 2; });
+        const nm = [...document.querySelectorAll('.menu-overlay.show button')].find(b => b.textContent.trim() === 'Never mind'); nm && nm.click();
+      } catch (e) { out.err = String(e && e.message || e); } return out; });
+    const cgPhone = await cardGrid();
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const cgTab = await cardGrid();
+    await page.setViewportSize({ width: 390, height: 844 });
+    checks.push({ ok: !cgPhone.err && !cgTab.err && cgPhone.n === 18 && cgPhone.cols === 2 && cgTab.cols === 4 && cgPhone.full && cgPhone.bestFirst && cgPhone.fits && cgTab.fits,
+      msg: `Another skill… shows 18 picture cards (icon, name, what it is for), 2 a row on a phone and 4 on a tablet, your best three first (${JSON.stringify({ cgPhone, cgTab })})` });
     checks.push({ ok: !skillHelp.err && skillHelp.more && skillHelp.n === 18 && skillHelp.hunt && skillHelp.meaning && !skillHelp.food && skillHelp.rows === 18 && skillHelp.withFor === 18 && /track/.test(skillHelp.huntFor),
       msg: `Try something → Another skill… lists all 18 skills as actions, the roll says what it means, and every skill on the Skills page says what it is for, under its name (${JSON.stringify(skillHelp)})` });
 

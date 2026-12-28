@@ -181,12 +181,14 @@ function showModal(opts) {
       inputEl.value = '';
     }
     btnsEl.innerHTML = '';
+    // A grid of picture cards (play session S50: the skill list as cards, not 18 text rows).
+    btnsEl.classList.toggle('modal-grid', !!opts.grid);
     (opts.buttons || [{label:'OK', value:true}]).forEach(b => {
       const btn = document.createElement('button');
-      btn.textContent = b.label;
+      if (b.html) { btn.innerHTML = b.html; btn.setAttribute('aria-label', b.label); } else btn.textContent = b.label;
       btn.dataset.bot = 'modal-btn'; btn.dataset.botLabel = String(b.label); if (b.cancel || b.value === false || b.value === null) btn.dataset.botCancel = '1';
       if (b.style) btn.style.cssText = b.style;
-      btn.className = (b.cancel || b.value === false || b.secondary) ? 'btn btn-secondary btn-block' : 'btn btn-block';
+      btn.className = ((b.cancel || b.value === false || b.secondary) ? 'btn btn-secondary btn-block' : 'btn btn-block') + (b.cls ? ' ' + b.cls : '');
       btn.onclick = () => {
         ov.classList.remove('show');
         if (opts.input) {
