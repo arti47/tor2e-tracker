@@ -352,7 +352,9 @@ function possessive(name) {
   // A trailing QUOTE is not a trailing s: `Duinhir 'Eaglenose'` is a name in quotes, and the
   // possessive belongs on the whole thing — `Duinhir 'Eaglenose'’s`. Only a real terminal s
   // (or a name that already ends in an apostrophe-s) takes the bare apostrophe.
-  if (/['\u2019]$/.test(n)) return n + '\u2019s';
+  // A name ending in a quoted nickname takes the 's inside the quote: Duinhir 'Eaglenose's, not
+  // 'Eaglenose''s, which read as a doubled quote (play session S59).
+  if (/['\u2019]$/.test(n)) return n.replace(/['\u2019]$/, '') + '\u2019s';
   return /s$/i.test(n) ? n + '\u2019' : n + '\u2019s';
 }
 

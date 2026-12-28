@@ -5171,11 +5171,9 @@ async function sagaEnd() {
     } catch (e) {}
   }
   render();
-  await alertStyled(
-    `<strong>${escapeHtml(possessive(char.name || 'Your hero'))} tale is finished.</strong><br><em>${escapeHtml(s.endedHow)}</em><br><br>` +
-    'Save a copy of your journal from the Journal (Search, save a copy, clear) to keep it. Your hero stays in the roster — nothing is deleted — ' +
-    'and Menu → Your heroes → New begins the next one whenever you are ready.',
-    '🏁 The tale is told');
+  // The end card says all of this and carries its own buttons; a dialog on top repeated it (play session S60, S61).
+  if (typeof renderPlay === 'function') renderPlay();
+  if (typeof showToast === 'function') showToast('The tale is told. Nothing is deleted — your hero and journal stay.');
 }
 
 async function sagaReopen() {
@@ -5545,7 +5543,7 @@ function _playSituation() {
         text: (typeof isMoria === 'function' && isMoria())
           ? (chm ? escapeHtml(chamberLine(chm)) + (_chamberBandOpen(chm) && !chm.met ? ' <strong>An Orc-band holds it.</strong>' : '')
                  : 'You have come into the deep places. In Moria you explore <strong>chamber by chamber</strong> — tap <strong>Go on to the next chamber</strong> to see what lies ahead.')
-          : 'You have arrived. This is where your errand led you.' };
+          : (sagaState().actedAt === _playPlaceKey() ? `You are at ${escapeHtml(j2.destination || 'the place you came to')}, where your errand led you.` : 'You have arrived. This is where your errand led you.') };
     case 'home': {
       const jh2 = char.journey || {};
       return { title: 'The road home',
@@ -6020,6 +6018,7 @@ async function playAsk() {
     ]
   });
   if (!chance) return;
+  _markActed();
   // The story line below is what goes into the journal — with the twist words. The table's own
   // rules line ("Telling Table (Middling) → NO (extreme result…)") is kept out of it: it read as
   // rules, and the twist words never reached the journal, so a reload lost them everywhere
@@ -6134,7 +6133,7 @@ function playSpark(n, kind) {
   const go = async () => {
     let t = '';
     if (kind === 'name') { const p = await askNamePeople(); if (!p) return; t = `A name: <strong>${escapeHtml(nameFromPeople(p))}</strong> <small>(${escapeHtml(p)})</small>`; }
-    else t = `Words: <strong>${escapeHtml(sparkWordsText())}</strong>`;
+    else t = `Words: <strong>${escapeHtml(sparkWordsText())}</strong> <small class="spark-how">— something your hero sees, hears or remembers</small>`;
     (f.sparks = f.sparks || []).push(t);
     if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
     renderPlay();
@@ -6142,12 +6141,14 @@ function playSpark(n, kind) {
   go();
 }
 
+function _markActed() { try { const sg = sagaState(); if (sg.step === 'location') sg.actedAt = _playPlaceKey(); } catch (e) {} }
 async function playLookAround() {
   if (_playDownGuard()) return;
+  _markActed();
   const row = _randomLoreRow();
   try { const sg = sagaState(); if (sg.step === 'location') sg.lookedAt = _playPlaceKey(); } catch (e) {}
   playSay(`You take the place in. The ${plainTerm('Oracle', 'dice that answer questions about the world')} gives three words for what stands out here: <strong>${escapeHtml(row.action)} · ${escapeHtml(row.aspect)} · ${escapeHtml(row.focus)}</strong>.`);
-  playSay('<em>They are a prompt, not a rule: decide what they describe in this place, then act on it.</em>', 'aside');
+  playSay('<em>Turn each word into something your hero sees, hears or remembers here. They are a prompt, not a rule.</em>', 'aside');
   renderPlay();
 }
 
@@ -6262,6 +6263,7 @@ async function playAttempt() {
     if (typeof showToast === 'function') showToast(`You just failed at “${lbl}”. Something has to change first — try another way, ask the Oracle, rest, or move on.`);
     return;
   }
+  _markActed();
   const sk = _heroSkill(pick);
   await storyHope(pick);
   const r = _doInlineRoll(sk.rating, sk.favoured ? 'fav' : 'normal', sk.tn, `${pick} · ${(PLAY_ATTEMPTS.find(a => a.skill === pick) || {}).label || (SKILL_ACTIONS[pick] || {}).act || pick}`);
@@ -8154,7 +8156,7 @@ function playWelcomeBack() {
     recent = ents.slice(lastOwn + 1).filter(e => e.kind !== 'prose' && e.source === 'play').slice(-3)
       .map(e => _recapLine(e.text)).filter(t => t && !lines.includes(escapeHtml(t)));
   }
-  playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.` +
+  playSay(`<strong>Welcome back.</strong> ${lines.length ? 'Last time: ' + lines.join(' … ').replace(/([^.!?…"'”’])\s*$/, '$1.') + ' ' : ''}You are ${escapeHtml(sit.title).replace(/^At /, 'at ').replace(/^On /, 'on ').replace(/^The /, 'on the ')}.` +
     (recent.length ? `<span class="wb-recent"><small>Just before you stopped:</small><span>${recent.map(t => `<span>${escapeHtml(t)}</span>`).join('')}</span></span>` : '') +
     (waiting.length ? ` <small>Waiting for you: ${escapeHtml(waiting.slice(0, 3).join('; '))}.</small>` : ''), 'aside');
   { const wb = _playFeed[_playFeed.length - 1]; if (wb) wb.write = true; }
@@ -8184,10 +8186,11 @@ function _renderPlayBody(host, s, pp) {
   if (s.ended) {
     // The last line, then the ways on: read it back, a new hero, or carry on (understand 2026-12-24).
     host.innerHTML = '<div class="card play-empty"><div class="eyebrow">The end</div><h3 class="card-title">The tale is told</h3>' +
-      `<p>The last line of ${escapeHtml(heroLabel(char))}'s story:</p><p><em>${escapeHtml(s.endedHow)}</em></p>` +
+      `<p>The last line of ${escapeHtml(possessive(heroLabel(char)))} story:</p><p><em>${escapeHtml(s.endedHow)}</em></p>` +
       `<p class="hint" style="text-align:left">${parseInt(s.sessions) || 0} session${parseInt(s.sessions) === 1 ? '' : 's'} · ${parseInt(s.adventures) || 0} adventure${parseInt(s.adventures) === 1 ? '' : 's'}. Your journal keeps the whole story.</p>` +
       '<button class="btn btn-block" data-bot="end-new-hero" onclick="openRoster()">Start a new hero</button>' +
       '<button class="btn btn-secondary btn-block" onclick="openNavGroup(\'journal\')">Read the story in your journal</button>' +
+      '<button class="btn btn-secondary btn-block" data-bot="end-save" onclick="exportChronicleMarkdown(\'split\')">Save a copy of the story</button>' +
       '<button class="btn btn-quiet btn-block" onclick="sagaReopen().then(renderPlay)">Actually, continue it</button></div>';
     return;
   }

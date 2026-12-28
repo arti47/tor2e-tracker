@@ -3096,7 +3096,7 @@ module.exports = {
         words.click(); await wait(80);
         const wl = [...document.querySelectorAll('#play-body .beat-spark-out')].filter(vis).map(x => x.textContent);
         out.wordsLine = wl[0] || '';
-        const w3 = out.wordsLine.replace(/^Words:\s*/, '').split(' · ');
+        const w3 = out.wordsLine.replace(/^Words:\s*/, '').replace(/\s+—.*$/, '').split(' · ');
         const inTable = (typeof LORE_TABLE !== 'undefined') && Object.values(LORE_TABLE).some(rows => rows.some(r => r.action === w3[0] && r.aspect === w3[1] && r.focus === w3[2]));
         out.fromLore = inTable;
         const name = [...document.querySelectorAll('#play-body .beat-spark')].filter(vis).find(b => b.getAttribute('data-spark-kind') === 'name');
@@ -3817,6 +3817,56 @@ module.exports = {
       msg: `Fellowship Phase: one line on Ordinary/Yule (details folded), the rest says only what changes (the reason behind Why?), an unused undertaking is pointed out, Gather Rumours rolls its words, and the phase ends on a summary card, journalled once (${JSON.stringify(fps)})` });
     checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
       msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
+
+    // Wording from the play session: S29, S36, S42, S59–S61.
+    const wd = await page.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {}; const saved = JSON.stringify(char.saga || {}); const savedJ = JSON.stringify(char.journey || {});
+      const g0 = window._guidedOff; window._guidedOff = true;
+      try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        out.poss = possessive("Duinhir 'Eaglenose'");
+        const s = sagaState(); s.started = true; s.ended = false; s.step = 'location'; s.scene = null; s.actedAt = null;
+        char.journey = Object.assign({}, char.journey || {}, { destination: 'Fornost', active: false }); saveCharacter();
+        out.before = _playSituation().text;
+        _playFeed.length = 0; window._beatSeen = 0;
+        await playLookAround(); await wait(20);
+        out.after = _playSituation().text;
+        out.lookAside = _playFeed.map(f => String(f.text)).filter(t => /prompt, not a rule/.test(t)).join(' ');
+        // Words on a line say what to do with them.
+        playSay('A test line.'); const n = _playFeed[_playFeed.length - 1].n;
+        playSpark(n, 'words'); await wait(40);
+        out.spark = (_playFeed[_playFeed.length - 1].sparks || []).join(' ');
+        // Welcome back closes "Last time" with a full stop.
+        const sid = ensureActiveScene(); pushBlock('prose', 'note', 'Duinhir turned for home');
+        _playFeed.length = 0; playWelcomeBack(); await wait(20);
+        out.wb = String((_playFeed.find(f => /Welcome back/.test(String(f.text))) || {}).text || '');
+        // The end: one card, no dialog on top, with a way to save the story.
+        s.ended = true; s.endedHow = 'Duinhir never found the traitor.';
+        char.name = "Duinhir 'Eaglenose'";
+        openNavGroup('play'); renderPlay(); await wait(30);
+        const body = document.getElementById('play-body');
+        out.endTxt = body.textContent;
+        out.endSave = !!body.querySelector('[data-bot="end-save"]');
+        s.ended = false; s.endedHow = '';
+        const pend = sagaEnd(); await wait(400);
+        out.dialog = !!document.querySelector('#styled-modal.show, .menu-overlay.show');
+        document.querySelectorAll('.menu-overlay.show').forEach(o => { const b = o.querySelector('#styled-modal-input'); if (b) b.value = 'An ending.'; });
+      } catch (e) { out.err = String(e && e.message || e); }
+      return out; });
+    // sagaEnd asks for the last line first — answer it, then look for a second dialog.
+    let wdEnd = {};
+    try {
+      await page.evaluate(() => { const b = [...document.querySelectorAll('.menu-overlay.show button')]; const ok = b.find(x => /retire|ends|stop|done|end it|save|ok/i.test(x.textContent)); if (ok) ok.click(); });
+      await page.waitForTimeout(400);
+      wdEnd = await page.evaluate(() => ({ ended: !!(char.saga && char.saga.ended), dialog: [...document.querySelectorAll('.menu-overlay.show')].map(o => o.id).join(','), card: /The tale is told/.test((document.getElementById('play-body') || {}).textContent || '') }));
+    } catch (e) { wdEnd.err = String(e && e.message || e); }
+    checks.push({ ok: !wd.err && wd.poss === "Duinhir 'Eaglenose\u2019s" && /You have arrived/.test(wd.before) && /You are at Fornost, where your errand led you/.test(wd.after) &&
+        /sees, hears or remembers/.test(wd.lookAside) && /sees, hears or remembers/.test(wd.spark) && /Last time: .*for home\. You are/.test(wd.wb) &&
+        /Eaglenose\u2019s story/.test(wd.endTxt) && !/''s/.test(wd.endTxt) && wd.endSave,
+      msg: `Wording: one possessive for a quoted name, "You are at X" once you have acted there, Oracle words say how to use them, "Last time" ends with a full stop, and the end card has Save a copy (${JSON.stringify(wd)})` });
+    checks.push({ ok: !wdEnd.err && (!wdEnd.ended || (wdEnd.card && !wdEnd.dialog)),
+      msg: `Ending the saga leaves the end card, with no dialog repeating it on top (${JSON.stringify(wdEnd)})` });
 
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();

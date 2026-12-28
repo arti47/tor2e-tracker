@@ -246,7 +246,7 @@ module.exports = {
       adj('endCur', -2); await new Promise(r => setTimeout(r, 120));
       out.delta = [...document.querySelectorAll('#hero-portrait .pt-delta')].map(x => x.textContent).join('|'); adj('endCur', 2);
       out.seLabels = [...document.querySelectorAll('#se-setup-card label')].map(l => l.textContent).join('|');
-      out.yule = (document.querySelector('#fp-step-1 .hint') || {}).textContent || '';
+      out.yule = [...document.querySelectorAll('#fp-step-1 .hint')].map(e => e.textContent).join(' ');
       out.journalTitle = (document.querySelector('#panel-chronicle [data-hint="Scene"]') || {}).textContent || '';
       return out;`);
     checks.push({ ok: !r2.err && r2.kindNamed && r2.kindOneLoud, msg: `"What kind of road?" names where the road goes, and only the suggested answer stands out (${JSON.stringify({ n: r2.kindNamed, o: r2.kindOneLoud })})` });
@@ -255,7 +255,7 @@ module.exports = {
       msg: `a roll's question says what is rolled and what to reach, in words (${JSON.stringify(r2.rollLine)})` });
     checks.push({ ok: !r2.err && !r2.rulesRow && r2.eyeWord && /−2 Endurance/.test(r2.delta),
       msg: `the Menu lists Rules once (as a tool), the Eye in the header says "Eye", and a change floats as "−2 Endurance" (${JSON.stringify({ rules: r2.rulesRow, eye: r2.eyeWord, d: r2.delta })})` });
-    checks.push({ ok: !r2.err && /How hard is it\?/.test(r2.seLabels) && /How many tries/.test(r2.seLabels) && /What does failing cost\?/.test(r2.seLabels) && /undertakings — things your hero can do/.test(r2.yule) && /^Your journal/.test(r2.journalTitle.trim()),
+    checks.push({ ok: !r2.err && /How hard is it\?/.test(r2.seLabels) && /How many tries/.test(r2.seLabels) && /What does failing cost\?/.test(r2.seLabels) && /undertakings[ —(]+things your hero can do/.test(r2.yule) && /^Your journal/.test(r2.journalTitle.trim()),
       msg: `the long task asks its set-up as questions, Yule explains undertakings, and the Journal is called "Your journal" (${JSON.stringify(r2.seLabels)})` });
 
     const r3 = await safe(reset + `
@@ -316,7 +316,7 @@ module.exports = {
       msg: `the hero page tells the Fellowship rating apart from the Fellowship points left (${/Fellowship rating/.test(r4.sheet)}, ${/Fellowship points left/.test(r4.sheet)})` });
     checks.push({ ok: !r4.err && /session/.test(r4.seals) && /adventure/.test(r4.seals) && /\(about April\)/.test(r4.date) && /^Alone or at a table\?/.test(r4.where.trim()),
       msg: `the wax seals say what they count, a Shire date gives the month it falls in, and the menu asks "Alone or at a table?" (${JSON.stringify({ s: r4.seals, d: r4.date, w: r4.where })})` });
-    checks.push({ ok: !r4.err && /The last line of .+'s story/.test(r4.end) && /She went home to Dale\./.test(r4.end) && !/retired/i.test(r4.end)
+    checks.push({ ok: !r4.err && /The last line of .+['\u2019]s story/.test(r4.end) && /She went home to Dale\./.test(r4.end) && !/retired/i.test(r4.end)
       && r4.endBtns.includes('Start a new hero') && r4.endBtns.includes('Read the story in your journal'),
       msg: `the end screen shows the story's last line and offers a new hero or the journal (${JSON.stringify(r4.endBtns)})` });
 

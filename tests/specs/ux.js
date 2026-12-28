@@ -1643,7 +1643,7 @@ module.exports = {
       // minor — a name that ends in a quote takes a bare apostrophe.
       // A name in quotes keeps its 's — the earlier version treated the closing quote as a
       // terminal s and produced `Duinhir 'Eaglenose'’`.
-      out.possessiveHandlesQuote = possessive("Duinhir 'Eaglenose'") === "Duinhir 'Eaglenose'\u2019s"
+      out.possessiveHandlesQuote = possessive("Duinhir 'Eaglenose'") === "Duinhir 'Eaglenose\u2019s"
         && possessive('Beran') === 'Beran\u2019s'
         && possessive('Elros') === 'Elros\u2019';
 
