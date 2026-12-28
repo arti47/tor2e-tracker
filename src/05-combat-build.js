@@ -2025,14 +2025,19 @@ function encSpecialOptions(foeId) {
     const fb = ({ Swords: 2, Spears: 3 })[st.prof] || 1;
     opts.push({ kind: 'fend', label: `Fend Off: your Parry +${fb} this round`, title: 'Any close-combat weapon: Axes and Brawling +1, Swords +2, Spears +3, until the round ends.' });
   }
+  let pierceLast = null;
   if (st.canPierce) {
     const nx = Math.min(10, st.feat + st.bonus), at = st.pbAt || 10;
     const left = st.icons > 1 && nx < at ? Math.ceil((at - st.feat) / st.bonus) : 0;
-    opts.push({ kind: 'pierce', label: `Pierce: the Feat die ${st.feat} → ${nx}${nx >= at ? ', a Piercing Blow' + (at === 9 ? ' (Keen)' : '') : (left && left <= st.icons ? ` (${left} Pierces reach a Piercing Blow)` : '')}`, title: `Swords +1, Bows +2, Spears +3 to the Feat die, up to 10. A Piercing Blow comes on ${at}${at === 9 ? ' (Keen)' : ''}.` });
+    const reach = nx >= at || (left && left <= st.icons);
+    const o = { kind: 'pierce', label: `Pierce: the Feat die ${st.feat} → ${nx}${nx >= at ? ', a Piercing Blow' + (at === 9 ? ' (Keen)' : '') : (reach ? ` (${left} Pierces reach a Piercing Blow)` : ` (no Piercing Blow — it needs ${at})`)}`, title: `Swords +1, Bows +2, Spears +3 to the Feat die, up to 10. A Piercing Blow comes on ${at}${at === 9 ? ' (Keen)' : ''}.` };
+    // A Pierce that cannot reach a Piercing Blow would waste the ✦: say so, and list it last (play session S52).
+    if (reach) opts.push(o); else pierceLast = o;
   }
   const shield = (parseInt(char.shieldBase) || parseInt(char.shieldTotal) || 0) > 0 && !st.twoH;
   if (shield && str > foeAttrLevel(f) && parseInt(f.thrustRound) !== round)
     opts.push({ kind: 'thrust', label: 'Shield Thrust: it loses 1 die this round', title: 'With a shield, if your Strength is greater than its Attribute Level: it loses (1d) for the round. Once per foe.' });
+  if (pierceLast) opts.push(pierceLast);
   return opts;
 }
 /** The special-damage buttons for one foe, on its card or on the battle board. */
@@ -4792,18 +4797,26 @@ function renderBattleBoard() {
   // moment the foes' turn ended the round, so a player never saw whether they had hit (understand 2026-12-24).
   const lb = window._bbLast, rnd = parseInt(e.round) || 1;
   const last = lb && (!lb.foe || getFoe(lb.foe)) && rnd >= lb.round && rnd - lb.round <= 1 ? { good: lb.good, text: (lb.round < rnd ? 'Last round: ' : '') + lb.text } : null;
+  // Your blow landed with ✦: the choices sit right under the foes, saying who strikes back after
+  // you choose, so the foes' turn is never a mystery (play session S51).
+  const standing = (e.foes || []).filter(f => !f.slain && f.engaged !== false && !f.waiting);
+  const strikesBack = standing.length === 1 ? `The ${escapeHtml(standing[0].name)} strikes back after you choose.` : standing.length ? 'The foes strike back after you choose.' : '';
+  const spendHtml = spend ? `<div class="bb-spend" data-bot="board-spend">${Object.keys(_encPierceState).map(id => encSpecialButtons(id, true)).join('')}
+      ${strikesBack ? `<p class="bb-back">${strikesBack}</p>` : ''}
+      <button type="button" class="btn btn-secondary btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">Done — the foes strike</button></div>` : '';
   bb.innerHTML = `
     <div class="bb-round" data-bot="board-round" data-bot-round="${parseInt(e.round) || 1}" data-bot-turn="${turn}" data-bot-busy="${!!_bbBusy}"><span>Round ${parseInt(e.round) || 1}</span><strong>${head}</strong></div>
     <div class="bb-foes">${foes}</div>
+    ${spendHtml}
     ${terror ? _fellTerrorBox(terror) : ''}
     ${pp ? `<div class="bb-fell" data-bot="board-pierce"><p><strong>The ${escapeHtml(pp.foe)}'s Piercing Blow is waiting.</strong> Roll your Protection, or take the Wound.</p><button type="button" class="btn" onclick="resolvePendingPierce()">Answer the Piercing Blow</button></div>` : ''}
-    <div class="bb-cue">${mine ? _bbCue(w) : terror ? 'First, face its terror — then you strike.' : spend ? 'You rolled ✦ — a great success. Choose what it does, then the foes strike.' : actingFoe ? `The ${escapeHtml(actingFoe.name)} attacks you…` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
+    <div class="bb-cue">${mine ? _bbCue(w) : terror ? 'First, face its terror — then you strike.' : spend ? '' : actingFoe ? `The ${escapeHtml(actingFoe.name)} attacks you…` : turn === 'foes' ? 'Their blows fall…' : ''}</div>
     ${foeLast ? `<p class="bb-word bb-theirs ${foeLast.bad ? 'bad' : ''}" data-bot="board-theirs">${escapeHtml((flb.round < rndOf(e) ? 'Last round: ' : '') + foeLast.text)}</p>` : ''}
     <div class="bb-hero">${typeof portraitSvg === 'function' ? portraitSvg({ end, endMax, hope, hopeMax, sh }, 76) : ''}<strong>${escapeHtml(typeof heroLabel === 'function' ? heroLabel(char) : (char.name || 'You'))}</strong>${last ? `<span class="bb-word bb-mine ${last.good ? 'good' : ''}" data-bot="board-mine">${escapeHtml(last.text)}</span>` : ''}</div>
     <div class="bb-stances" role="group" aria-label="Stance">${stances.map(s => `<button type="button" class="bb-st${s === st ? ' on' : ''}" data-bot="board-stance" data-bot-stance="${s}" onclick="boardStance('${s}')" aria-pressed="${s === st}" title="${stName[s]}: ${STANCE_SHORT[s] || ''}">${typeof STANCE_GLYPH !== 'undefined' && STANCE_GLYPH[s] ? `<svg class="ic" aria-hidden="true"><use href="#${STANCE_GLYPH[s]}"/></svg>` : ''}<small>${stName[s]}</small><em class="bb-gist">${STANCE_GIST[s] || ''}</em></button>`).join('')}</div>
     <p class="bb-st-say" data-bot="board-stance-say"><strong>${stName[st] || ''}:</strong> ${STANCE_SHORT[st] || ''}</p>
-    ${!_bbBusy ? Object.keys(_encPierceState).map(id => encSpecialButtons(id, true)).join('') : ''}
-    ${turn === 'foes' && !_bbBusy ? `<button type="button" class="btn ${Object.keys(_encPierceState).length ? 'btn-secondary' : ''} btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">${Object.keys(_encPierceState).length ? 'Done — the foes strike' : 'The fight goes on'}</button>` : ''}
+    ${spend ? '' : (!_bbBusy ? Object.keys(_encPierceState).map(id => encSpecialButtons(id, true)).join('') : '')}
+    ${turn === 'foes' && !_bbBusy && !spend ? `<button type="button" class="btn btn-block" data-bot="board-go-on" onclick="_boardFoesTurn()">The fight goes on</button>` : ''}
     <div class="bb-acts">
       <button type="button" class="btn btn-secondary" data-bot="board-skip" onclick="boardSkip()"${mine ? '' : ' disabled'}>Skip my attack</button>
       <button type="button" class="btn btn-secondary" data-bot="board-flee" onclick="flyYouFools()">Flee</button>

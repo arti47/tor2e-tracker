@@ -2315,7 +2315,7 @@ module.exports = {
       window._doInlineRoll = oI;
       char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.fendOff = null; saveCharacter();
       return out;`), new Promise(r => setTimeout(() => r({ err: 'hung' }), 60000))]);
-    checks.push({ ok: !sd.err && sd.kinds === 'heavy,fend,pierce,thrust' && sd.heavy === 5 && sd.fend === 2 && sd.thrust === true && sd.spent
+    checks.push({ ok: !sd.err && sd.kinds === 'heavy,fend,thrust,pierce' && sd.heavy === 5 && sd.fend === 2 && sd.thrust === true && sd.spent
       && sd.foe && sd.foe.tn === 14 + 2 + 2 && sd.foe.d === 2 && !/thrust/.test(sd.kinds2 || 'thrust'),
       msg: `Core Rules, Special Damage: a ✦ buys Heavy Blow (+Strength), Fend Off (Parry +2 with a sword), Pierce or Shield Thrust (the foe −1d, only when Strength beats its Attribute Level), and the foe's attack feels them (${JSON.stringify(sd)})` });
 
@@ -2616,6 +2616,32 @@ module.exports = {
       return out;`);
     checks.push({ ok: !swB.err && swB.stanceSay && swB.head === 'Your blow lands' && /You hit the Orc/.test(swB.mine) && swB.heavy && swB.after && (swB.after.round > 1 || swB.after.turn === 'hero') && !swB.after.goOn,
       msg: `Battle board: says what the stance does, keeps your own blow under you, reads "Your blow lands" while ✦ wait, and spending the last ✦ lets the foes strike without "The fight goes on" (${JSON.stringify(swB)})` });
+
+    // ---- Play session S51/S52: the ✦ choices under the foe, who strikes back, a Pierce that cannot pierce ----
+    const s51 = await safe(`
+      const out = {}; const oI = window._doInlineRoll;
+      try {
+        const s = sagaState(); s.started = true; s.step = 'location';
+        char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); char.encounter.active = true; char.encounter.turn = 'hero'; char.encounter.round = 1;
+        char.encounter.foes = [{ id: 'rc1', name: 'Ruffian Chief', endMax: 40, endCur: 40, parry: 1, armour: 1, might: 0, hateMax: 2, hateCur: 2, atkTN: 14,
+          attacks: [{ name: 'sword', dice: 2, dmg: 4, inj: 14 }], fell: '', engaged: true, wounded: false, slain: false, acted: false }];
+        char.weapons = [{ name: 'Sword', dmg: 4, inj: '16', load: 2, prof: 'Swords' }]; char.profs = Object.assign(char.profs || {}, { Swords: 2 });
+        char.encounter.weaponIdx = 0; char.stance = 'open'; char.endCur = parseInt(char.endMax) || 20;
+        saveCharacter(); openNavGroup('play'); renderPlay();
+        window._doInlineRoll = (d, fav, tn, l, o) => (o && o.foe) ? { total: 0, outcome: 'FAIL', icons: 0, featValue: 1, featSpecial: null, featLabel: '1', dice: [] } : { total: 25, outcome: 'SUCCESS', icons: 1, featValue: 5, featSpecial: null, featLabel: '5', dice: [] };
+        await boardAttack('rc1');
+        const bb = document.getElementById('battle-board'), kids = [...bb.children];
+        const sp = bb.querySelector('.bb-spend');
+        out.under = !!sp && kids.indexOf(sp) === kids.indexOf(bb.querySelector('.bb-foes')) + 1;
+        out.back = (bb.querySelector('.bb-spend .bb-back') || {}).textContent || '';
+        const btns = sp ? [...sp.querySelectorAll('[data-bot="special"]')].map(b => b.textContent) : [];
+        out.pierce = btns.find(t => /^Pierce/.test(t)) || ''; out.pierceLast = /^Pierce/.test(btns[btns.length - 1] || '');
+        out.done = !!(sp && sp.querySelector('[data-bot="board-go-on"]'));
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._doInlineRoll = oI; char.encounter = JSON.parse(JSON.stringify(DEFAULT_CHARACTER.encounter)); saveCharacter(); renderPlay();
+      return out;`);
+    checks.push({ ok: !s51.err && s51.under && /The Ruffian Chief strikes back after you choose/.test(s51.back) && /no Piercing Blow — it needs 10/.test(s51.pierce) && s51.pierceLast && s51.done,
+      msg: `Battle board: the ✦ choices sit right under the foe and say who strikes back after you choose; a Pierce that cannot reach a Piercing Blow says so and comes last (${JSON.stringify(s51)})` });
 
     const swC = await safe(`
       const out = {};
