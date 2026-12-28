@@ -4,6 +4,8 @@
 
 **Where the examples come from.** Seven agent playtests (runs 1–7), a first-player sweep, an 11-expert panel, first-time-reader bots, UX persona bots, play bots with a rules referee, six design rounds, and one whole game played by the owner with Claude coaching (`docs/PLAY-SESSION-NOTES.md`, items S1–S62, P1–P6, B1–B4). Before that last game, all 950 automated checks were green, and the game still found 72 things.
 
+**For the whole method, templates and ready-to-paste instructions in one file, see `docs/game-app-testing-guide.md`.**
+
 **How to use it.**
 1. Copy this file into the other project.
 2. Fill in **Translate to your game** (below) first.

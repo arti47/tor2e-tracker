@@ -2369,6 +2369,7 @@ tor2e-tracker/
 ├── .github/workflows/test.yml  # CI: runs `npm test` on push to main + every PR
 ├── docs/reachability-audit.prompt.md   # portable prompt — shipped code the user can't reach
 ├── docs/coverage-audit.prompt.md       # portable prompt — source-document features never implemented
+├── docs/game-app-testing-guide.md      # one file to hand to another game project: the method, test ranking, the 84-test checklist with examples, templates, paste-in prompts
 ├── docs/game-app-test-checklist.md     # game-neutral tests for any game app, with an example from this app under each (all playthroughs)
 ├── docs/playtest-2026-09-12.md         # the first played session, start to finish + its 16 findings
 ├── docs/playtest-2-2026-09-12.md       # run 2 — wider coverage; found a regression run 1's fix introduced
