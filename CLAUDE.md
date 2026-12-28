@@ -1136,6 +1136,7 @@ An HTML5 character sheet + play tracker for **The One Ring 2nd Edition** RPG —
     - The understanding adapter's *write what it means* screen never reached Write: the Do card's handler became `guidedActed();playLookAround()`, so a selector on the exact handler matched nothing. The selector is now `onclick*=`. After the fix, two more beginners both found *Save to journal* on that screen.
     - *Try it*'s line was cut off. It now reads *Your hero tries something risky: search, climb, sneak.*
   - **Left from the readers (wording):** the Want · Do · Read · Write row still reads as tabs; the *Eye* pill and *Words/Name* chips go unexplained; *Free for a Captain* and *Calling* on the undertakings step; the Write box sits above its question.
+  - **`docs/game-app-test-checklist.md`** (2026-12-28): the lessons from every playthrough (runs 1–7, the sweep, the panel, the bots, the design rounds, the owner's game) as about 75 game-neutral tests in 10 groups. Each test has a real example from this app, plus a table to translate TOR2E terms to another game, a ranking of test types, and a paste-in instruction for another project.
 
 - **MAKE A PROBLEM REPORT + RECORD MY TAPS (2026-12-23, SW v218, harness 822/822):** the owner's "play it together" prompt asked for one button that writes down everything about the game, to hand over when something is wrong. **Menu → Danger zone**, beside *Reset this hero to blank* (the app's only erase button). New module **`src/12-report.js`**.
   - **Make a problem report** asks *"What is the problem? (optional)"*, then offers **Save as a file** (plain text, `tor2e-report-<hero>-<date>.txt`) or **Copy it all**. A failed copy says so, keeps the typed words and offers the file. Nothing is sent anywhere, and the screen says so.
@@ -2361,6 +2362,7 @@ tor2e-tracker/
 ├── .github/workflows/test.yml  # CI: runs `npm test` on push to main + every PR
 ├── docs/reachability-audit.prompt.md   # portable prompt — shipped code the user can't reach
 ├── docs/coverage-audit.prompt.md       # portable prompt — source-document features never implemented
+├── docs/game-app-test-checklist.md     # game-neutral tests for any game app, with an example from this app under each (all playthroughs)
 ├── docs/playtest-2026-09-12.md         # the first played session, start to finish + its 16 findings
 ├── docs/playtest-2-2026-09-12.md       # run 2 — wider coverage; found a regression run 1's fix introduced
 ├── docs/playtest-3-2026-09-13.md(+.pdf) # run 3 — the fixes held; the seams between them did not

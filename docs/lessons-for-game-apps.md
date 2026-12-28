@@ -12,6 +12,8 @@ All 950 automated checks, the play bots, the UX bots and the understanding bots 
 - **Fixed here by:** what changed, or *not fixed yet* if it is still on the list.
 - **In your app:** what to check.
 
+For the same lessons as a game-neutral list of tests, with examples from every playthrough (not only this game), see `docs/game-app-test-checklist.md`.
+
 At the end there is a **ranking of test types** by how much of this they would have caught, and a **hand-off instruction** you can paste into another project.
 
 ---
