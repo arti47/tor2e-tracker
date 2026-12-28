@@ -3634,6 +3634,47 @@ module.exports = {
       msg: `A result opens the writing box under it (Write, with Skip); writing or skipping starts the next turn at Want, the want carries on, and your own words work (${JSON.stringify(tline)})` });
     checks.push({ ok: tk && tline.road && tline.off && tline.on && tline.newPlace === 'want' && tline.teach && tline.trayWrite && tline.reload,
       msg: `Guided turns stay off the road, can be switched off in the menu, start at Want in a new place, follow a roll from the skill list and a reload, and the first lesson names the four steps (${JSON.stringify(tline)})` });
+    // ---- The Write step follows the newest line (play session S47, S53, S54) ----
+    const gnew = await page.evaluate(async () => {
+      const out = {}; const saved = JSON.stringify(char.saga || {}), jr = JSON.stringify(char.journey || {});
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const read = async () => { while (document.querySelector('.story-beat.waiting')) { playNextBeat(); await wait(15); } };
+      try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        window._guidedOff = false; try { localStorage.removeItem('tor2e-turnline'); } catch (e) {}
+        const s = sagaState(); s.started = true; s.step = 'location'; s.scene = null; s.turn = null; s.premise = 'Find the missing Ranger';
+        char.journey = { active: false, destination: 'Fornost' }; saveCharacter();
+        _playFeed.length = 0; window._beatSeen = 0; window._playQuillN = null; openNavGroup('play'); renderPlay();
+        const card = () => document.querySelector('#play-body [data-bot="guided-turn"]');
+        const step = () => (card() || { dataset: {} }).dataset.step || 'none';
+        card().querySelector('.gt-chip.primary').click(); await wait(30);
+        // a result, then a second line after it (an Ill-Fortune roll): the box and Words move to the newest
+        playSay('Your Stealth roll fails.'); renderPlay(); await read();
+        const first = window._playQuillN;
+        playSay('Ill-Fortune: a loose stone clatters.'); renderPlay(); await read();
+        const newest = _playFeedN; out.newest = newest;
+        out.moved = window._playQuillN === newest && first !== newest;
+        out.wordsAt = (card().querySelector('button[onclick^="playSpark"]') || { getAttribute: () => '' }).getAttribute('onclick');
+        out.boxUnderNewest = !!document.querySelector(`[data-n="${newest}"] #play-quill-ta`) || (document.getElementById('play-quill-ta') && window._playQuillN === newest);
+        // writing under the newest line ends the turn
+        document.getElementById('play-quill-ta').value = 'A voice inside calls out.'; playQuillSave(window._playQuillN); await wait(30);
+        out.after = step();
+        // after a fight: the box was closed; the line that ends the fight gets the box
+        card().querySelector('.gt-chip.primary').click(); await wait(30);
+        playSay('Your Persuade roll fails.'); renderPlay(); await read();
+        window._playQuillN = null; playSay('The fight is won.'); renderPlay(); await read();
+        out.fightBox = !!document.getElementById('play-quill-ta') && window._playQuillN === _playFeedN;
+        out.fightStep = step();
+        // a draft in the box is never moved away from under you
+        document.getElementById('play-quill-ta').value = 'half a thought'; window._playQuillDraft = 'half a thought';
+        const held = window._playQuillN; playSay('Something else happens.'); renderPlay(); await read();
+        out.heldStays = window._playQuillN === held;
+      } catch (e) { out.err = String(e && e.message || e); }
+      window._guidedOff = true; window._playQuillN = null; window._playQuillDraft = '';
+      char.saga = JSON.parse(saved); char.journey = JSON.parse(jr); _playFeed.length = 0; saveCharacter(); renderPlay();
+      return out; });
+    checks.push({ ok: !gnew.err && gnew.moved && gnew.wordsAt === `playSpark(${gnew.newest},'words')` && gnew.boxUnderNewest && gnew.after === 'want' && gnew.fightBox && gnew.fightStep === 'write' && gnew.heldStays,
+      msg: `The guided Write step follows the newest line: a second result moves the box and Words to it, writing under it ends the turn, the box opens after a fight, and a draft is never moved (${JSON.stringify(gnew)})` });
     checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
       msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
 

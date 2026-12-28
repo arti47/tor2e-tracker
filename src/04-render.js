@@ -7777,11 +7777,20 @@ function guidedTurn(s) {
   // made from the skill list while still at Want (the screen said "write it" while the guide said Want).
   const last = [..._playFeed].reverse().find(f => f.n && f.kind !== 'aside');
   if ((t.step === 'do' || t.step === 'want') && last && last.n > (window._gtBase || 0)) {
-    t.step = 'write'; t.wn = last.n; window._playQuillN = last.n; window._playQuillDraft = ''; window._playQuillFocusNext = false;
+    t.step = 'write'; t.wn = last.n; window._gtWFrom = last.n; window._playQuillN = last.n; window._playQuillDraft = ''; window._playQuillFocusNext = false;
   }
   if (t.step === 'write') {
-    const w = _playFeed.find(f => f.n === t.wn);
-    if (!w || (w.notes || []).length) { t.step = 'want'; window._gtBase = _playFeedN; }
+    // The Write step follows the newest line (play session S47/S53/S54): a second result (an
+    // Ill-Fortune line, a fight) moves the box, Words and Skip to it, and a line written under the
+    // turn's result or anything after it ends the turn. The box moves only while it holds no draft.
+    const from = Math.min(window._gtWFrom || t.wn, t.wn);
+    if (_playFeed.some(f => f.n >= from && (f.notes || []).length)) { t.step = 'want'; window._gtBase = _playFeedN; return t; }
+    if (last && last.n > t.wn) {
+      const held = window._playQuillN === t.wn && String(window._playQuillDraft || '').trim();
+      if (!held && (window._playQuillN == null || window._playQuillN === t.wn)) { window._playQuillN = last.n; window._playQuillDraft = ''; }
+      t.wn = last.n;
+    }
+    if (!_playFeed.some(f => f.n === t.wn)) { t.step = 'want'; window._gtBase = _playFeedN; }
   }
   return t;
 }
