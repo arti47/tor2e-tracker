@@ -7869,7 +7869,7 @@ function guidedTurnHtml(s, choices) {
     const three = [
       // Beginners could not tell Ask from Try ("both are dice"): say who acts.
       C('🔮 Ask the world', 'guidedActed();playAsk()', 'You wonder if something is so. The dice say yes or no.'),
-      C('🎯 Try it', 'guidedActed();playAttempt()', 'Your hero does something that could fail: search, track, climb, sneak.'),
+      C('🎯 Try it', 'guidedActed();playAttempt()', 'Your hero tries something risky: search, climb, sneak.'),
       C('👀 Look for ideas', 'guidedActed();playLookAround()', 'No plan yet? Three words to imagine what is here.')
     ];
     return `<div class="card guided-turn" data-bot="guided-turn" data-step="do">${_gtSteps('do')}
