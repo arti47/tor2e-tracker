@@ -2503,8 +2503,8 @@
 
     <!-- Step 1: Phase Type -->
     <div class="fp-step" id="fp-step-1">
-      <p class="hint" style="text-align:left;line-height:1.6">A Fellowship Phase is the rest between adventures: <strong>an ordinary one</strong> lasts a week to a season. <strong>Yule</strong> is the year's end: your hero grows a year older, all Hope returns, you gain extra Skill points (as many as your Wits rating), and three more undertakings — things your hero can do while resting — become possible.</p>
-      <p class="hint" style="text-align:left;color:var(--text-muted)">Yule comes about once every three phases. Pick it when about a year has passed since the last one.</p>
+      <p class="hint fp-one" style="text-align:left">Most rests are <strong>Ordinary</strong>. Pick <strong>Yule</strong> about once a year.</p>
+      <details class="fp-why"><summary>What is Yule?</summary><p class="hint" style="text-align:left">The year's end. Your hero grows a year older, all Hope returns, you gain extra Skill points (as many as your Wits rating), and three more undertakings (things your hero can do while resting) become possible. It comes about once every three phases.</p></details>
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="opt-card" onclick="fpSetPhaseType('ordinary')" id="fp-type-ord" aria-pressed="false"><svg class="opt-art" viewBox="0 0 120 48" aria-hidden="true"><path d="M20 46V20l40-16 40 16v26"/><path d="M42 46V32a18 18 0 0 1 36 0v14"/><path d="M60 44c-6 0-9-4-7-9 2 2 4 2 5 0 1-4 3-6 6-8 0 5 5 7 4 11-1 4-4 6-8 6z" class="fl"/><path d="M8 46h104"/></svg><strong>Ordinary</strong><small>a week to a season</small></button>
         <button class="opt-card" onclick="fpSetPhaseType('yule')" id="fp-type-yule" aria-pressed="false"><svg class="opt-art" viewBox="0 0 120 48" aria-hidden="true"><path d="M26 40h68l6-6H32z" class="log"/><path d="M40 34V22M60 34V18M80 34V22"/><path d="M40 20c-2-2-2-4 0-6 2 2 2 4 0 6zM60 16c-2-2-2-4 0-6 2 2 2 4 0 6zM80 20c-2-2-2-4 0-6 2 2 2 4 0 6z" class="fl"/><path d="M104 8v12M98 11l12 6M98 17l12-6M14 12v10M9 14.5l10 5M9 19.5l10-5"/><path d="M8 46h104"/></svg><strong>Yule</strong><small>year's end · age +1 · full Hope</small></button>
@@ -2514,7 +2514,7 @@
 
     <!-- Step 2: Spiritual Recovery -->
     <div class="fp-step" id="fp-step-2" style="display:none">
-      <h4 style="margin:0 0 8px;color:var(--red-dark);font-size:var(--fs-md)">Spiritual Recovery</h4>
+      <h4 style="margin:0 0 8px;color:var(--red-dark);font-size:var(--fs-md)">What the rest gives you</h4>
       <div id="fp-hope-recovery" style="padding:10px;background:var(--bg-deep);border-radius:var(--r-sm);margin-bottom:10px;font-size:var(--fs-sm);line-height:1.5"></div>
       <div id="fp-yule-extras" style="display:none;padding:10px;background:var(--gold-soft);border:1px solid var(--gold);border-radius:var(--r-sm);margin-bottom:10px;font-size:var(--fs-sm);line-height:1.5"></div>
       <div id="fp-shadow-taint" style="display:none;padding:10px;background:var(--red-soft);border:1px solid var(--red-dark);border-radius:var(--r-sm);margin-bottom:10px;font-size:var(--fs-sm);line-height:1.5"></div>
@@ -2555,6 +2555,7 @@
       <p class="hint" id="fp-undertaking-limits" style="text-align:left;line-height:1.6"></p>
       <div id="fp-undertaking-list" style="display:flex;flex-direction:column;gap:6px"></div>
       <div id="fp-undertaking-followup" style="margin-top:10px"></div>
+      <p class="hint fp-unused" id="fp-unused" style="display:none"></p>
     </div>
 
     <div class="fp-nav" style="display:flex;gap:8px;margin-top:14px">

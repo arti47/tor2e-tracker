@@ -1858,7 +1858,7 @@ module.exports = {
       openFPWizard(); fpState.phaseType = 'ordinary';
       const oa = window.alertStyled; let dlg = false; window.alertStyled = () => { dlg = true; };
       try { await fpComplete(); } finally { window.alertStyled = oa; }
-      out.recap = !dlg && _playFeed.some(l => /Fellowship Phase is over/.test(l.text || ''));
+      out.recap = !dlg && _playFeed.some(l => /The rest is over/.test(l.text || ''));
       closeAll();
       // The folded header keeps the Menu.
       document.body.classList.add('hdr-slim');
@@ -2746,7 +2746,7 @@ module.exports = {
         openFPWizard(true); fpState.phaseType = 'ordinary'; fpRenderStep2();
         out.asked = getComputedStyle(document.getElementById('fp-shadow-block')).display !== 'none';
         out.noShadowNote = getComputedStyle(document.getElementById('fp-no-shadow')).display !== 'none';
-        out.fatNote = /all 2 lifts/.test(document.getElementById('fp-hope-recovery').textContent);
+        out.fatNote = /Fatigue 2 → 0/.test(document.getElementById('fp-hope-recovery').textContent);
         fpApplyRecovery(); out.toast = toast;
         out.steps = [...document.querySelectorAll('#scene-board .sb-steps li, .sb-steps li')].length;
         char.fpModeActive = true; openSpendXP('skill'); out.xor = /XOR/.test(document.getElementById('spend-xp-overlay').textContent);
@@ -3400,7 +3400,7 @@ module.exports = {
         let asked = false; window.promptStyled = async (msg) => { if (/no title/.test(msg)) { asked = true; return 'The Lay of the Lonely Hill'; } return null; };
         window.alertStyled = () => {};
         await fpComplete();
-        const recap = (_playFeed.filter(l => /Fellowship Phase is over/.test(l.text || '')).pop() || {}).text || '';
+        const recap = (_playFeed.filter(l => /The rest is over/.test(l.text || '')).pop() || {}).text || '';
         out.p4 = /Hope/.test(recap);
         out.p3 = asked && (char.songs || []).some(s => s.title === 'The Lay of the Lonely Hill');
         window.promptStyled = op; window.alertStyled = oa;
@@ -3754,6 +3754,42 @@ module.exports = {
         /^New turn\./.test(gflow.heading || '') && gflow.doStep === 'do' && /^Other choices/.test(gflow.otherChoices) && gflow.aimLines === 1 && gflow.aimLinesAfter === 1 &&
         !gflow.okAside && gflow.writeStep === 'write' && gflow.skips === 1 && !gflow.cardTip && /should cost something/.test(gflow.failAside) && !/feather beside/.test(gflow.failAside),
       msg: `Guided turns: "Keep going" carries the aim, earlier aims stay as "Back to", a mis-tap writes nothing and the aim is written once when acted on, "it is safe here", one Skip and one instruction on Write, "Other choices" (${JSON.stringify(gflow)})` });
+    // ---- The Fellowship Phase in short lines, ending on a summary card (play session S55–S58) ----
+    const fps = await page.evaluate(async () => {
+      const out = {}; const saved = JSON.stringify(char.saga || {});
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        const s = sagaState(); s.started = true; s.step = 'fellowship'; s.scene = null;
+        char.hopeCur = Math.max(0, (parseInt(char.hopeMax) || 10) - 3); char.fatigue = 3; char.shadow = 0; char.fpWizardState = null; saveCharacter();
+        _playFeed.length = 0; window._beatSeen = 0; openNavGroup('play');
+        openFPWizard(true); await wait(60);
+        const st1 = document.getElementById('fp-step-1');
+        const above = [...st1.querySelectorAll(':scope > p')].filter(e => e.compareDocumentPosition(st1.querySelector('.opt-card')) & Node.DOCUMENT_POSITION_FOLLOWING).map(e => e.textContent).join(' ');
+        out.step1Words = above.split(/\s+/).filter(Boolean).length;
+        out.yuleFold = !!st1.querySelector('details.fp-why summary');
+        fpSetPhaseType('ordinary'); fpState.step = 2; fpRenderStep(); fpRenderStep2(); await wait(20);
+        out.change = (document.querySelector('#fp-hope-recovery .fp-change') || {}).textContent || '';
+        out.why = !!document.querySelector('#fp-hope-recovery details.fp-why');
+        out.noArith = !/will become|Current:/.test(document.getElementById('fp-hope-recovery').textContent);
+        fpState.selectedUndertakings = ['gather-rumours']; fpState.step = 4; fpRenderStep(); fpRenderStep4(); await wait(20);
+        const un = document.getElementById('fp-unused');
+        out.unused = un && un.style.display !== 'none' ? un.textContent : '';
+        const before = journal.entries.length;
+        await fpComplete(); await wait(60);
+        const feed = _playFeed.map(f => ({ k: f.kind, t: String(f.text) }));
+        out.summary = feed.some(f => f.k === 'story' && /fp-sum/.test(f.t) && /The rest is over/.test(f.t));
+        out.rumour = (feed.find(f => /A rumour reaches you:/.test(f.t)) || {}).t || '';
+        const added = journal.entries.slice(before).map(e => e.text || '');
+        out.journalEnds = added.filter(t => /Fellowship Phase ends/.test(t)).length;
+        out.journalRumour = added.some(t => /A rumour reaches you: \S+ · \S+/.test(t));
+      } catch (e) { out.err = String(e && e.message || e); }
+      try { fpClose(); } catch (e) {}
+      char.saga = JSON.parse(saved); _playFeed.length = 0; saveCharacter(); renderPlay();
+      return out; });
+    checks.push({ ok: !fps.err && fps.step1Words <= 14 && fps.yuleFold && /^Hope \d+ → \d+\s*·\s*Fatigue 3 → 0/.test(fps.change.trim()) && fps.why && fps.noArith &&
+        /pick one more/.test(fps.unused) && fps.summary && /reaches you:(<\/strong>)? \S+ · \S+ · \S+/.test(fps.rumour) && fps.journalEnds === 1 && fps.journalRumour,
+      msg: `Fellowship Phase: one line on Ordinary/Yule (details folded), the rest says only what changes (the reason behind Why?), an unused undertaking is pointed out, Gather Rumours rolls its words, and the phase ends on a summary card, journalled once (${JSON.stringify(fps)})` });
     checks.push({ ok: tk && tline.chips.length === 4 && tline.narrow && tline.input[0] === 'Did  happen here?' && tline.input[1] === 4 && tline.words && tline.checkHere,
       msg: `Yes or no? says to ask about what your hero could check, offers openers that start the question (cursor in the gap) and three words for an idea (${JSON.stringify(tline)})` });
 

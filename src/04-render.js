@@ -592,16 +592,17 @@ function fpRenderStep2() {
   const hr = fpHopeRecovery();
   const hopeAmt = hr.amount;
 
+  // Two facts, not the arithmetic (play session S56): what changes, with the reason behind "Why?".
   const hopeDiv = document.getElementById('fp-hope-recovery');
-  hopeDiv.innerHTML = `
-    <strong>Hope Recovery:</strong> ${isYule
-      ? 'Full Hope restoration (Yule)'
-      : (hr.halved
-          ? `half your Heart (${Math.ceil(heart / 2)} of ${heart}) — <em>Kings of Men weakness: Rangers recover only half Heart in an ordinary Fellowship Phase</em>`
-          : `as much as your Heart (${heart}), up to your maximum`)}<br>
-    ${fpState.recoveryApplied ? 'Already applied this phase.' : `Current: ${curHope} / ${maxHope} → will become <strong>${Math.min(maxHope, curHope + hopeAmt)}</strong> (+${hopeAmt})`}
-    ${(parseInt(char.fatigue) || 0) > 0 ? `<br><strong>Fatigue:</strong> all ${parseInt(char.fatigue)} lifts when the phase ends.` : ''}
-  `;
+  const fat = parseInt(char.fatigue) || 0;
+  const hopeTo = isYule ? maxHope : Math.min(maxHope, curHope + hopeAmt);
+  const why = isYule ? 'At Yule all your Hope returns.'
+    : hr.halved ? `You get back half your Heart (${Math.ceil(heart / 2)} of ${heart}): Rangers recover only half their Heart in an ordinary Fellowship Phase.`
+    : `You get back as much Hope as your Heart (${heart}), up to your maximum.`;
+  hopeDiv.innerHTML = fpState.recoveryApplied
+    ? '<div class="fp-change">Already applied this phase.</div>'
+    : `<div class="fp-change"><span>Hope <b>${curHope} → ${hopeTo}</b></span>${fat > 0 ? ` <span class="fp-dot">·</span> <span>Fatigue <b>${fat} → 0</b></span>` : ''}</div>
+       <details class="fp-why"><summary>Why?</summary><p class="hint" style="text-align:left;margin:4px 0 0">${why}${fat > 0 ? ' A week or more somewhere safe lifts all your Fatigue.' : ''}</p></details>`;
   // No Shadow, no question about shedding it (sweep 2026-12-10: it asked, and then reported −1 of 0).
   const noShadow = (parseInt(char.shadow) || 0) === 0;
   const sb = document.getElementById('fp-shadow-block'), ns = document.getElementById('fp-no-shadow');
@@ -790,6 +791,14 @@ function fpRenderStep4() {
     list.appendChild(row);
   });
   fpRenderFollowup();
+  // An unused undertaking is not lost silently (play session S58).
+  const un = document.getElementById('fp-unused');
+  if (un) {
+    const picks = fpState.selectedUndertakings.map(x => FP_UNDERTAKINGS.find(y => y.id === x)).filter(Boolean);
+    const mainUsed = picks.some(x => !x.yuleOnly && x.freeCalling !== calling);
+    un.textContent = mainUsed ? '' : (picks.length ? 'You can still pick one more undertaking before you press Complete.' : '');
+    un.style.display = un.textContent ? '' : 'none';
+  }
 }
 
 function fpToggleUndertaking(id) {
@@ -1008,6 +1017,13 @@ async function fpComplete() {
           log.push(`✅ Meet Patron: you visit Bilbo — +1 Fellowship rating until the next Fellowship Phase`);
         } else log.push(`📝 ${u.name}: ${UNDERTAKING_TELL[u.name] || 'play it out in your story'}`);
         break;
+      case 'gather-rumours': {
+        // The rumour's three words are rolled for you (play session S57: "Didn't auto do the rumor?").
+        const w = typeof sparkWordsText === 'function' ? sparkWordsText() : '';
+        if (w) { fpState.rumourWords = w; log.push(`📝 Gather Rumours: you hear — ${w}`); }
+        else log.push(`📝 ${u.name}: ${UNDERTAKING_TELL[u.name] || 'play it out in your story'}`);
+        break;
+      }
       default:
         // Narrative-only undertakings — just record in log
         // Say what to do with it, not "narrative (no mechanical effect)" (sweep 2026-12-10).
@@ -1024,7 +1040,9 @@ async function fpComplete() {
   saveCharacter();
   render();
   // What the phase did, in the journal: it used to say only "A Fellowship Phase ends." (panel 2026-12-26).
-  if (typeof journalAuto === 'function') {
+  const inStory = !!(char.saga && char.saga.started && typeof playSay === 'function' && !(typeof tableActive === 'function' && tableActive()));
+  let _fpPlain = '';
+  {
     const sp = char.fpSpend || {}, grew = [];
     Object.keys(sp.skills || {}).forEach(k => { if (sp.skills[k]) grew.push(`${k} ${(_heroSkill(k) || {}).rating || ''}`.trim()); });
     Object.keys(sp.profs || {}).forEach(k => { if (sp.profs[k]) grew.push(`${k} ${(char.profs || {})[k] || ''}`.trim()); });
@@ -1033,8 +1051,11 @@ async function fpComplete() {
     if (fpState.recoverySaid) parts.push('Rest: ' + fpState.recoverySaid.replace(/^✅\s*/, '') + '.');
     if (grew.length) parts.push('You grew: ' + grew.join(', ') + '.');
     log.forEach(l => { const t = l.replace(/✅|⚠️|📝/g, '').trim(); if (t && !/^Rested/.test(t)) parts.push(t.replace(/\.?$/, '.')); });
-    journalAuto('advancement', 'milestone', `${fpState.phaseType === 'yule' ? 'A Yule ' : 'A '}Fellowship Phase ends.${parts.length ? ' ' + parts.join(' ') : ''}`);
+    _fpPlain = `${fpState.phaseType === 'yule' ? 'A Yule ' : 'A '}Fellowship Phase ends.${parts.length ? ' ' + parts.join(' ') : ''}`;
+    // In a saga the summary card below is the journal line; elsewhere the journal gets it here.
+    if (!inStory && typeof journalAuto === 'function') journalAuto('advancement', 'milestone', _fpPlain);
   }
+  const rumour = fpState.rumourWords || '';
   // The recap named Fatigue and Endurance but not the Hope that came back (play-together P4).
   if (fpState && fpState.recoverySaid && !log.some(l => /Hope/.test(l))) log.unshift('Rest: ' + fpState.recoverySaid.replace(/^✅\s*/, '') + '.');
   // The phase is OVER. Drop the in-flight state before closing, and drop `fpState` too so the
@@ -1045,14 +1066,15 @@ async function fpComplete() {
   fpClose();
   if (typeof tableFpDone === 'function') tableFpDone();   // table play: tell the Loremaster this hero is done
   // A titled recap, not awaited: an untitled "Got it" was a dead end for anyone using a screen reader.
-  if (log.length > 0) {
-    const lines = log.map(l => escapeHtml(l.replace(/✅|⚠️|📝/g, '').trim()));
-    // In a saga the recap is told in the story (GOTCHA 79); a "Got it"-only dialog was a dead end.
-    if (char.saga && char.saga.started && typeof playSay === 'function' && !(typeof tableActive === 'function' && tableActive())) {
-      playSay('<strong>The Fellowship Phase is over.</strong> ' + lines.join(' · '), 'aside');   // the journal has it already
-      showToast('The Fellowship Phase is over — the story says what came of it.');
-    } else alertStyled(lines.join('<br>'), 'The Fellowship Phase is over');
-  }
+  const lines = log.filter(l => !/Gather Rumours: you hear/.test(l)).map(l => escapeHtml(l.replace(/✅|⚠️|📝/g, '').trim().replace(/^Rest(ed)?:\s*/, '')));
+  // The phase ends on its own summary card in the story (play session S57): what the rest did, the
+  // Eye, and the rumour's words as their own line to write beside.
+  if (inStory) {
+    const eye = typeof isSolo === 'function' && isSolo() ? `The Eye's attention fades: back to ${parseInt(char.eyeAwareness) || 0}.` : '';
+    playSay(`<div class="fp-sum"><strong>The rest is over.</strong><ul>${lines.map(l => `<li>${l}</li>`).join('')}${eye ? `<li>${escapeHtml(eye)}</li>` : ''}</ul></div>`, 'story', _fpPlain + (eye ? ' ' + eye : ''));
+    if (rumour) playSay(`<strong>A rumour reaches you:</strong> ${escapeHtml(rumour)}. <em>Say what it tells you.</em>`, 'story', `A rumour reaches you: ${rumour}.`);
+    showToast('The Fellowship Phase is over.');
+  } else if (lines.length || rumour) alertStyled(lines.join('<br>') + (rumour ? `<br>A rumour reaches you: ${escapeHtml(rumour)}` : ''), 'The Fellowship Phase is over');
 }
 
 /* ---------- SKILL ENDEAVOUR ---------- */
