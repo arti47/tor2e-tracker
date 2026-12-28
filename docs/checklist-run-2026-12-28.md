@@ -1,6 +1,8 @@
 # Checklist run — 2026-12-28 (SW v249)
 
-The game-neutral checklist (`docs/game-app-test-checklist.md`) run against this app. Report only: nothing was changed.
+The game-neutral checklist (`docs/game-app-test-checklist.md`) run against this app. The run itself changed nothing.
+
+**Fixed the same day (v250), on the owner's *fix all*:** failures 1–5, each pinned by a links check and proven by breaking its fix (see **Fixes** at the end). Failure 6 needs no code change: it is fixed by hosting on a server that compresses files.
 
 **How it was checked:**
 - **The whole harness** (957 checks, all green), **play bots** (3/3 clean) and **two beginner readers** (0 stuck), all run today.
@@ -71,3 +73,11 @@ The game-neutral checklist (`docs/game-app-test-checklist.md`) run against this 
 
 - **The tap-target scan first flagged the Oracle and Band jump chips.** They were measured mid page turn (checklist K5, GOTCHA 37); measured after it settles, they are full size.
 - **The first Bout reload test set the flag by hand** and reported a failure. Triggering the Bout the way a player does (Shadow reaching max Hope, then reloading) showed it comes back. This is checklist K3 in action: a check that sets state by hand tests the wrong thing.
+
+## Fixes (v250)
+
+1. **Get in Position** now goes through the same roll as Leader Focus (`_leaderRoll`, with a prefix). It asks about Hope, counts automatic Weary, and is saved in the roll history.
+2. **Build step 3's − / +** are never `disabled`. They are dimmed with `aria-disabled`, are 40 px, and carry spoken names (*Raise Awe*). A tap at a limit shows the explanation the August sweep wrote.
+3. **The Journey tool, the map picker and the table console count stretches.** The glossary entry is now *Stretches* (*one hex of the map, about 20 miles or a day's walk*). "Hex" stays only where it means a cell of the map: correcting a hex, *try a hex nearby*.
+4. **Resolve Event** is never disabled. Tapped early, it says *"Not yet. The next event comes at stretch 4; you are at stretch 1. Make a Marching Test to travel on."* Spend XP rows you cannot buy keep their reason on screen, and a tap shows it as a note.
+5. **Every lone −, +, ▲, ▼ or × gets a spoken name from the label beside it** (*Raise: Fatigue*, *Move up: …*). `_labelGlyphButtons` (`src/06-tabs-init.js`) runs on every render. The Combat tool's four counters also carry their own names.
