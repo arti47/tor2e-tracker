@@ -3287,9 +3287,9 @@ function renderPECard() {
     row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid rgba(0,0,0,0.05)';
     row.innerHTML = `
       <div style="flex:1;font-size:var(--fs-sm)"><strong>${name}</strong></div>
-      <button onclick="adjPE('${kind}','${name}',-1)" ${canMinus?'':'disabled'} style="width:28px;height:28px;border:1px solid var(--red);background:${canMinus?'var(--pure-white)':'var(--bg-deep)'};color:${canMinus?'var(--red)':'var(--text-faint)'};border-radius:var(--r-sm);font-weight:700;cursor:${canMinus?'pointer':'not-allowed'}">−</button>
+      <button onclick="adjPE('${kind}','${name}',-1)" ${canMinus?'':'aria-disabled="true"'} aria-label="Lower ${name}" style="width:40px;height:40px;border:1px solid var(--red);background:${canMinus?'var(--pure-white)':'var(--bg-deep)'};color:${canMinus?'var(--red)':'var(--text-faint)'};border-radius:var(--r-sm);font-weight:700;cursor:${canMinus?'pointer':'not-allowed'}">−</button>
       <span style="min-width:50px;text-align:center;font-size:var(--fs-sm);color:var(--red-dark)">${'◆'.repeat(cur) || '—'}</span>
-      <button onclick="adjPE('${kind}','${name}',1)" ${canPlus?'':'disabled'} style="width:28px;height:28px;border:1px solid var(--red);background:${canPlus?'var(--pure-white)':'var(--bg-deep)'};color:${canPlus?'var(--red)':'var(--text-faint)'};border-radius:var(--r-sm);font-weight:700;cursor:${canPlus?'pointer':'not-allowed'}">+</button>
+      <button onclick="adjPE('${kind}','${name}',1)" ${canPlus?'':'aria-disabled="true"'} aria-label="Raise ${name}" style="width:40px;height:40px;border:1px solid var(--red);background:${canPlus?'var(--pure-white)':'var(--bg-deep)'};color:${canPlus?'var(--red)':'var(--text-faint)'};border-radius:var(--r-sm);font-weight:700;cursor:${canPlus?'pointer':'not-allowed'}">+</button>
       <span style="min-width:42px;font-size:var(--fs-xs);color:var(--text-faint);text-align:right">${nextCost ? `${nextCost}pt` : 'MAX'}</span>
     `;
     list.appendChild(row);
@@ -3706,9 +3706,11 @@ function renderSpendXP(mode) {
         <div class="xp-pips">${pips()}<span class="xp-rank">${currentRank ? 'rank ' + currentRank : 'untrained'}</span></div>
         ${fpBlockHint}
       </div>
-      <button class="xp-buy${can ? '' : ' off'}" ${can ? '' : 'disabled'} title="${fpBlock || ''}">${status}</button>
+      <button class="xp-buy${can ? '' : ' off'}" ${can ? '' : 'aria-disabled="true"'} title="${fpBlock || ''}">${status}</button>
     `;
     const btn = row.querySelector('button');
+    // Never disabled (GOTCHA 21): a tap on a row you cannot buy says why.
+    if (!can) btn.onclick = () => { if (typeof showToast === 'function') showToast(fpBlock ? String(fpBlock).replace(/<[^>]+>/g, '') : status); };
     if (can) btn.onclick = () => {
       onUpgrade(cost);
       fpSpendRecord(group, label);
@@ -4444,7 +4446,7 @@ const REFERENCE = {
     ['Distinctive Feature', 'A short phrase describing your hero’s nature (Bold, Fair-spoken, Wary…). Invoke one to become <strong>Inspired</strong> when it plausibly applies — that is its mechanical use.'],
     ['Previous Experience', 'A one-off budget spent during character creation to raise starting skills and combat proficiencies above your culture’s baseline. It uses cheaper creation-time costs than in-play XP, and it is spent once — after that you advance with Skill and Adventure Points.'],
     ['Skill Points / Adventure Points', 'The two XP currencies. <strong>Skill Points</strong> raise the 18 skills; <strong>Adventure Points</strong> raise combat proficiencies, Valour and Wisdom. You earn both at the end of a session and normally spend them in the Fellowship Phase.'],
-    ['Marching Test', 'The roll that moves a journey along: the Guide rolls <strong>TRAVEL</strong>, and how well they do decides how many hexes you cover and how much time and Fatigue it costs. In solo play your lone hero is always the Guide.'],
+    ['Marching Test', 'The roll that moves a journey along: the Guide rolls <strong>TRAVEL</strong>, and how well they do decides how many stretches you cover and how much time and Fatigue it costs. In solo play your lone hero is always the Guide.'],
     ['Journey Event', 'What the road throws at you between marches — from a Joyful Sight to a Terrible Misfortune. The Feat die picks the event, modified by the region you are crossing; the targeted role rolls a skill to handle it.'],
     ['Blessing (magical item)', 'A skill named on a Marvellous or Wondrous item. Whenever you roll that skill the item grants <strong>+2d</strong> automatically, and a Magical Success becomes available on that roll.'],
     ['Scene', 'The unit your solo story is written in: a place, a moment, and something you want. Open one, play it out — writing prose and rolling as needed — then close it and open the next. Your rolls and oracle answers file themselves into the open scene.'],
@@ -4466,7 +4468,7 @@ const REFERENCE = {
     ['Group Shadow Test', 'One Shadow test rolled for every hero at once — Dread, Greed or Sorcery. Each hero uses their own Weary and Despair state; failures show a button to hand out the Shadow.'],
     ['Skill', 'What your hero is good at, rated 0–6 in ◆ pips. A ★ marks a <strong>Favoured</strong> skill. You raise skills with Skill Points during a Fellowship Phase, not in the middle of an adventure.'],
     ['Combat Proficiency', 'How well you fight with a class of weapon — Axes, Bows, Spears, Swords. The rating is how many Success dice you roll to attack, and it also sets how many weapons of that type you may carry. <strong>Brawling</strong> is derived: your best proficiency minus 1.'],
-    ['Hexes', 'Journeys are measured in map hexes. <strong>Total Hexes</strong> is the distance; <strong>Hard Terrain</strong> is how many of those are rough going, which costs extra days.'],
+    ['Stretches', 'Journeys are measured in <strong>stretches</strong>: one hex of the map, about 20 miles or a day\'s walk. <strong>Stretches</strong> is the distance; <strong>Rough ground</strong> is how many of those are hard going, which costs extra days.'],
     ['Journey Role', 'On a journey each hero takes a job — Guide, Hunter, Look-out, Scout. Playing solo you cover all of them, so the app rolls whichever the event calls for.'],
     ['Roleplay bonus', 'A bonus the Loremaster may grant for a good argument or a well-played moment: +1d for relevant, +2d for brilliant. Playing solo, award it honestly or leave it at none.'],
     ['Tale of Years', 'The campaign calendar, in Shire Reckoning. It stamps each scene with a date and mostly advances itself — a Prolonged Rest adds a day, arriving somewhere adds the travel days, Yule turns the year.'],

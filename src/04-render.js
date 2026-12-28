@@ -2044,14 +2044,14 @@ function renderJourney() {
 
     const pct = j.totalHexes > 0 ? Math.min(100, (j.currentHex / j.totalHexes) * 100) : 0;
     document.getElementById('j-progress-bar').style.width = pct + '%';
-    document.getElementById('j-progress-label').textContent = `${j.currentHex} / ${j.totalHexes} hexes`;
+    document.getElementById('j-progress-label').textContent = `${j.currentHex} / ${j.totalHexes} stretches`;
     document.getElementById('j-days-v').textContent = j.daysElapsed || 0;
     document.getElementById('j-travelfat-v').textContent = j.travelFatigue || 0;
-    document.getElementById('j-nextevent-v').textContent = (j.nextEventHex !== null && j.nextEventHex !== undefined) ? `hex ${j.nextEventHex}` : '—';
+    document.getElementById('j-nextevent-v').textContent = (j.nextEventHex !== null && j.nextEventHex !== undefined) ? `stretch ${j.nextEventHex}` : '—';
 
     const resolveBtn = document.getElementById('j-resolve-event-btn');
     const eventDue = j.nextEventHex !== null && j.nextEventHex !== undefined && j.currentHex >= j.nextEventHex;
-    resolveBtn.disabled = !eventDue;
+    resolveBtn.disabled = false; resolveBtn.setAttribute('aria-disabled', eventDue ? 'false' : 'true');   // never disabled: a tap explains (GOTCHA 21)
     resolveBtn.style.opacity = eventDue ? '1' : '0.4';
     resolveBtn.style.cursor = eventDue ? 'pointer' : 'not-allowed';
 
@@ -2410,14 +2410,14 @@ function applyMarchingTestResult(success, icons, detail, quiet) {
     march: { ok: !!success, hexes: hexesToNext, days: daysSpent, forced: !!j.forcedMarch,
              total: mt ? (mt[1] === '★' ? null : (isFinite(parseInt(mt[1])) ? parseInt(mt[1]) : undefined)) : undefined, tn: mtn ? parseInt(mtn[1]) : null,
              peril: m.peril || null },
-    text: `🚶 Marching Test — <strong>${success ? 'Success' : 'Failure'}</strong> (${detail}). Advanced ${hexesToNext} hex${hexesToNext!==1?'es':''} in ${daysSpent} day${daysSpent!==1?'s':''}${j.forcedMarch?' (forced march: +'+daysSpent+' Travel Fatigue)':''}. Event resolves at hex ${j.currentHex}.`
+    text: `🚶 Marching Test — <strong>${success ? 'Success' : 'Failure'}</strong> (${detail}). Advanced ${hexesToNext} stretch${hexesToNext!==1?'es':''} in ${daysSpent} day${daysSpent!==1?'s':''}${j.forcedMarch?' (forced march: +'+daysSpent+' Travel Fatigue)':''}. Event resolves at hex ${j.currentHex}.`
   });
   saveCharacter();
   renderJourney();
   if (m.peril && !quiet) {
     setTimeout(() => alert(`You enter ${m.peril.area}, a perilous area (Peril ${m.peril.v}). The road stops here: face ${m.peril.v} peril event${m.peril.v === 1 ? '' : 's'} before you march on.`), 100);
   } else if (j.currentHex >= j.totalHexes && !quiet) {
-    setTimeout(() => alert('You\'ve reached the destination hex. Resolve the final event, then tap "Arrive at Destination".'), 100);
+    setTimeout(() => alert('You\'ve reached the end of the road. Resolve the final event, then tap "Arrive at Destination".'), 100);
   }
   return m;
 }
@@ -2572,7 +2572,9 @@ async function beginBattle() {
   b.leaderFocus = 'fight'; b.bandStance = 'balanced'; b.round = 1; b.focusRound = 0; b.log = []; b.active = true;
   // Get in Position — BATTLE roll
   const hs = _heroSkill('Battle');
-  const r = bandRoll(hs.rating, hs.favoured ? 'fav' : 'normal', hs.tn, { weary: !!char.weary });
+  // The hero's own roll: asks about Hope, counts automatic Weary, goes in the roll history — as the
+  // Leader Focus roll does (checklist run 2026-12-28; run 7 fixed only Leader Focus).
+  const r = await _leaderRoll(hs.rating, hs.favoured ? 'fav' : 'normal', hs.tn, 'Battle', 'Get in Position · ');
   if (r.outcome.startsWith('SUCCESS')) {
     b.advantages.push({ name: 'Upper Hand', persistent: r.feat.special === 'rune' });
     battleLog(`Get-in-Position BATTLE — <span class="result-tag tag-success">${outcomeWords(r.outcome)}</span> → ${r.feat.special === 'rune' ? 'persistent' : 'temporary'} Advantage <em>Upper Hand</em>`);
@@ -2660,10 +2662,10 @@ async function resolveLeaderFocus() {
 /** A Leader Focus roll is the hero's own roll: it asks about Hope first, counts the hero's own
     Weary/Miserable/Despair, and goes into the roll history like every other hero roll (playtest 7,
     L10). It is a roll in battle, so the Eye of Mordor does not count it. Returned in bandRoll's shape. */
-async function _leaderRoll(dice, fav, tn, label) {
+async function _leaderRoll(dice, fav, tn, label, prefix) {
   await storyHope(label);
   _suspendInlineEye(true);
-  let x; try { x = _doInlineRoll(dice, fav, tn, 'Leader Focus · ' + label); } finally { _suspendInlineEye(false); }
+  let x; try { x = _doInlineRoll(dice, fav, tn, (prefix || 'Leader Focus · ') + label); } finally { _suspendInlineEye(false); }
   return { feat: { special: x.featSpecial, value: x.featValue }, dice: x.dice || [], icons: x.icons, total: x.total, outcome: x.outcome };
 }
 
@@ -3973,7 +3975,7 @@ function resolveJourneyEvent(isPeril) {
     if ((parseInt(j.perilEventsRemaining) || 0) <= 0) { alert('No peril events remaining.'); return; }
   } else {
     if (j.nextEventHex === null || j.nextEventHex === undefined) return requireStep('No event is due yet — events are scheduled by marching.<br><br>Tap <strong>🚶 Marching Test</strong> in the Journey in Progress card first.', 'journey', 'journey-active-card', '⚠️ Nothing to resolve');
-    if (j.currentHex < j.nextEventHex) { alert('Not yet at the event hex.'); return; }
+    if (j.currentHex < j.nextEventHex) { alert(`Not yet. The next event comes at stretch ${j.nextEventHex}; you are at stretch ${j.currentHex || 0}. Make a Marching Test to travel on.`); return; }
   }
 
   const solo = isSolo();
@@ -4058,7 +4060,7 @@ function resolveJourneyEvent(isPeril) {
   const evHex = isPeril ? j.currentHex : j.nextEventHex;
   const evHard = journeyHexHard(j, evHex);
   const evRoad = journeyHexRoad(j);
-  const terrainHint = evHard ? ' (hard terrain hex: −1d)' : '';
+  const terrainHint = evHard ? ' (rough ground: −1d)' : '';
   let playerHint, rollClause;
   if (solo) {
     // Strider Mode: the skill comes from the Event Detail table. No roles.
@@ -4136,7 +4138,7 @@ async function arriveAtDestination() {
     return false;
   }
   if (left > 0) {
-    alertStyled(`<strong>${left} ${left === 1 ? 'hex' : 'hexes'}</strong> of road are still ahead of you. Make a Marching Test for each stretch until you reach ${escapeHtml(j.destination || 'the end of the road')}. To give up the road instead, use <strong>Abandon this journey</strong>.`, 'Not there yet');
+    alertStyled(`<strong>${left} ${left === 1 ? 'stretch' : 'stretches'}</strong> of road are still ahead of you. Make a Marching Test for each stretch until you reach ${escapeHtml(j.destination || 'the end of the road')}. To give up the road instead, use <strong>Abandon this journey</strong>.`, 'Not there yet');
     return false;
   }
   if (!await confirmStyled('Arrive at destination?<br><br>This applies end-of-journey Fatigue reduction (mount Vigour + your TRAVEL roll), adds lingering Fatigue to your regular Fatigue counter, then closes the journey.', '🏁 Arrive', {yes:'We have arrived', no:'Not yet'})) return;
@@ -4194,7 +4196,7 @@ async function arriveAtDestination() {
   renderConditionWarnings();
   setText('fat-v', char.fatigue);
   if (typeof journalAuto === 'function') journalAuto('ojc', 'milestone', `Arrived at ${j.destination || 'the destination'} after ${j.daysElapsed || '?'} days (from ${j.origin || '?'}).`);
-  if (typeof logTimeline === 'function') logTimeline('journey', `Journey: ${j.origin || 'home'} → ${j.destination || 'the destination'}, ${j.daysElapsed || '?'} days, ${j.totalHexes || '?'} hexes.`);
+  if (typeof logTimeline === 'function') logTimeline('journey', `Journey: ${j.origin || 'home'} → ${j.destination || 'the destination'}, ${j.daysElapsed || '?'} days, ${j.totalHexes || '?'} stretches.`);
   // A short recap — the arithmetic (Feat, ✦, TN, Vigour, before → after) is in the Journey log.
   const recap = `You reach ${j.destination || 'the destination'}. Your arrival Travel roll: ${r.total ?? 'a Gandalf rune'} against ${tn} — ${success ? 'success' : 'failure'}.\n` +
     (totalFat ? `${totalFat} Fatigue stays with you (now ${char.fatigue}).` : 'You shake off the road’s weariness.');

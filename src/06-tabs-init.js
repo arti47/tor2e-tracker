@@ -2488,10 +2488,25 @@ function _labelGlyphButtons(root) {
   const btns = scope.matches && scope.matches('button') ? [scope] : [];
   scope.querySelectorAll && scope.querySelectorAll('button').forEach(b => btns.push(b));
   btns.forEach(b => {
-    if (b.getAttribute('aria-label') || b.textContent.trim()) return;
+    if (b.getAttribute('aria-label')) return;
+    const t = b.textContent.trim();
+    // A lone −, +, ▲, ▼ or × is read aloud as "minus", "plus"… with nothing to say what it changes
+    // (checklist run 2026-12-28). Name it from the label beside it.
+    const verb = { '−': 'Lower', '-': 'Lower', '+': 'Raise', '▲': 'Move up', '▼': 'Move down', '×': 'Remove' }[t];
+    if (verb) { const n = _glyphContext(b); b.setAttribute('aria-label', n ? `${verb}: ${n}` : verb); return; }
+    if (t) return;
     const use = b.querySelector('use'); const name = (use && use.getAttribute('href') || '').replace('#i-', '');
     b.setAttribute('aria-label', b.title || name || 'Button');
   });
+}
+function _glyphContext(b) {
+  let el = b.parentElement;
+  for (let i = 0; el && i < 4; i++, el = el.parentElement) {
+    const lab = [...el.querySelectorAll('label, .counter-label, .stat-label, .xp-name, .foe-name, strong, .card-title')]
+      .find(x => !x.contains(b) && !b.contains(x) && x.textContent.trim() && !/^[−+▲▼×\-]$/.test(x.textContent.trim()));
+    if (lab) return lab.textContent.replace(/[ⓘ?⌄▾▸]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  }
+  return '';
 }
 function iconifyText(root) {
   const r = root || document.body;

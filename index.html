@@ -969,8 +969,8 @@
         <div class="counter-label" data-hint="Engaged Foes">Engaged Foes</div>
         <div class="counter-value" id="foes-v" style="font-size:var(--fs-xl)">0</div>
         <div class="counter-buttons">
-          <button onclick="adj('engagedFoes',-1)">−</button>
-          <button onclick="adj('engagedFoes',1)">+</button>
+          <button onclick="adj('engagedFoes',-1)" aria-label="One fewer engaged foe">−</button>
+          <button onclick="adj('engagedFoes',1)" aria-label="One more engaged foe">+</button>
         </div>
         <div class="hint" style="margin:4px 0 0 0;font-size:var(--fs-xs)">Defensive: −1d per foe</div>
       </div>
@@ -978,8 +978,8 @@
         <div class="counter-label" data-hint="Foe Parry">Foe Parry</div>
         <div class="counter-value" id="foe-parry-v" style="font-size:var(--fs-xl)">0</div>
         <div class="counter-buttons">
-          <button onclick="adjFoeParry(-1)">−</button>
-          <button onclick="adjFoeParry(1)">+</button>
+          <button onclick="adjFoeParry(-1)" aria-label="Lower foe Parry">−</button>
+          <button onclick="adjFoeParry(1)" aria-label="Raise foe Parry">+</button>
         </div>
         <div class="hint" style="margin:4px 0 0 0;font-size:var(--fs-xs)">Adds to Str TN on attack rolls</div>
       </div>
@@ -1030,21 +1030,21 @@
       </div>
     </div></div>
     <div class="jq"><div class="jq-n">2</div><div class="jq-b">
-      <div class="jq-q" data-hint="Hexes">How far?</div>
+      <div class="jq-q" data-hint="Stretches">How far?</div>
       <div class="opt-row" id="j-dist" role="group" aria-label="How far">
-        <button type="button" class="opt-card" data-hex="4" onclick="jPickDist(4)"><span class="opt-stones" aria-hidden="true"><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg></span><strong>Short</strong><small>A few days · 4 hexes</small></button>
-        <button type="button" class="opt-card" data-hex="9" onclick="jPickDist(9)"><span class="opt-stones" aria-hidden="true"><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg></span><strong>Long</strong><small>A week or more · 9 hexes</small></button>
-        <button type="button" class="opt-card" data-hex="18" onclick="jPickDist(18)"><span class="opt-stones" aria-hidden="true"><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg></span><strong>Very long</strong><small>Weeks on the road · 18 hexes</small></button>
-        <button type="button" class="opt-card" data-hex="exact" onclick="jPickDist('exact')"><svg class="ic opt-ic" aria-hidden="true"><use href="#i-compass"/></svg><strong>I know the number</strong><small>Count the hexes on your map</small></button>
+        <button type="button" class="opt-card" data-hex="4" onclick="jPickDist(4)"><span class="opt-stones" aria-hidden="true"><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg></span><strong>Short</strong><small>A few days · 4 stretches</small></button>
+        <button type="button" class="opt-card" data-hex="9" onclick="jPickDist(9)"><span class="opt-stones" aria-hidden="true"><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg></span><strong>Long</strong><small>A week or more · 9 stretches</small></button>
+        <button type="button" class="opt-card" data-hex="18" onclick="jPickDist(18)"><span class="opt-stones" aria-hidden="true"><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg><svg class="ic st" aria-hidden="true"><use href="#i-stone"/></svg></span><strong>Very long</strong><small>Weeks on the road · 18 stretches</small></button>
+        <button type="button" class="opt-card" data-hex="exact" onclick="jPickDist('exact')"><svg class="ic opt-ic" aria-hidden="true"><use href="#i-compass"/></svg><strong>I know the number</strong><small>One stretch is one hex of your map</small></button>
         <button type="button" class="opt-card opt-map" data-hex="map" onclick="jPickDist('map')"><svg class="ic opt-ic" aria-hidden="true"><use href="#i-map"/></svg><strong>Pick on the map</strong><small>Tap where you start and where you're going — the app counts it</small></button>
       </div>
       <p class="hint j-map-note" id="j-map-note" hidden></p>
       <div class="j-exact" id="j-exact" hidden>
-        <div class="field" style="margin:8px 0 0"><label data-hint="Hexes">Hexes</label><input id="j-totalHexes" type="number" min="1"></div>
+        <div class="field" style="margin:8px 0 0"><label data-hint="Stretches">Stretches</label><input id="j-totalHexes" type="number" min="1"></div>
       </div>
-      <div class="field" style="margin:8px 0 0"><label for="j-hardTerrainHexes">Rough ground (hexes)</label><input id="j-hardTerrainHexes" type="number" min="0" title="Hills, woods, marshes — each such hex adds a day"></div>
+      <div class="field" style="margin:8px 0 0"><label for="j-hardTerrainHexes">Rough ground (stretches)</label><input id="j-hardTerrainHexes" type="number" min="0" title="Hills, woods, marshes — each such stretch adds a day"></div>
       <div class="field" style="margin:8px 0 0"><label for="j-road">Along a road</label><select id="j-road" title="An event on a road gives its roll 1 more die"><option value="none" selected>No road</option><option value="some">Part of the way</option><option value="all">All the way</option></select></div>
-      <button id="moria-distance-btn" class="add-row-btn quiet" onclick="rollMoriaDistance()" style="display:none;width:100%;margin-top:6px" title="Moria: two Success dice × 4 miles, halved into hexes">Roll the distance through Moria</button>
+      <button id="moria-distance-btn" class="add-row-btn quiet" onclick="rollMoriaDistance()" style="display:none;width:100%;margin-top:6px" title="Moria: two Success dice × 4 miles, halved into stretches">Roll the distance through Moria</button>
     </div></div>
     <div class="jq"><div class="jq-n">3</div><div class="jq-b">
       <div class="jq-q">How do you travel?</div>

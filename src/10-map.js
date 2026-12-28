@@ -232,7 +232,7 @@ function _mapSummary() {
   const landLine = order.map(k => `<span class="land-chip l-${k}">${MAP_LAND[k]}</span>`).join('<span class="land-arrow">→</span>');
   const passing = R.perils.filter(p => !(p.at === R.hexes && p.area === R.destArea));
   el.innerHTML = `<div class="map-sum-head"><strong>${escapeHtml(MapPick.fromName)}</strong> → <strong>${escapeHtml(MapPick.toName)}</strong>${MapPick.via ? ` <small>by way of ${escapeHtml(MapPick.viaName)}</small>` : ''}</div>
-    <div class="map-sum-nums"><span><b>${R.hexes}</b> hexes</span><span><b>${R.hard}</b> rough</span><span>about <b>${days}</b> days on foot · <b>${mounted}</b> mounted</span></div>
+    <div class="map-sum-nums"><span><b>${R.hexes}</b> stretches</span><span><b>${R.hard}</b> rough</span><span>about <b>${days}</b> days on foot · <b>${mounted}</b> mounted</span></div>
     <div class="map-sum-lands">${landLine}</div>
     ${R.destPeril ? `<p class="map-warn">Your destination is perilous: <strong>${escapeHtml(R.destArea)}</strong>, Peril ${R.destPeril} — ${R.destPeril} extra event${R.destPeril > 1 ? 's' : ''} when you get there.</p>` : ''}
     ${passing.length ? `<p class="map-warn soft">The road passes through ${passing.map(p => `<strong>${escapeHtml(p.area)}</strong> (Peril ${p.v})`).join(', ')}. You stop on entering ${passing.length > 1 ? 'each' : 'it'}, and face as many events as its Peril before you go on. Go by way of somewhere else to avoid ${passing.length > 1 ? 'them' : 'it'}.</p>` : ''}`;
@@ -457,7 +457,7 @@ function renderMapRouteNote() {
   const p = window._jPendingRoute, hex = parseInt((document.getElementById('j-totalHexes') || {}).value) || 0;
   if (!p || p.hexes !== hex) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = `On the map: <strong>${escapeHtml((document.getElementById('j-origin') || {}).value || '')}</strong> → <strong>${escapeHtml((document.getElementById('j-destination') || {}).value || '')}</strong>, ${p.hexes} hexes. <a href="#" onclick="openMapPicker();return false">Change</a>`;
+  el.innerHTML = `On the map: <strong>${escapeHtml((document.getElementById('j-origin') || {}).value || '')}</strong> → <strong>${escapeHtml((document.getElementById('j-destination') || {}).value || '')}</strong>, ${p.hexes} stretches. <a href="#" onclick="openMapPicker();return false">Change</a>`;
 }
 
 /** The land a Journey Event uses: the hex it strikes in, when the journey has a map route. */
@@ -541,7 +541,7 @@ function _mapShowJourney() {
     _pin(j.route[0], 'from', j.origin) + _pin(j.route[j.route.length - 1], 'to', j.destination) + _pin(j.route[i], 'via');
   _mapFitPath(j.route);
   const el = document.getElementById('map-summary');
-  if (el) el.innerHTML = `<div class="map-sum-head"><strong>${escapeHtml(j.origin || '')}</strong> → <strong>${escapeHtml(j.destination || '')}</strong></div><div class="map-sum-nums"><span><b>${i}</b> of <b>${j.route.length - 1}</b> hexes</span><span>${journeyRegionNow(j)} Land here</span></div>`;
+  if (el) el.innerHTML = `<div class="map-sum-head"><strong>${escapeHtml(j.origin || '')}</strong> → <strong>${escapeHtml(j.destination || '')}</strong></div><div class="map-sum-nums"><span><b>${i}</b> of <b>${j.route.length - 1}</b> stretches</span><span>${journeyRegionNow(j)} Land here</span></div>`;
 }
 
 document.addEventListener('DOMContentLoaded', () => { initMapGestures(); });

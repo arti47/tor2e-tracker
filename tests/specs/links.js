@@ -3868,6 +3868,78 @@ module.exports = {
     checks.push({ ok: !wdEnd.err && wdEnd.ended && wdEnd.card && !wdEnd.dialog,
       msg: `Ending the saga leaves the end card, with no dialog repeating it on top (${JSON.stringify(wdEnd)})` });
 
+    // Checklist run 2026-12-28: the five fixes, each done as a player.
+    const ck = await page.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {}; const savedChar = JSON.stringify(char);
+      try {
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        // 1 · Get in Position is the hero's roll: Hope asked, automatic Weary, in the roll history.
+        if (!(char.band.allies || []).length) addStartingBand();
+        char.battle = Object.assign({}, char.battle || {}, { active: false });
+        char.weary = false; char.fatigue = 60; saveCharacter();
+        const asked = []; const origHope = window.storyHope; window.storyHope = async l => { asked.push(l); };
+        const before = history.length;
+        try { await beginBattle(); } finally { window.storyHope = origHope; }
+        out.hopeAsked = asked.includes('Battle');
+        out.inHistory = history.length > before && /Get in Position · Battle/.test(history[0].label);
+        const led = JSON.parse(document.body.dataset.botRolls || '[]').slice(-1)[0] || {};
+        out.weary = led.weary === true && /Get in Position/.test(led.label || '');
+        char.battle.active = false; char.fatigue = 0; saveCharacter();
+        // 2 · Build step 3: −/+ are never disabled, finger-sized, and a tap at a limit explains.
+        const ce = JSON.parse(savedChar);
+        if (!char.culture) { char.culture = 'Bardings'; }
+        char.skillsBaseline = char.skillsBaseline && Object.keys(char.skillsBaseline).length ? char.skillsBaseline : { Awe: 0 };
+        renderPECard(); await wait(20);
+        const peBtns = [...document.querySelectorAll('#pe-list button')];
+        out.peCount = peBtns.length;
+        out.peDisabled = peBtns.filter(b => b.disabled).length;
+        out.peSmall = peBtns.filter(b => parseFloat(b.style.width) < 40).length;
+        const off = peBtns.find(b => b.getAttribute('aria-disabled') === 'true');
+        if (off) { off.click(); await wait(120); out.peExplains = !!document.querySelector('.menu-overlay.show'); document.querySelectorAll('.menu-overlay.show').forEach(o => { const c = o.querySelector('button'); if (c) c.click(); }); await wait(60); }
+        else out.peExplains = 'no limit reached';
+        // 3 · The Journey tool counts stretches, not hexes.
+        const jt = document.getElementById('panel-journey');
+        out.journeyHexWords = (jt.textContent.match(/\b\d+\s+hexes\b|\bHexes\b|\bhex \d/g) || []);
+        out.stretchLabel = /Stretches/.test(jt.textContent);
+        // 4 · Resolve Event is never disabled; tapping it early says why.
+        char.journey = Object.assign({}, char.journey || {}, { active: true, totalHexes: 9, currentHex: 1, nextEventHex: 4, destination: 'Bree' }); saveCharacter(); renderJourney();
+        const rb = document.getElementById('j-resolve-event-btn');
+        out.resolveDisabled = rb.disabled;
+        const msgs = []; const oa = window.alert; window.alert = m => msgs.push(String(m));
+        try { resolveJourneyEvent(); } finally { window.alert = oa; }
+        out.resolveSays = msgs.join(' ');
+        char.journey.active = false; saveCharacter();
+        // Spend XP rows you cannot buy are not disabled, and a tap says why.
+        char.skillPoints = 0; saveCharacter(); openSpendXP('skill'); await wait(60);
+        const xb = [...document.querySelectorAll('.xp-buy.off')];
+        out.xpDisabled = xb.filter(b => b.disabled).length; out.xpOff = xb.length;
+        const tb = document.querySelectorAll('.toast').length;
+        if (xb[0]) { xb[0].click(); await wait(80); }
+        out.xpToast = [...document.querySelectorAll('.toast, .toast-strip')].map(t => t.textContent).join(' | ');
+        document.querySelectorAll('.menu-overlay.show').forEach(o => o.classList.remove('show'));
+        // 5 · Every visible −/+ on the Combat tool and the Character edit form has a spoken name.
+        openTool('combat'); await wait(60);
+        const vis = e => e.checkVisibility();
+        out.unnamed = [...document.querySelectorAll('#panel-combat button, #panel-character button')].filter(vis)
+          .filter(b => /^[−+▲▼×-]$/.test(b.textContent.trim()) && !b.getAttribute('aria-label')).length;
+        const ef = [...document.querySelectorAll('#panel-combat button')].find(b => (b.getAttribute('onclick') || '') === "adj('engagedFoes',1)");
+        out.efLabel = ef ? ef.getAttribute('aria-label') : null;
+        out.stepperLabel = (([...document.querySelectorAll('button')].find(b => b.textContent.trim() === '−' && /adj\('fatigue',-1\)/.test(b.getAttribute('onclick') || '')) || {}).getAttribute || (() => null)).call([...document.querySelectorAll('button')].find(b => /adj\('fatigue',-1\)/.test(b.getAttribute('onclick') || '')), 'aria-label');
+      } catch (e) { out.err = String(e && e.message || e); }
+      const keep = JSON.parse(savedChar); Object.keys(char).forEach(k => delete char[k]); Object.assign(char, keep); saveCharacter(); render();
+      return out; });
+    checks.push({ ok: !ck.err && ck.hopeAsked && ck.inHistory && ck.weary,
+      msg: `The Battle's Get in Position roll asks about Hope, counts automatic Weary and goes in the roll history, as the Leader Focus roll does (${JSON.stringify({ h: ck.hopeAsked, i: ck.inHistory, w: ck.weary, e: ck.err })})` });
+    checks.push({ ok: !ck.err && ck.peCount > 0 && ck.peDisabled === 0 && ck.peSmall === 0 && ck.peExplains !== false,
+      msg: `Build step 3's − / + are never disabled, are finger-sized, and a tap at a limit explains itself (${JSON.stringify({ n: ck.peCount, d: ck.peDisabled, s: ck.peSmall, x: ck.peExplains })})` });
+    checks.push({ ok: !ck.err && ck.journeyHexWords.length === 0 && ck.stretchLabel,
+      msg: `The Journey tool counts stretches, the Story screen's word, not hexes (${JSON.stringify(ck.journeyHexWords)})` });
+    checks.push({ ok: !ck.err && ck.resolveDisabled === false && /stretch 4/.test(ck.resolveSays) && /Marching Test/.test(ck.resolveSays) && ck.xpOff > 0 && ck.xpDisabled === 0 && /pts|Costs|point/i.test(ck.xpToast),
+      msg: `Resolve Event and the Spend XP rows you cannot buy are never disabled; a tap says why (${JSON.stringify({ r: ck.resolveDisabled, s: ck.resolveSays, x: ck.xpOff, d: ck.xpDisabled, t: ck.xpToast })})` });
+    checks.push({ ok: !ck.err && ck.unnamed === 0 && /engaged foe/i.test(ck.efLabel || '') && /Fatigue/i.test(ck.stepperLabel || ''),
+      msg: `Every − / + on the Combat tool and the hero form has a spoken name (${JSON.stringify({ u: ck.unnamed, ef: ck.efLabel, f: ck.stepperLabel })})` });
+
     checks.push({ ok: errors.length === 0, msg: `0 page errors (got ${errors.length}${errors.length ? ': ' + errors[0] : ''})` });
     await context.close();
     return { checks };

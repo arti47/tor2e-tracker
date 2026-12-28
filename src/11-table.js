@@ -249,7 +249,7 @@ function _tblConsoleShell() {
         <p class="hint">…or type it:</p>
         <div class="field"><label for="tj-from">From</label><input type="text" id="tj-from" data-bot="gm-j-from" placeholder="e.g. Bree"></div>
         <div class="field"><label for="tj-to">To</label><input type="text" id="tj-to" data-bot="gm-j-to" placeholder="e.g. Rivendell"></div>
-        <div class="field"><label for="tj-hexes">Hexes</label><input type="number" id="tj-hexes" data-bot="gm-j-hexes" value="9" min="1" max="200"></div>
+        <div class="field"><label for="tj-hexes">Stretches</label><input type="number" id="tj-hexes" data-bot="gm-j-hexes" value="9" min="1" max="200"></div>
         <div class="field"><label for="tj-season">Season</label><select id="tj-season"><option>Spring</option><option>Summer</option><option>Autumn</option><option>Winter</option></select></div>
         <button type="button" class="btn btn-secondary btn-block" data-bot="gm-j-start" onclick="tableStartJourney()">Set out with the Company</button>
       </div>
@@ -619,7 +619,7 @@ function tableStartJourney() {
   if (!tableIsGm()) return;
   const v = id => String((document.getElementById(id) || {}).value || '').trim();
   const hexes = parseInt(v('tj-hexes')) || 0;
-  if (hexes <= 0) return alertStyled('How far is it? Enter the number of hexes, or pick the road on the map.', 'The journey');
+  if (hexes <= 0) return alertStyled('How far is it? Enter the number of stretches, or pick the road on the map.', 'The journey');
   const routed = typeof takePendingRoute === 'function' ? takePendingRoute(hexes) : {};
   const j = Object.assign({
     active: true, origin: v('tj-from'), destination: v('tj-to'), totalHexes: hexes,
@@ -632,7 +632,7 @@ function tableStartJourney() {
   // a perilous destination has its events too (playtest 7, M7): the hero's own journey's rule.
   j.perilRating = routed.route ? (parseInt(v('j-perilRating')) || 0) : 0;
   if (j.route && typeof _armRoutePerils === 'function') _armRoutePerils(j);
-  _tjLog(j, `The Company sets out${j.origin ? ' from ' + j.origin : ''}${j.destination ? ' for ' + j.destination : ''} — ${hexes} hexes.`);
+  _tjLog(j, `The Company sets out${j.origin ? ' from ' + j.origin : ''}${j.destination ? ' for ' + j.destination : ''} — ${hexes} stretches.`);
   Table.state.phase = 'journey';
   return Promise.all([_tjSave(j), Table._ref('table').update({ phase: 'journey', since: _TS() })]);
 }
@@ -687,7 +687,7 @@ function tableGmProcess() {
   const icons = parseInt(ans.icons) || 0;
   if (p.type === 'march') {
     const m = marchAdvance(j, ok, icons);
-    _tjLog(j, `Marching Test by ${ans.name}: ${ok ? 'success' : 'failure'} — ${m.hexes} hex${m.hexes === 1 ? '' : 'es'} in ${m.days} day${m.days === 1 ? '' : 's'}.`);
+    _tjLog(j, `Marching Test by ${ans.name}: ${ok ? 'success' : 'failure'} — ${m.hexes} stretch${m.hexes === 1 ? '' : 'es'} in ${m.days} day${m.days === 1 ? '' : 's'}.`);
   } else if (p.type === 'event') {
     const out = _tjEventOutcome(j, p.eventKey, ok, ans.uid);
     _tjLog(j, `${ans.name} rolled for ${p.eventName}: ${ok ? 'success' : 'failure'}${out ? ' — ' + out : ''}.`);

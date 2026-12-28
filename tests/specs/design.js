@@ -894,7 +894,7 @@ module.exports = {
       const filled = { o: f('j-origin'), d: f('j-destination'), h: f('j-totalHexes'), note: !document.getElementById('j-map-note').hidden, card: document.querySelector('#j-dist [data-hex="map"]').getAttribute('aria-pressed') };
       startJourney();
       const route = (char.journey.route || []).length;
-      return { open, fromGuess, sug, sum: /\\d+ hexes/.test(sum), useOn, filled, route, closed: !document.getElementById('map-overlay').classList.contains('show') };`);
+      return { open, fromGuess, sug, sum: /\\d+ stretches/.test(sum), useOn, filled, route, closed: !document.getElementById('map-overlay').classList.contains('show') };`);
     checks.push({ ok: !pk.err && pk.open && pk.fromGuess === 'Bree' && pk.sug[0] === 'Rivendell' && pk.sum && pk.useOn && pk.closed && pk.filled.o === 'Bree' && pk.filled.d === 'Rivendell' && +pk.filled.h > 0 && pk.filled.note && pk.filled.card === 'true' && pk.route === +pk.filled.h + 1,
       msg: `Pick on the map: starts from your Safe Haven, finds a place as you type, and fills the journey — which keeps its route (${JSON.stringify(pk)})` });
 
